@@ -111,6 +111,72 @@ describe('DetalheGavetaComponent', () => {
     expect(titulo()).toBe('Viajante');
   });
 
+  describe('o "voltar" do celular', () => {
+    const cabeca = () => document.querySelector('.p-drawer h2')?.textContent?.trim();
+    const assentar = async () => {
+      for (let i = 0; i < 3; i++) {
+        await new Promise((r) => setTimeout(r, 60));
+        atualizar();
+      }
+    };
+    const seguir = async (nome: string) => {
+      [...document.querySelectorAll<HTMLButtonElement>('.p-drawer button')]
+        .find((b) => b.textContent?.trim().startsWith(nome))!.click();
+      await assentar();
+    };
+    const voltar = async () => { window.history.back(); await assentar(); };
+    const marca = () => window.history.state?.sobreposto ?? 0;
+    const cadeia = [vantagem(1, 'Visão', [2, 'Fúria']), vantagem(2, 'Fúria', [3, 'Calma']), vantagem(3, 'Calma', [1, 'Visão'])];
+
+    async function abrirGaveta() {
+      window.history.replaceState(null, '');
+      larga.set(false);
+      TestBed.overrideProvider(FonteDetalheService, { useValue: { regras: () => of({ vantagens: cadeia }) } });
+      abrir(0);
+      setInput(fixture.componentInstance, 'linhas', cadeia);
+      setInput(fixture.componentInstance, 'itens', cadeia);
+      fixture.componentInstance.fechou.subscribe(() => setInput(fixture.componentInstance, 'indice', null));
+      await assentar();
+    }
+    afterEach(() => fixture.destroy());
+
+    it('desfaz uma ligação por vez e só no fim fecha', async () => {
+      await abrirGaveta();
+      await seguir('Vantagem: Fúria');
+      await seguir('Vantagem: Calma');
+      expect(cabeca()).toBe('Calma');
+      expect(marca()).toBe(3);
+      await voltar();
+      expect(cabeca()).toBe('Fúria');
+      await voltar();
+      expect(cabeca()).toBe('Visão');
+      expect(marca()).toBe(1);
+      await voltar();
+      expect(fixture.componentInstance.indice()).toBeNull();
+      expect(marca()).toBe(0);
+    });
+
+    it('voltar pelo botão da tela ou fechar pelo X não deixa "voltar" sobrando', async () => {
+      await abrirGaveta();
+      await seguir('Vantagem: Fúria');
+      await seguir('Voltar para Visão');
+      expect(marca()).toBe(1);
+      await seguir('Vantagem: Fúria');
+      document.querySelector<HTMLButtonElement>('.p-drawer button[aria-label="Fechar"]')!.click();
+      await assentar();
+      expect(fixture.componentInstance.indice()).toBeNull();
+      expect(marca()).toBe(0);
+    });
+
+    it('no painel ao lado da lista não cria entrada', async () => {
+      window.history.replaceState(null, '');
+      abrir(0);
+      tocar('Vantagem: Fúria');
+      await assentar();
+      expect(marca()).toBe(0);
+    });
+  });
+
   it('na gaveta, Editar fecha antes de emitir', () => {
     vi.useFakeTimers();
     larga.set(false);
