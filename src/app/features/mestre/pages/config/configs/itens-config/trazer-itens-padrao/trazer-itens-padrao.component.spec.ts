@@ -145,4 +145,19 @@ describe('TrazerItensPadraoComponent', () => {
     expect(recarregar).toHaveBeenCalledTimes(1);
     expect(botao('Fechar').disabled).toBe(false);
   });
+
+  it.each([
+    [0, 1, '1 item já estava no jogo.'],
+    [0, 3, '3 itens já estavam no jogo.'],
+    [2, 1, '2 itens trazidos. 1 item já estava no jogo.'],
+  ])('%i trazidos e %i ignorados: diz o que já estava', async (criados, ignorados, frase) => {
+    const t = await montar();
+    t.api.trazerItensPadrao.mockReturnValue(of({ criados, restaurados: 0, ignorados, avisos: [] }));
+    t.comp.marcar('Tocha', true);
+    t.comp.trazer();
+    await t.atualizar();
+
+    expect(texto()).toContain(frase);
+    expect(texto()).not.toContain('0 itens trazidos');
+  });
 });

@@ -220,9 +220,12 @@ export class TrazerItensPadraoComponent implements OnInit {
     this.marcados.update((antes) => new Set([...antes, ...novos]));
   }
 
-  protected frase({ criados, restaurados }: ItensDoPadraoResultado): string {
+  /** Os ignorados já estavam no jogo: repetição, ou outro Mestre trouxe antes */
+  protected frase({ criados, restaurados, ignorados }: ItensDoPadraoResultado): string {
     const n = criados + restaurados;
-    return `${quantos(n)} ${n === 1 ? 'trazido' : 'trazidos'}.`;
+    const trazidos = n || !ignorados ? `${quantos(n)} ${n === 1 ? 'trazido' : 'trazidos'}.` : '';
+    const jaEstavam = ignorados ? `${quantos(ignorados)} já ${ignorados === 1 ? 'estava' : 'estavam'} no jogo.` : '';
+    return [trazidos, jaEstavam].filter(Boolean).join(' ');
   }
 
   protected trazer(): void {
