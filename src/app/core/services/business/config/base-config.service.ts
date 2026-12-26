@@ -2,6 +2,7 @@ import { Injectable, Injector, inject, signal } from '@angular/core';
 import { Observable, catchError, defer, map, of, switchMap, tap, throwError } from 'rxjs';
 import { emSilencio } from '@core/services/tempo-real/leitura-calada';
 import { AvisoNaoSalvoService } from '@core/services/aviso-nao-salvo.service';
+import { ToastService } from '@services/toast.service';
 import { EXCLUIDO_POR_OUTRO, EdicaoAtrasada, MUDOU_POR_OUTRO, mudouPorOutro } from './edicao-atrasada';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ConfigApiService } from '@core/services/api/config-api.service';
@@ -96,7 +97,9 @@ export abstract class BaseConfigService<T extends { id?: number; jogoId?: number
             noFormulario = this.atualizarOrdem(dados, base, atual);
             return gravando();
           }
-          naJanela.avisar(aviso);
+          // Já se abriu outro cadastro: na janela dele o aviso seria falso
+          if (abertura === this.abertura) naJanela.avisar(aviso);
+          else this.injetor.get(ToastService).warning(aviso, 'Não foi salvo');
           this.desatualizado.update((n) => n + 1);
           return throwError(() => new EdicaoAtrasada(aviso));
         }),
