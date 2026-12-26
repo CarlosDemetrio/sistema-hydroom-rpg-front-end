@@ -5,7 +5,7 @@ import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { MessageService } from 'primeng/api';
-import { EMPTY, of, Subject, throwError } from 'rxjs';
+import { EMPTY, of, Subject, throwError, Observable } from 'rxjs';
 import { vi } from 'vitest';
 
 import { SessaoApiService } from '@core/services/api/sessao-api.service';
@@ -133,6 +133,8 @@ interface Opcoes {
   /** Fichas que já renasceram */
   renascidos?: number[];
   desligadas?: string[];
+  /** O GET da sessão; sem isto vem sem `temRenascido`, como num servidor mais antigo */
+  sessao?: Observable<unknown>;
   moedas?: { id: number; nome: string; cor: string; ordemExibicao: number }[];
   fichas?: Ficha[];
   npcs?: Ficha[];
@@ -208,6 +210,8 @@ async function montar(opcoes: Opcoes = {}) {
     agir: vi.fn((_ficha: number, _acao: unknown) => of({ estado: { membros: [] }, resultados: [] })),
   };
 
+  const sessaoApi = { buscar: vi.fn(() => opcoes.sessao ?? of({})), encerrar: vi.fn(), reabrir: vi.fn() };
+
   const tela = await render(DashboardMestreComponent, {
     configureTestBed: (tb) =>
       tb.overrideComponent(DashboardMestreComponent, {
@@ -244,7 +248,7 @@ async function montar(opcoes: Opcoes = {}) {
       // O p-toast do "Desfazer" assina os dois canais
       { provide: MessageService, useValue: { add: vi.fn(), clear: vi.fn(), messageObserver: EMPTY, clearObserver: EMPTY } },
       { provide: FichaItemService, useValue: fichaItens },
-      { provide: SessaoApiService, useValue: { buscar: vi.fn(), encerrar: vi.fn(), reabrir: vi.fn() } },
+      { provide: SessaoApiService, useValue: sessaoApi },
     ],
   });
 
@@ -269,7 +273,7 @@ async function montar(opcoes: Opcoes = {}) {
   };
   const linha = (nome: string) => screen.getByRole('listitem', { name: nome });
 
-  return { ...tela, fichaItens, fila, filas, fichasApi, jogosApi, prospeccaoApi, servidor, somar, assentar, barra, tocar, darXp, marcar, linha, jogoId };
+  return { ...tela, sessaoApi, fichaItens, fila, filas, fichasApi, jogosApi, prospeccaoApi, servidor, somar, assentar, barra, tocar, darXp, marcar, linha, jogoId };
 }
 
 describe('DashboardMestreComponent', () => {
@@ -1284,5 +1288,28 @@ describe('Painel do Mestre: bônus na linha', () => {
     expect(t.barra()!.secundaria?.id).toBe('dinheiro');
     expect(t.barra()!.mais.map((a) => a.id)).toEqual(['sessao']);
     expect(t.barra()!.principal.rotulo).toBe('Dar XP');
+  });
+
+  it('temRenascido mostra a ação mesmo sem nenhuma linha dizer, com uma leitura só', async () => {
+    const t = await montar({ sessao: of({ temRenascido: true }) });
+    expect(screen.getByRole('button', { name: 'Encerrar sessão' })).toBeTruthy();
+    await t.tocar('Atualizar');
+    expect(t.sessaoApi.buscar).toHaveBeenCalledExactlyOnceWith(10);
+  });
+
+  it('temRenascido falso esconde a ação', async () => {
+    await montar({ renascidos: [1], sessao: of({ temRenascido: false }) });
+    expect(screen.queryByRole('button', { name: 'Encerrar sessão' })).toBeNull();
+  });
+
+  it('leitura da sessão que falha: sem a ação e sem erro na tela', async () => {
+    await montar({ renascidos: [1], sessao: throwError(() => ({ status: 500 })) });
+    expect(screen.queryByRole('button', { name: 'Encerrar sessão' })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('com o renascimento desligado não lê a sessão', async () => {
+    const t = await montar({ desligadas: ['RENASCIMENTO'] });
+    expect(t.sessaoApi.buscar).not.toHaveBeenCalled();
   });
 });

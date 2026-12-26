@@ -11,6 +11,8 @@ export interface SessaoDoJogo {
   perdeNoFim: boolean;
   ultima: { id: number; criadoEm: string } | null;
   sobras: { fichaId: number; nome: string; dadoNome: string; quantidade: number }[];
+  /** Alguém da mesa já renasceu; servidor mais antigo não manda */
+  temRenascido?: boolean;
 }
 
 /** A sessão de jogo da mesa (só MESTRE). O erro é de quem chama. */

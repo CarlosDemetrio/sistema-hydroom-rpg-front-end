@@ -38,6 +38,7 @@ import { Ficha, FichaEstadoCombate, FichaResumo, ProspeccaoUsoResponse } from '@
 import { Participante } from '@core/models/participante.model';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { JogosApiService } from '@core/services/api/jogos-api.service';
+import { SessaoApiService } from '@core/services/api/sessao-api.service';
 import { ProspeccaoApiService } from '@core/services/api/prospeccao.api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ToastService } from '@services/toast.service';
@@ -1044,12 +1045,37 @@ export class DashboardMestreComponent {
     };
   });
 
+  private readonly sessaoApi = inject(SessaoApiService);
+  /** O que a leitura da sessão disse deste jogo; sem resposta, não há a ação */
+  private readonly sessaoLida = signal<{ jogoId: number; temRenascido?: boolean } | null>(null);
+  private sessaoPedida: number | null = null;
+
+  private readonly comSessao = computed(() => {
+    const jogoId = this.jogoId();
+    return !!jogoId && this.partes.ligada('RENASCIMENTO', jogoId) && this.partes.ligada('PROSPECCAO', jogoId);
+  });
+
+  /** Uma vez ao abrir o Painel: as linhas só leem o que está à vista, e o renascido pode estar no fim */
+  private lerSessao(jogoId: number): void {
+    if (this.sessaoPedida === jogoId) return;
+    this.sessaoPedida = jogoId;
+    this.sessaoApi.buscar(jogoId).subscribe({
+      next: ({ temRenascido }) => this.sessaoPedida === jogoId && this.sessaoLida.set({ jogoId, temRenascido }),
+      error: () => {
+        // Sem a ação e sem erro na tela
+      },
+    });
+  }
+
   /** Só com o 20 em jogo e alguém que já renasceu: sem isso o Painel fica como sempre */
   protected readonly acaoSessao = computed<AcaoBarra | null>(() => {
-    const jogoId = this.jogoId();
-    if (!jogoId || !this.partes.ligada('RENASCIMENTO', jogoId) || !this.partes.ligada('PROSPECCAO', jogoId)) return null;
+    const lida = this.sessaoLida();
+    if (!this.comSessao() || lida?.jogoId !== this.jogoId()) return null;
+    // Servidor sem o campo: vale o que as linhas lidas mostram
     const linhas = this.linhas();
-    if (!this.emJogo().some((f) => (linhas[f.id]?.resumo?.renascimento?.renascimentos ?? 0) > 0)) return null;
+    const tem = lida?.temRenascido
+      ?? this.emJogo().some((f) => (linhas[f.id]?.resumo?.renascimento?.renascimentos ?? 0) > 0);
+    if (!tem) return null;
     return {
       id: 'sessao', rotulo: 'Encerrar sessão', icone: 'pi pi-flag',
       executar: () => this.painelSessao?.abrir(),
@@ -1128,6 +1154,10 @@ export class DashboardMestreComponent {
     effect(() => {
       const jogoId = this.jogoId();
       untracked(() => this.trocarDeJogo(jogoId));
+    });
+    effect(() => {
+      const jogoId = this.jogoId();
+      if (this.comSessao()) untracked(() => this.lerSessao(jogoId!));
     });
 
     const visivel = () => document.visibilityState === 'visible';
