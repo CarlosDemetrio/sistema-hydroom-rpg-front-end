@@ -1,13 +1,7 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  effect,
-  inject,
-  input,
-  output,
-  untracked,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked, Injector } from '@angular/core';
+import { FichaNumeroSorteComponent } from '../ficha-numero-sorte/ficha-numero-sorte.component';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { dadoDaFicha } from '@shared/components/parcelas/dado-da-ficha';
 import { RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { MessageModule } from 'primeng/message';
@@ -24,6 +18,11 @@ import { FichaQuemEComponent } from '../ficha-quem-e/ficha-quem-e.component';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { ConfigStore } from '@core/stores/config.store';
 import { AjudaComponent } from '@shared/ajuda';
+import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
+import { contaDoNumero } from '@shared/components/parcelas/parcelas';
+import { regraDoBonus } from '../regra-do-bonus';
+import { RegrasJogoService } from '@core/services/regras/regras-jogo.service';
+import { fraseDaEtapa } from '../../frase-etapa';
 
 const numero = (n: number) => menos(n.toLocaleString('pt-BR'));
 const comSinal = (n: number) => (n >= 0 ? `+${numero(n)}` : numero(n));
@@ -48,26 +47,36 @@ import { menos } from '@shared/sinal-de-menos';
     FichaHistoricoXpComponent,
     FichaQuemEComponent,
     FichaTitulosComponent,
+    GavetaDaContaComponent,
     MessageModule,
     ProgressBarModule,
     RouterLink,
     SkeletonModule,
+    FichaNumeroSorteComponent,
   ],
   template: `
     <div class="p-3 flex flex-column gap-3">
+      @if (parte() !== 'numeros') {
       @if (identificacao(); as linha) {
         <p class="m-0 identificacao">{{ linha }}</p>
       }
+      }
 
+      @if (parte() !== 'personagem') {
       @for (aviso of avisarExcesso() ? pontosAMais() : []; track aviso) {
         <p-message severity="warn">{{ aviso }}</p-message>
       }
+      }
 
+      @if (parte() !== 'numeros') {
       <section aria-label="Nível e experiência">
         <div class="flex align-items-center flex-wrap gap-1">
           <span class="font-semibold">Nível {{ resumo().nivel }} · {{ xp() }} XP</span>
           <app-ajuda chave="ficha.nivel" [valores]="valoresXp()" />
         </div>
+        @if (etapaEmTexto(); as frase) {
+          <p class="m-0">{{ frase }}</p>
+        }
 
         @if (progresso(); as p) {
           <p-progressbar
@@ -135,13 +144,15 @@ import { menos } from '@shared/sinal-de-menos';
           (xpCorrigido)="xpCorrigido.emit()"
         />
       }
+      }
 
+      @if (parte() !== 'personagem') {
       <div class="grade grade--numeros">
         <div class="quadro">
           <span class="secundario">Vida</span>
           <div class="flex flex-wrap align-items-center justify-content-between">
             <span class="numero">{{ resumo().vidaTotal }}</span>
-            <app-ajuda chave="ficha.vida" [valores]="valoresAtributos()" />
+            <app-ajuda chave="ficha.vida" [valores]="valoresAtributos()" [conta]="contaDaVida()" />
           </div>
         </div>
         @if (resumo().essenciaTotal !== null) {
@@ -163,7 +174,9 @@ import { menos } from '@shared/sinal-de-menos';
           </div>
         }
       </div>
+      }
 
+      @if (parte() !== 'numeros') {
       @if (ficha() && !npcDeOutro()) {
         <app-ficha-ajustes
           [fichaId]="ficha()!.id"
@@ -171,6 +184,8 @@ import { menos } from '@shared/sinal-de-menos';
           [alvos]="alvos()"
           [encerrada]="ficha()!.status === 'MORTA' || ficha()!.status === 'ABANDONADA'"
           [recarregar]="recarregar()"
+          [gloria]="resumo().gloria ?? null"
+          [etapa]="resumo().renascimento ?? null"
           (ajustesAlterados)="ajustesAlterados.emit()"
         />
       }
@@ -187,10 +202,19 @@ import { menos } from '@shared/sinal-de-menos';
         />
       }
 
+      @if (ficha(); as f) {
+        @if (resumo().numeroSorte !== undefined && podeEditar() && !npcDeOutro()) {
+          <app-ficha-numero-sorte [fichaId]="f.id" [jogoId]="f.jogoId" [numero]="resumo().numeroSorte!"
+            [encerrada]="f.status === 'MORTA' || f.status === 'ABANDONADA'" (mudou)="ajustesAlterados.emit()" />
+        }
+      }
+
       @if (aparencia(); as dados) {
         <app-ficha-quem-e [aparencia]="dados" [podeEditar]="podeEditar()" (editar)="editarAparencia.emit()" />
       }
+      }
 
+      @if (parte() !== 'personagem') {
       @if (npcDeOutro()) {
         <section>
           <h3 class="titulo">Atributos</h3>
@@ -217,13 +241,22 @@ import { menos } from '@shared/sinal-de-menos';
             @for (item of bonus(); track item.nome) {
               <div class="quadro">
                 <span class="secundario">{{ item.nome }}</span>
-                <span class="numero" [style.color]="item.valor.startsWith('−') ? 'var(--app-perda)' : null">{{ item.valor }}</span>
+                @if (contas().has(item.nome)) {
+                  <button type="button" class="numero tocavel" [style.color]="item.valor.startsWith('−') ? 'var(--app-perda)' : null"
+                    [attr.aria-label]="item.nome + ': ' + item.valor + '. Ver de onde vem'"
+                    (click)="aberto.set(item.nome)">{{ item.valor }}</button>
+                } @else {
+                  <span class="numero" [style.color]="item.valor.startsWith('−') ? 'var(--app-perda)' : null">{{ item.valor }}</span>
+                }
               </div>
             }
           </div>
         }
       </section>
+      }
     </div>
+
+    <app-gaveta-da-conta [conta]="contaAberta()" [daFicha]="daFicha()" (fechar)="aberto.set(null)" />
   `,
   styles: `
     .identificacao,
@@ -264,6 +297,20 @@ import { menos } from '@shared/sinal-de-menos';
       border-bottom: 1px solid var(--p-content-border-color);
     }
 
+    .tocavel {
+      min-width: 44px;
+      min-height: 44px;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font-family: inherit;
+      text-align: left;
+      text-decoration: underline dotted;
+      text-underline-offset: 4px;
+      cursor: pointer;
+    }
+
     .numero {
       font-size: 1.5rem;
       font-weight: 700;
@@ -290,6 +337,7 @@ import { menos } from '@shared/sinal-de-menos';
 export class FichaResumoTabComponent {
   protected readonly menos = menos;
   private readonly configuracao = inject(FichaBusinessService);
+  private readonly injector = inject(Injector);
   /** A configuração abre no jogo do topo, que pode não ser o da ficha */
   protected irParaOJogoDaFicha(): void {
     const jogo = this.ficha()?.jogoId;
@@ -300,6 +348,8 @@ export class FichaResumoTabComponent {
   private loader = inject(ConfigLoaderService);
 
   resumo = input.required<FichaResumo>();
+  /** Na aba Ficha em partes, cada uma mostra só o seu */
+  readonly parte = input<'tudo' | 'numeros' | 'personagem'>('tudo');
   /** Identificação do personagem; o jogo dela diz de onde vêm os níveis. */
   ficha = input<Ficha | null>(null);
   /** Os atributos ficam na aba de atributos; mantido enquanto o pai ainda o envia. */
@@ -333,6 +383,8 @@ export class FichaResumoTabComponent {
     if (this.niveis().length) return this.niveis();
     return this.regrasDaFicha() ? this.store.niveis() : [];
   });
+
+  protected readonly etapaEmTexto = computed(() => fraseDaEtapa(this.resumo().renascimento));
 
   protected progresso = computed<Progresso | null>(() => {
     const { nivel, xp } = this.resumo();
@@ -385,7 +437,7 @@ export class FichaResumoTabComponent {
     return [
       ficha?.racaNome ?? resumo.racaNome,
       ficha?.classeNome ?? resumo.classeNome,
-      ficha?.indoleNome,
+      ficha?.indoleNome ? `Índole ${ficha.indoleNome}` : null,
       ficha?.presencaNome ? `Presença ${ficha.presencaNome}` : null,
     ]
       .filter(Boolean)
@@ -399,6 +451,31 @@ export class FichaResumoTabComponent {
     })),
   );
 
+  private readonly origensDosBonus = computed(
+    () => new Map((this.resumo().origens?.bonus ?? []).map((b) => [b.nome, b])),
+  );
+  /** Jogador vendo NPC não tem a conta: o servidor manda as parcelas vazias */
+  protected readonly contas = computed(() => (this.npcDeOutro() ? new Map() : this.origensDosBonus()));
+  protected readonly aberto = signal<string | null>(null);
+  protected readonly contaAberta = computed(() => {
+    const bonus = this.contas().get(this.aberto() ?? '');
+    return bonus
+      ? contaDoNumero(bonus, () => regraDoBonus(this.injector.get(RegrasJogoService), this.ficha()?.jogoId, bonus.configId, this.resumo()))
+      : null;
+  });
+  protected readonly daFicha = computed(() => {
+    const resumo = this.resumo();
+    const jogoId = this.ficha()?.jogoId;
+    // Buscado só com ascensão: sem ela não há o que perguntar às regras
+    const comProspeccao = !!resumo.renascimento?.dadoAscensao && !!jogoId
+      && this.injector.get(PartesJogoService).ligada('PROSPECCAO', jogoId);
+    return dadoDaFicha(resumo, comProspeccao);
+  });
+  protected readonly contaDaVida = computed(() => {
+    const vida = this.resumo().origens?.vida;
+    return vida?.origens.length && !this.npcDeOutro() ? contaDoNumero(vida) : null;
+  });
+
   protected atributosDoResumo = computed(() =>
     Object.entries(this.resumo().atributosTotais).map(([nome, valor]) => ({
       nome,
@@ -407,6 +484,8 @@ export class FichaResumoTabComponent {
   );
 
   protected pontosAMais = computed(() => {
+    // NPC não tem teto: o saldo negativo do servidor não é excesso
+    if (this.ficha()?.isNpc) return [];
     const resumo = this.resumo();
     return [
       { saldo: resumo.pontosAtributoDisponiveis, de: 'atributo' },

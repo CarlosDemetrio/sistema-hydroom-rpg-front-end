@@ -2,6 +2,15 @@ import { Injectable, inject } from '@angular/core';
 import { MessageService } from 'primeng/api';
 
 /**
+ * No computador o rodapé cai no mesmo canto do outro aviso e um cobriria o outro: lá, sem a chave.
+ * A consulta é a do CSS do `.toast-rodape`.
+ */
+function noRodape(key?: 'rodape'): { key?: 'rodape' } {
+  const celular = typeof matchMedia !== 'function' || matchMedia('(max-width: 767px), (pointer: coarse)').matches;
+  return key && celular ? { key } : {};
+}
+
+/**
  * Toast Service
  *
  * Serviço centralizado para exibir mensagens toast de forma consistente
@@ -29,8 +38,9 @@ export class ToastService {
    * @param summary Título (opcional, padrão: 'Sucesso')
    * @param life Duração em ms (opcional, padrão: 5000)
    */
-  success(detail: string, summary: string = 'Sucesso', life: number = 5000): void {
+  success(detail: string, summary: string = 'Sucesso', life: number = 5000, key?: 'rodape'): void {
     this.messageService.add({
+      ...noRodape(key),
       severity: 'success',
       summary,
       detail,
@@ -44,8 +54,9 @@ export class ToastService {
    * @param summary Título (opcional, padrão: 'Erro')
    * @param life Duração em ms (opcional, padrão: 7000)
    */
-  error(detail: string, summary: string = 'Erro', life: number = 7000): void {
+  error(detail: string, summary: string = 'Erro', life: number = 7000, key?: 'rodape'): void {
     this.messageService.add({
+      ...noRodape(key),
       severity: 'error',
       summary,
       detail,

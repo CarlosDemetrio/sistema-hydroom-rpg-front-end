@@ -50,8 +50,8 @@ function montar(totalNovos: number) {
       { provide: CurrentGameService, useValue: { currentGameId: () => 99 } },
       { provide: ContextService, useValue: { ehMestreAtivo: () => false, contextOptions: () => [] } },
       { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
-      { provide: TelaCelular, useValue: { celular: signal(true), deitado: signal(false), painelAoLado: signal(false) } },
-      { provide: Router, useValue: { navigate: vi.fn() } },
+      { provide: TelaCelular, useValue: { celular: signal(true), deitado: signal(false), painelAoLado: signal(false), fichaEmColunas: signal(false) } },
+      { provide: Router, useValue: { navigate: vi.fn(), url: '/jogador/fichas/1' } },
       {
         provide: ActivatedRoute,
         useValue: { paramMap: new BehaviorSubject(convertToParamMap({ id: '1' })), snapshot: { queryParamMap: convertToParamMap({ aba: 'diario' }) } },

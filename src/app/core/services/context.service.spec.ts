@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { vi, describe, it, expect, afterEach } from 'vitest';
 import { of, throwError } from 'rxjs';
 import { ContextService } from './context.service';
+import { CONTA_TROCADA } from './dono-da-aba';
 import { AuthService, UserInfo } from '@services/auth.service';
 import { CurrentGameService } from './current-game.service';
 import { ToastService } from '@services/toast.service';
@@ -344,6 +345,18 @@ describe('ContextService', () => {
       expect(sessionStorage.getItem('papelPreferido')).toBeNull();
       expect(sessionStorage.getItem('modoAdmin')).toBeNull();
       expect(jogoAtual.currentGameId()).toBeNull();
+    });
+
+    it('(FE-110) a aba passou para outra conta: o papel escolhido pela anterior não fica', () => {
+      configurarTestBed(mestreEJogadorNoMesmoJogo);
+      service.switchContext('10-JOGADOR');
+      TestBed.tick();
+      expect(service.activeContext()?.type).toBe('JOGADOR');
+
+      TestBed.inject(CONTA_TROCADA).update((n) => n + 1);
+      TestBed.tick();
+
+      expect(service.activeContext()?.type).toBe('MESTRE');
     });
 
     it('sessão expirada mantém jogo e papel para depois do login', () => {

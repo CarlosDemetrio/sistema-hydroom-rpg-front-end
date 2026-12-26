@@ -1,14 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { AccordionModule } from 'primeng/accordion';
 import { ButtonDirective, ButtonModule } from 'primeng/button';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 
 import { FichaAptidaoResponse, OrigensDeUmNumero } from '@models/ficha.model';
-import { somaDasOrigens } from '@core/calculo/calculo-ficha';
 import { parcelasDe } from '@shared/components/parcelas/parcelas';
-import { comSinal, ParcelasComponent } from '@shared/components/parcelas/parcelas.component';
+import { ParcelasComponent } from '@shared/components/parcelas/parcelas.component';
 import { ConfigStore } from '@core/stores/config.store';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { AjudaComponent } from '@shared/ajuda';
@@ -26,7 +24,7 @@ const semAcento = (texto: string) =>
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     VOLTAR_FECHA,
-    AccordionModule, AjudaComponent, ButtonDirective, ButtonModule, FormsModule, GAVETA, InputNumberModule, InputTextModule,
+    AjudaComponent, ButtonDirective, ButtonModule, FormsModule, GAVETA, InputNumberModule, InputTextModule,
     ParcelasComponent,
   ],
   template: `
@@ -41,66 +39,60 @@ const semAcento = (texto: string) =>
           Esta ficha ainda não tem aptidões. O Mestre precisa configurar as aptidões do jogo.
         </p>
       } @else {
-        <p-accordion>
-          <p-accordion-panel value="aptidoes">
-            <p-accordion-header>
-              {{ aptidoes().length === 1 ? 'Ver a aptidão' : 'Ver as ' + aptidoes().length + ' aptidões' }}
-            </p-accordion-header>
-            <p-accordion-content>
-              <input
-                pInputText
-                type="search"
-                inputmode="search"
-                class="w-full busca"
-                placeholder="Buscar aptidão"
-                aria-label="Buscar aptidão"
-                [value]="busca()"
-                (input)="busca.set($any($event.target).value)"
-              />
-              @for (grupo of grupos(); track grupo.tipo) {
-                @if (grupo.tipo) {
-                  <h4 class="tipo">{{ grupo.tipo }}</h4>
-                }
-                <ul class="list-none m-0 p-0">
-                  @for (a of grupo.aptidoes; track a.id) {
-                    <li class="linha">
-                      <div class="flex align-items-center justify-content-between gap-3">
-                        <span class="nome font-semibold">{{ a.aptidaoNome }}</span>
-                        @if (origens()) {
-                          <button type="button" class="total tocavel"
-                            [attr.aria-label]="a.aptidaoNome + ': total ' + a.total + '. Ver de onde vem'"
-                            (click)="aberta.set(a.aptidaoConfigId)">{{ menos(a.total) }}</button>
-                        } @else {
-                          <span class="total" [attr.aria-label]="'total ' + a.total">{{ menos(a.total) }}</span>
-                        }
-                      </div>
-                      <div class="flex align-items-center justify-content-between gap-3">
-                        <span class="secundario">
-                          base {{ a.base }} · sorte {{ a.sorte }} · classe {{ a.classe }}
-                          @if (a.outros) {
-                            · outros {{ menos(a.outros) }}
-                          }
-                          @if (a.ajuste) {
-                            · ajuste {{ sinal(a.ajuste) }}
-                          }
-                          @if (a.condicao) {
-                            · condição {{ sinal(a.condicao) }}
-                          }
-                        </span>
-                        @if (podeDarSorte()) {
-                          <button pButton type="button" class="sorte" severity="secondary" [text]="true"
-                            [attr.aria-label]="'Sorte de ' + a.aptidaoNome" (click)="abrirSorte(a)">Sorte</button>
-                        }
-                      </div>
-                    </li>
+        @if (comBusca()) {
+          <input
+            pInputText
+            type="search"
+            inputmode="search"
+            class="w-full busca"
+            placeholder="Buscar aptidão"
+            aria-label="Buscar aptidão"
+            [value]="busca()"
+            (input)="busca.set($any($event.target).value)"
+          />
+        }
+        @for (grupo of grupos(); track grupo.tipo) {
+          @if (grupo.tipo) {
+            <h4 class="tipo">{{ grupo.tipo }}</h4>
+          }
+          <ul class="list-none m-0 p-0">
+            @for (a of grupo.aptidoes; track a.id) {
+              @if (origens()) {
+                <li class="linha linha--conta flex align-items-center gap-3">
+                  <span class="nome font-semibold flex-1">{{ a.aptidaoNome }}</span>
+                  @if (podeDarSorte()) {
+                    <button pButton type="button" class="sorte" severity="secondary" [text]="true"
+                      [attr.aria-label]="'Sorte de ' + a.aptidaoNome" (click)="abrirSorte(a)"><i class="pi pi-pencil" aria-hidden="true"></i>Sorte</button>
                   }
-                </ul>
-              } @empty {
-                <p class="m-0 py-3 secundario">Nenhuma aptidão com esse nome.</p>
+                  <button type="button" class="total tocavel"
+                    [attr.aria-label]="a.aptidaoNome + ': total ' + a.total + '. Ver de onde vem'"
+                    (click)="aberta.set(a.aptidaoConfigId)">{{ menos(a.total) }}</button>
+                </li>
+              } @else {
+                <li class="linha">
+                  <div class="flex align-items-center justify-content-between gap-3">
+                    <span class="nome font-semibold">{{ a.aptidaoNome }}</span>
+                    <span class="total" [attr.aria-label]="'total ' + a.total">{{ menos(a.total) }}</span>
+                  </div>
+                  <div class="linha-secundaria flex align-items-center justify-content-between gap-3">
+                    <span class="secundario">
+                      base {{ a.base }} · sorte {{ a.sorte }} · classe {{ a.classe }}
+                      @if (a.outros) {
+                        · outros {{ menos(a.outros) }}
+                      }
+                    </span>
+                    @if (podeDarSorte()) {
+                      <button pButton type="button" class="sorte" severity="secondary" [text]="true"
+                        [attr.aria-label]="'Sorte de ' + a.aptidaoNome" (click)="abrirSorte(a)"><i class="pi pi-pencil" aria-hidden="true"></i>Sorte</button>
+                    }
+                  </div>
+                </li>
               }
-            </p-accordion-content>
-          </p-accordion-panel>
-        </p-accordion>
+            }
+          </ul>
+        } @empty {
+          <p class="m-0 py-3 secundario">Nenhuma aptidão com esse nome.</p>
+        }
       }
     </div>
 
@@ -171,6 +163,12 @@ const semAcento = (texto: string) =>
       border-bottom: 1px solid var(--p-content-border-color);
     }
 
+    /* uma linha por número: o botão de 44 px mais a folga fecham em 48 */
+    .linha--conta {
+      min-height: 48px;
+      padding: 2px 0;
+    }
+
     .nome {
       min-width: 0;
       overflow-wrap: anywhere;
@@ -216,7 +214,6 @@ export class FichaAptidoesTabComponent {
   /** De onde vem cada total; sem isso o número não abre */
   origens = input<OrigensDeUmNumero[] | undefined>(undefined);
 
-  protected readonly sinal = comSinal;
   protected readonly aberta = signal<number | null>(null);
   protected readonly conta = computed(() => {
     const aptidao = this.aptidoes().find((a) => a.aptidaoConfigId === this.aberta());
@@ -289,22 +286,22 @@ export class FichaAptidoesTabComponent {
   }
 
   protected busca = signal('');
+  protected readonly comBusca = computed(() => this.aptidoes().length > 8);
 
   protected grupos = computed(() => {
     // A ficha não traz o tipo; vem das regras do jogo, quando já carregadas.
     const tipos = new Map(this.store.aptidoes().map((c) => [c.id, c.tipoAptidaoNome]));
     const temTipo = this.aptidoes().some((a) => tipos.get(a.aptidaoConfigId));
-    const termo = semAcento(this.busca());
-    const grupos = new Map<string, (FichaAptidaoResponse & { outros: number; ajuste: number; condicao: number })[]>();
+    // Sem o campo na tela, o que foi digitado não filtra
+    const termo = this.comBusca() ? semAcento(this.busca()) : '';
+    const grupos = new Map<string, (FichaAptidaoResponse & { outros: number })[]>();
 
     for (const a of this.aptidoes()) {
       if (termo && !semAcento(a.aptidaoNome).includes(termo)) continue;
       const tipo = temTipo ? (tipos.get(a.aptidaoConfigId) ?? 'Outras') : '';
       const lista = grupos.get(tipo) ?? [];
-      const origens = this.origensDe(a.aptidaoConfigId);
-      const ajuste = somaDasOrigens(origens, 'AJUSTE', 'GLORIA');
-      const condicao = somaDasOrigens(origens, 'CONDICAO');
-      lista.push({ ...a, ajuste, condicao, outros: a.total - a.base - a.sorte - a.classe - ajuste - condicao });
+      // Só na linha sem a conta: o que falta para ela fechar com o total
+      lista.push({ ...a, outros: a.total - a.base - a.sorte - a.classe });
       grupos.set(tipo, lista);
     }
     return [...grupos].map(([tipo, aptidoes]) => ({ tipo, aptidoes }));

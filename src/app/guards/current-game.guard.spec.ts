@@ -39,7 +39,7 @@ describe('currentGameGuard', () => {
     TestBed.resetTestingModule();
   });
 
-  async function executar(u: UserInfo, jogos: JogoResumo[], salvo?: number, erro?: unknown, recarregado = u, rota: object = { data: {}, params: {} }) {
+  async function executar(u: UserInfo, jogos: JogoResumo[], salvo?: number, erro?: unknown, recarregado = u, rota: object = { data: {}, params: {} }, url = '') {
     user.set(u);
     if (salvo) localStorage.setItem('currentGameId', String(salvo));
     getUserInfo = vi.fn(() => {
@@ -61,7 +61,7 @@ describe('currentGameGuard', () => {
       ],
     });
     const resultado = await TestBed.runInInjectionContext(() =>
-      firstValueFrom(currentGameGuard(rota as never, {} as never) as Observable<boolean | UrlTree>)
+      firstValueFrom(currentGameGuard(rota as never, { url } as never) as Observable<boolean | UrlTree>)
     );
     return resultado instanceof UrlTree ? resultado.toString() : resultado;
   }
@@ -157,6 +157,62 @@ describe('currentGameGuard', () => {
       const u: UserInfo = { ...usuario('JOGADOR', [2, 'APROVADO']), tipoUsuario: 'ADMIN' };
       expect(await executar(u, [jogo(2)], 2, undefined, u, rota(1))).toBe(true);
       expect(TestBed.inject(CurrentGameService).currentGameId()).toBe(2);
+    });
+  });
+
+  describe('(FE-110) ficha de um jogo (`jogoDaFicha`)', () => {
+    const rota = { data: { roles: ['MESTRE'], jogoDaFicha: true }, params: { id: '8' } };
+    const dosDois: UserInfo = { nome: 'Ana', email: 'a@t.com', role: 'JOGADOR', jogos: [
+      { jogoId: 1, jogoNome: 'Jogo 1', roles: ['JOGADOR'], statusParticipacao: 'APROVADO' },
+      { jogoId: 2, jogoNome: 'Jogo 2', roles: ['MESTRE'], statusParticipacao: 'APROVADO' },
+    ] };
+
+    it('abre mesmo com o papel do jogo atual sendo outro: quem decide é o jogo da ficha', async () => {
+      expect(await executar(dosDois, [jogo(1), jogo(2)], 1, undefined, dosDois, rota)).toBe(true);
+    });
+
+    const jogadorDe = (...jogos: [number, string][]) => usuario('JOGADOR', ...jogos);
+    const daFicha = { data: { roles: ['JOGADOR'], jogoDaFicha: true }, params: { id: '8' } };
+
+    it('sem nenhum jogo aprovado, vai para a busca de jogos', async () => {
+      const u = jogadorDe([1, 'PENDENTE']);
+
+      expect(await executar(u, [jogo(1)], undefined, undefined, u, daFicha)).toBe('/jogador/jogos');
+      expect(getUserInfo).toHaveBeenCalled();
+    });
+
+    it('aprovado há pouco: relê o usuário antes de barrar', async () => {
+      expect(await executar(jogadorDe([1, 'PENDENTE']), [jogo(1)], undefined, undefined,
+        jogadorDe([1, 'APROVADO']), daFicha)).toBe(true);
+    });
+
+    it('ADMIN sem participação abre a ficha', async () => {
+      const u: UserInfo = { ...jogadorDe(), tipoUsuario: 'ADMIN' };
+
+      expect(await executar(u, [], undefined, undefined, u, daFicha)).toBe(true);
+    });
+
+    const mestreDe1: UserInfo = { nome: 'Bia', email: 'b@t.com', role: 'MESTRE', jogos: [
+      { jogoId: 1, jogoNome: 'Jogo 1', roles: ['MESTRE'], statusParticipacao: 'APROVADO' },
+    ] };
+    const rotaDe = (papel: string) => ({ data: { roles: [papel], jogoDaFicha: true }, params: { id: '9' } });
+
+    it.each([
+      ['JOGADOR', '/jogador/fichas/9?aba=ficha', mestreDe1, '/mestre/fichas/9?aba=ficha'],
+      ['MESTRE', '/mestre/fichas/9', usuario('JOGADOR', [1, 'APROVADO']), '/jogador/fichas/9'],
+    ])('link de ficha para %s aberto por quem só tem o outro papel: troca de área', async (papel, url, u, esperado) => {
+      expect(await executar(u, [jogo(1)], 1, undefined, u, rotaDe(papel), url)).toBe(esperado);
+    });
+
+    it('abre sem jogo atual: a ficha escolhe o dela', async () => {
+      expect(await executar(dosDois, [jogo(1), jogo(2)], undefined, undefined, dosDois, rota)).toBe(true);
+    });
+
+    it('o ADMIN não é levado para a outra área', async () => {
+      const u: UserInfo = { ...usuario('JOGADOR', [1, 'APROVADO']), tipoUsuario: 'ADMIN' };
+      const doMestre = { data: { roles: ['MESTRE'], jogoDaFicha: true }, params: { id: '9' } };
+
+      expect(await executar(u, [jogo(1)], 1, undefined, u, doMestre, '/mestre/fichas/9')).toBe(true);
     });
   });
 

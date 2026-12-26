@@ -16,6 +16,7 @@ import { CurrentGameService } from '@core/services/current-game.service';
 import { ToastService } from '@services/toast.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { LoadingSpinnerComponent } from '@shared/components/loading-spinner.component';
+import { SESSAO_ACABOU } from '@features/jogador/pages/ficha-detail/components/prospeccao/prospeccao.textos';
 
 /**
  * ProspeccaoPendentesComponent — Smart Component (Mestre)
@@ -84,6 +85,9 @@ import { LoadingSpinnerComponent } from '@shared/components/loading-spinner.comp
                 <span class="font-semibold" style="overflow-wrap: anywhere">{{ uso.personagemNome }}</span>
                 <span class="text-sm text-color-secondary">{{ uso.dadoNome }} · {{ formatarData(uso.criadoEm) }}</span>
               </div>
+              @if (uso.devolve === false) {
+                <span class="text-sm text-color-secondary">{{ sessaoAcabou }}</span>
+              }
               <div class="flex gap-2">
                 <p-button
                   label="Confirmar"
@@ -120,6 +124,8 @@ export class ProspeccaoPendentesComponent implements OnInit {
   private readonly currentGameService = inject(CurrentGameService);
   private readonly toastService = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
+
+  protected readonly sessaoAcabou = SESSAO_ACABOU;
 
   // Estado
   protected readonly pendentes = signal<ProspeccaoUsoResponse[]>([]);
@@ -199,7 +205,9 @@ export class ProspeccaoPendentesComponent implements OnInit {
           this.pendentes.update(lista => lista.filter(u => u.usoId !== uso.usoId));
           this.revertendoId.set(null);
           this.toastService.success(
-            `Uso de "${uso.dadoNome}" revertido. Quantidade restaurada para ${uso.personagemNome}.`,
+            uso.devolve === false
+              ? 'Uso revertido.'
+              : `Uso de "${uso.dadoNome}" revertido. Quantidade restaurada para ${uso.personagemNome}.`,
             'Uso revertido',
           );
         },

@@ -13,6 +13,7 @@ import { Observable, Subject, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConfigLayoutComponent } from './config-layout.component';
 import { ConfigSidebarComponent } from './config-sidebar.component';
+import { SidebarComponent } from '@shared/layout/sidebar.component';
 import { ClassesConfigComponent } from './configs/classes-config/classes-config.component';
 import { ClasseEquipInicialComponent } from './configs/classes-config/classe-equipamento-inicial/classe-equip-inicial.component';
 import { PontosNivelComponent } from './configs/classes-config/pontos-nivel/pontos-nivel.component';
@@ -63,7 +64,7 @@ describe.each(TELAS)('trocar de jogo em %s', (_nome, tela, lista, apoio) => {
     api[lista].mockImplementation(id => of([linha(id)]));
 
     TestBed.overrideComponent(ConfigLayoutComponent, {
-      remove: { imports: [ConfigSidebarComponent] },
+      remove: { imports: [ConfigSidebarComponent, SidebarComponent] },
       add: { imports: [MenuStub] },
     });
     TestBed.overrideComponent(tela, {

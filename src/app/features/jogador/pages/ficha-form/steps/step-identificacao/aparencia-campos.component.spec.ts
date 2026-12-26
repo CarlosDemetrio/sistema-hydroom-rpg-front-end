@@ -218,4 +218,68 @@ describe('AparenciaCamposComponent', () => {
 
     expect(t.ultimo()).toEqual({ ...APARENCIA_VAZIA, idade: 30, foraDaRacaLiberado: true });
   });
+
+  describe('bloco opcional (FE-122)', () => {
+    const aberto = (el: HTMLElement) =>
+      el.querySelector('.p-fieldset-toggle-button')!.getAttribute('aria-expanded') === 'true';
+
+    it('vazio fica fechado, com altura, idade, olhos e cabelo de fora dele', async () => {
+      const t = await montar();
+
+      expect(aberto(t.el)).toBe(false);
+      expect(t.el.querySelector('p-fieldset #aparencia-altura, p-fieldset #aparencia-olhos')).toBeNull();
+      expect(t.el.querySelector('p-fieldset #aparencia-peso')).toBeTruthy();
+      expect(t.el.querySelector('p-fieldset #aparencia-pele')).toBeTruthy();
+      expect(t.el.querySelector('p-fieldset #aparencia-origem')).toBeTruthy();
+    });
+
+    it.each([
+      ['peso preenchido', { valor: { ...APARENCIA_VAZIA, peso: 30 } }],
+      ['peso fora da raça', { raca: raca(3, 'Leve', { pesoMax: 10 }), valor: { ...APARENCIA_VAZIA, peso: 30 } }],
+      ['pele recusada pelo servidor', { errosServidor: { pele: 'Cor recusada' } }],
+    ])('abre sozinho: %s', async (_, inputs) => {
+      const t = await montar(inputs);
+
+      expect(aberto(t.el)).toBe(true);
+    });
+  });
+
+  describe('"Preencher pela raça" (FE-122)', () => {
+    const botao = (el: HTMLElement) =>
+      [...el.querySelectorAll('button')].find((b) => b.textContent!.includes('Preencher pela raça'));
+    const completa = raca(4, 'Ferro', {
+      alturaMin: 150,
+      alturaMax: 150,
+      idadeMin: 30,
+      idadeMax: 30,
+      coresOlhos: ['cinza'],
+    });
+
+    it('um toque, uma emissão só, e diz o que preencheu', async () => {
+      const t = await montar({ raca: completa, isNpc: true });
+
+      botao(t.el)!.click();
+      t.fixture.detectChanges();
+
+      expect(t.emitido).toHaveBeenCalledTimes(1);
+      expect(t.ultimo()).toEqual({ ...APARENCIA_VAZIA, altura: 150, idade: 30, olhos: 'cinza' });
+      expect(t.el.querySelector('[role=status]')!.textContent).toContain(
+        'Preenchido: altura, idade e olhos.',
+      );
+    });
+
+    it('some quando não há o que preencher e sem raça', async () => {
+      const t = await montar({
+        raca: completa,
+        valor: { ...APARENCIA_VAZIA, altura: 1, idade: 1, olhos: 'verdes' },
+      });
+      expect(botao(t.el)).toBeUndefined();
+
+      await t.atualizar({ raca: null, valor: APARENCIA_VAZIA });
+      expect(botao(t.el)).toBeUndefined();
+
+      await t.atualizar({ raca: livre });
+      expect(botao(t.el)).toBeUndefined();
+    });
+  });
 });

@@ -40,6 +40,8 @@ const SEM_TECLADO = ['button', 'checkbox', 'color', 'file', 'hidden', 'image', '
 const ESPERA_DO_TECLADO = 150;
 /** Mudança de altura que só o teclado faz; a barra de endereço do navegador é menor */
 const ALTURA_DE_TECLADO = 100;
+/** Depois disto, se a tela não encolheu, o teclado não vem (teclado físico, campo focado por código) */
+const ESPERA_PELO_TECLADO = 1000;
 
 let proximoId = 0;
 
@@ -275,12 +277,17 @@ export class BarraAcoesComponent implements AfterViewInit, OnDestroy {
   private readonly id = `barra-acoes-${proximoId++}`;
   private observador?: ResizeObserver;
   private volta?: ReturnType<typeof setTimeout>;
+  private conferencia?: ReturnType<typeof setTimeout>;
+  /** Maior altura visível já vista em cada largura: é a tela sem teclado */
+  private readonly cheia = new Map<number, number>();
   private altura = 0;
   private largura = 0;
 
   private readonly aoFocar = (evento: Event) => {
-    if (abreTeclado(evento.target)) this.esconder();
-    else this.mostrarDepois();
+    if (abreTeclado(evento.target)) {
+      this.esconder();
+      this.conferirTeclado();
+    } else this.mostrarDepois();
   };
   private readonly aoDesfocar = () => this.mostrarDepois();
   /** Campo removido com o foco não avisa em todo navegador: o próximo toque confere */
@@ -298,6 +305,8 @@ export class BarraAcoesComponent implements AfterViewInit, OnDestroy {
     const altura = tela.height * tela.scale;
     const largura = tela.width * tela.scale;
     const girou = Math.abs(largura - this.largura) > 1;
+    // Girada com um campo em foco, a altura nova pode já ser a do teclado: não serve de medida
+    if (!girou || !abreTeclado(this.document.activeElement)) this.guardarCheia(largura, altura);
     const mudou = altura - this.altura;
     if (!girou && Math.abs(mudou) <= ALTURA_DE_TECLADO) return;
 
@@ -316,6 +325,7 @@ export class BarraAcoesComponent implements AfterViewInit, OnDestroy {
     if (tela) {
       this.altura = tela.height * tela.scale;
       this.largura = tela.width * tela.scale;
+      if (!abreTeclado(this.document.activeElement)) this.guardarCheia(this.largura, this.altura);
       tela.addEventListener('resize', this.aoRedimensionar);
     }
     // Girou a tela no meio da digitação: a barra nasce já escondida
@@ -330,6 +340,7 @@ export class BarraAcoesComponent implements AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     clearTimeout(this.volta);
+    clearTimeout(this.conferencia);
     this.document.removeEventListener('focusin', this.aoFocar);
     this.document.removeEventListener('focusout', this.aoDesfocar);
     this.document.removeEventListener('pointerup', this.aoTocar);
@@ -371,6 +382,21 @@ export class BarraAcoesComponent implements AfterViewInit, OnDestroy {
   private esconder(): void {
     clearTimeout(this.volta);
     this.escondida.set(true);
+  }
+
+  private guardarCheia(largura: number, altura: number): void {
+    const chave = Math.round(largura);
+    this.cheia.set(chave, Math.max(altura, this.cheia.get(chave) ?? 0));
+  }
+
+  private conferirTeclado(): void {
+    clearTimeout(this.conferencia);
+    const tela = window.visualViewport;
+    if (!tela) return;
+    this.conferencia = setTimeout(() => {
+      const cheia = this.cheia.get(Math.round(tela.width * tela.scale));
+      if (cheia !== undefined && cheia - tela.height * tela.scale <= ALTURA_DE_TECLADO) this.escondida.set(false);
+    }, ESPERA_PELO_TECLADO);
   }
 
   private mostrarDepois(): void {

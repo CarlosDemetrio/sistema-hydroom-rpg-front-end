@@ -72,7 +72,8 @@ describe('rotas — abrir direto pelo endereço (F5 ou link)', () => {
   it.each([
     // QA-01: o authGuard precisa terminar antes do roleGuard e do adminGuard
     ['Mestre na configuração', mestre, '/mestre/config/classes', '/mestre/config/classes'],
-    ['Mestre na raiz da configuração', mestre, '/mestre/config', '/mestre/config/atributos'],
+    // No computador a própria tela inicial segue para Regras (config-inicio.component.spec)
+    ['Mestre na raiz da configuração', mestre, '/mestre/config', '/mestre/config'],
     ['Admin nos usuários', admin, '/admin/usuarios', '/admin/usuarios'],
     ['Admin na raiz do admin', admin, '/admin', '/admin/usuarios'],
     ['Mestre no admin', mestre, '/admin/usuarios', '/unauthorized'],
@@ -98,6 +99,14 @@ describe('rotas — abrir direto pelo endereço (F5 ou link)', () => {
     ['Jogador sem jogo no detalhe', jogadorSemJogo, '/jogador/fichas/9', '/jogador/jogos'],
     ['Jogador sem jogo na edição', jogadorSemJogo, '/jogador/fichas/9/edit', '/jogador/jogos'],
     ['Mestre sem jogo na edição da ficha', mestreSemJogo, '/mestre/fichas/9/edit', '/mestre/jogos'],
+    // FE-86: páginas públicas
+    ['sem sessão na privacidade', null, '/privacidade', '/privacidade'],
+    ['sem sessão nos termos', null, '/termos', '/termos'],
+    ['sem sessão na raiz', null, '/', '/login'],
+    ['com sessão na raiz', jogador, '/', '/dashboard'],
+    // FE-110: link de ficha no papel errado vai para a área certa, sem laço
+    ['Mestre com o link de ficha do jogador', mestre, '/jogador/fichas/9', '/mestre/fichas/9'],
+    ['Jogador com o link de ficha do mestre', jogador, '/mestre/fichas/9', '/jogador/fichas/9'],
     // J76
     ['endereço antigo de nova ficha', jogador, '/jogador/fichas/nova', '/jogador/fichas/criar'],
   ] as [string, UserInfo | null, string, string][])('%s', async (_caso, usuario, url, esperado) => {

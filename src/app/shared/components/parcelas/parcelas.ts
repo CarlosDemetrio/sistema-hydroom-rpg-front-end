@@ -1,4 +1,5 @@
-import { OrigemValor } from '@core/models/ficha.model';
+import { baseDoBonus } from '@core/calculo/calculo-ficha';
+import { OrigemValor, OrigensDeUmNumero } from '@core/models/ficha.model';
 
 export interface Parcela {
   rotulo: string;
@@ -17,6 +18,8 @@ export interface EntradaParcelas {
   nivel?: number;
   /** Cálculo local da fórmula do bônus, que vale sobre o gravado */
   formula?: { base: number; valores: Record<string, number> };
+  /** Mostra a fórmula com os valores no lugar das siglas */
+  trocar?: boolean;
 }
 
 const PREFIXO: Partial<Record<OrigemValor['origem'], string>> = {
@@ -38,15 +41,21 @@ function rotuloDe({ origem, nome, insolitus }: OrigemValor): string {
   return nome ? `${prefixo}: ${nome}` : prefixo;
 }
 
-const conta = (formula: string | null, atributos: Record<string, number> | null) =>
-  formula
+const trocada = (formula: string, atributos: Record<string, number>) =>
+  formula.replace(/\p{L}[\p{L}\p{N}_]*/gu, (nome) =>
+    !(nome in atributos) ? nome : atributos[nome] < 0 ? `(${atributos[nome]})` : String(atributos[nome]));
+
+const conta = (formula: string | null, atributos: Record<string, number> | null, trocar?: boolean) =>
+  formula && trocar && atributos
+    ? `${formula} = ${trocada(formula, atributos)}`
+    : formula
     ? [formula, Object.entries(atributos ?? {}).map(([sigla, v]) => `${sigla} ${v}`).join(', ')]
         .filter(Boolean)
         .join(', com ')
     : undefined;
 
 /** De onde vem um total. `null` quando o servidor não soube dizer. */
-export function parcelasDe({ origens, total, pontos, nivel, formula }: EntradaParcelas): Parcela[] | null {
+export function parcelasDe({ origens, total, pontos, nivel, formula, trocar }: EntradaParcelas): Parcela[] | null {
   if (!origens) {
     const partes: Parcela[] = [
       { rotulo: 'Seus pontos', valor: pontos ?? 0 },
@@ -71,7 +80,36 @@ export function parcelasDe({ origens, total, pontos, nivel, formula }: EntradaPa
   for (const o of origens) {
     if (o.origem === 'PONTOS' && pontos !== undefined) continue;
     if (o.origem === 'FORMULA' && formula) continue;
-    lista.push({ rotulo: rotuloDe(o), valor: o.valor, conta: conta(o.formula, o.atributos) });
+    lista.push({ rotulo: rotuloDe(o), valor: o.valor, conta: conta(o.formula, o.atributos, trocar) });
   }
   return lista;
+}
+
+/** A conta de um número do resumo, pronta para a gaveta */
+export function contaDoNumero(
+  n: Pick<OrigensDeUmNumero, 'nome' | 'total' | 'origens'>,
+  regra?: () => RegraDoBonus | null,
+) {
+  return {
+    nome: n.nome,
+    total: n.total,
+    parcelas: parcelasDe({ origens: comFormulaZerada(n.origens, regra), total: n.total, trocar: true }),
+  };
+}
+
+export interface RegraDoBonus {
+  formula: string | null | undefined;
+  valores: Record<string, number>;
+}
+
+/**
+ * O servidor não manda parcela zerada. A fórmula que dá zero entra pela regra do jogo, para o
+ * jogador ver por quê; como soma zero, a conta continua fechando com o total.
+ */
+function comFormulaZerada(origens: OrigemValor[], regra?: () => RegraDoBonus | null): OrigemValor[] {
+  if (origens.some((o) => o.origem === 'FORMULA')) return origens;
+  const { formula, valores } = regra?.() ?? {};
+  if (!formula || !valores || baseDoBonus(formula, valores) !== 0) return origens;
+  const zerada: OrigemValor = { origem: 'FORMULA', nome: 'Fórmula', valor: 0, insolitus: false, formula, atributos: valores };
+  return [zerada, ...origens];
 }

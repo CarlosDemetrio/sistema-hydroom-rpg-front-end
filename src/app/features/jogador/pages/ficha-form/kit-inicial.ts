@@ -8,6 +8,13 @@ export function itensDoPersonagem(kit: KitInicial): ItemDoKit[] {
   return [...kit.fixos, ...escolhidos];
 }
 
+/** Os entregues que dá para vestir agora e ainda estão na mochila */
+export function itensParaEquipar(kit: KitInicial): ItemDoKit[] {
+  return itensDoPersonagem(kit).filter(
+    (i) => i.fichaItemId !== null && i.equipavel && i.podeEquipar && !i.equipado,
+  );
+}
+
 export function dtoDoKit(kit: KitInicial): SalvarKitDto {
   const curto = ({ origem, equipamentoId }: ItemDoKit) => ({ origem, equipamentoId });
   return {
@@ -61,6 +68,16 @@ export function textoDoQueSaiu(antes: KitInicial | null, depois: KitInicial): st
   return origens
     .map((o) => `Saiu o que era de ${o}: ${juntar(sairam.filter((i) => i.origemNome === o).map((i) => i.nome))}.`)
     .join(' ');
+}
+
+/** O que o personagem perde se a raça ou a classe mudarem, e se algo disso foi escolha da pessoa */
+export function saidaNaTroca(kit: KitInicial | null, mudou: Record<'RACA' | 'CLASSE', boolean>) {
+  const itens = kit && !kit.pulado ? itensDoPersonagem(kit).filter((i) => i.fichaItemId !== null && mudou[i.origem]) : [];
+  const escolhidos = new Set(kit?.grupos.map((g) => `${g.origem}/${g.escolhidoId}`));
+  return {
+    texto: itens.length ? `Sai: ${juntar(itens.map((i) => i.nome))}.` : '',
+    perdeEscolha: itens.some((i) => i.equipado || escolhidos.has(chave(i))),
+  };
 }
 
 /** Vazio quando o kit não dá dinheiro ou foi pulado */

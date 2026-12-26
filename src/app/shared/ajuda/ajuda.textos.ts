@@ -359,6 +359,11 @@ export const AJUDA = {
     texto: 'Define como o seu jogo calcula vida, essência, carga e custo de vantagem. Já vem preenchida; só mude se quiser.',
     exemplo: 'trocar o atributo da vida muda a vida e a essência de todas as fichas.',
   },
+  'config.regras.entradaComAprovacao': {
+    titulo: 'Aprovar quem entra',
+    texto: 'Ligado, cada pessoa pede para entrar e você aprova. Desligado, qualquer conta liberada pelo administrador entra direto.',
+    exemplo: 'desligado, quem tocar em "Entrar no jogo" já aparece nos participantes.',
+  },
   'config.regras.atributoVida': {
     titulo: 'Atributo da vida',
     texto: 'O total dele entra na vida de cada personagem. Também entra na essência, na média com o atributo da essência.',
@@ -378,6 +383,11 @@ export const AJUDA = {
     titulo: 'Excesso de peso',
     texto: 'Quem passa do limite de carga perde os números da faixa mais alta que alcançou; as faixas não somam. Carregar exatamente o limite não tira nada.',
     exemplo: 'com limite de 32 kg, a faixa de 150% vale acima de 48 kg.',
+  },
+  'config.regras.escada': {
+    titulo: 'Renascimento e ascensão',
+    texto: 'Cada renascimento troca o dado de prospecção por um maior. Depois do último vêm as ascensões, que só avançam com a Glória do ciclo.',
+    exemplo: '2º renascimento: até 6 prospecções de d6 por sessão.',
   },
   'config.regras.modoCusto': {
     titulo: 'Custo de vantagem',
@@ -510,8 +520,12 @@ export const AJUDA = {
   },
   'ficha.atributos': {
     titulo: 'De onde vem o total',
-    texto: 'Soma os pontos da criação (base), os de nível e "outros" (raça, vantagens e itens).',
-    exemplo: '3 + 1 + 2 = 6.',
+    texto: 'Toque no número para ver a conta.',
+  },
+  'ficha.atributosComImpeto': {
+    titulo: 'Total e ímpeto',
+    texto: 'Toque no número para ver a conta. O ímpeto é o efeito prático do atributo, calculado do total pela fórmula do Mestre.',
+    exemplo: 'Ímpeto: "total * 3" com 15 dá 45.',
   },
   'ficha.impeto': {
     titulo: 'Ímpeto',
@@ -525,18 +539,22 @@ export const AJUDA = {
   },
   'ficha.gloria': {
     titulo: 'Glória',
-    texto: 'Bônus por feitos do personagem, anotado pelo Mestre.',
+    texto: 'Bônus por feitos do personagem, à escolha do Mestre. Cada ciclo dá até um máximo; o que você não ganhar fica para trás ao renascer, e o que ganhou continua.',
     exemplo: '+2 por um feito marcante.',
   },
   'ficha.aptidoes': {
     titulo: 'De onde vem a aptidão',
-    texto: 'Soma seus pontos (base), sorte, classe e outros (vantagens e itens).',
-    exemplo: '2 + 0 + 1 + 0 = 3.',
+    texto: 'Toque no número para ver a conta.',
   },
   'ficha.sorte': {
     titulo: 'Sorte',
     texto: 'É um bônus de talento ou favor anotado na aptidão.',
     exemplo: '+1 em Furtividade.',
+  },
+  'ficha.numeroSorte': {
+    titulo: 'Número da sorte',
+    texto: 'Quando ele sai no d20, acontece um milagre. O Mestre conta qual.',
+    exemplo: 'Com o 8 escolhido, tirar 8 no d20.',
   },
   'ficha.vida': {
     titulo: 'De onde vem a vida',
@@ -580,7 +598,7 @@ export const AJUDA = {
   },
   'sessao.prospeccao': {
     titulo: 'Dados de prospecção',
-    texto: 'São dados extras e raros que o Mestre entrega. Ao usar um, some o resultado à jogada e o Mestre confirma.',
+    texto: 'São dados extras e raros que o Mestre entrega. Ao usar um, some o resultado à jogada e o Mestre confirma. Quem renasceu toca em "Tirei 20" quando tirar 20 no dado da mesa (o do aplicativo não conta) e ganha uma, que pode se perder no fim da sessão.',
     exemplo: 'você tem 2 d6; usando 1, sobra 1.',
   },
   'sessao.combate': {
@@ -645,7 +663,7 @@ export const AJUDA = {
   },
   'subirNivel.tela': {
     titulo: 'Você subiu de nível',
-    texto: 'Distribua os pontos novos. O máximo de {maximos|vida e de essência} já subiu; os pontos atuais continuam como estavam. Pode deixar para depois.',
+    texto: 'Distribua os pontos novos. O máximo de {maximos|vida e de essência} já subiu; {atual|os pontos atuais continuam como estavam}. Pode deixar para depois.',
     exemplo: '{pontos|3 de atributo, 3 de aptidão, 2 de vantagem}.',
   },
   'diario.visibilidade': {

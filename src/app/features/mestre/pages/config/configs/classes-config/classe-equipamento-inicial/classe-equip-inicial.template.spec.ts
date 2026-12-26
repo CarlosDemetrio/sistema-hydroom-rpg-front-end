@@ -16,14 +16,14 @@ for (const nome of ['dono', 'donoId', 'jogoId']) {
   Input({ isSignal: true, alias: nome } as Input)(ClasseEquipInicialComponent.prototype, nome);
 }
 
-async function abrir(listItens = vi.fn().mockReturnValue(of({ content: [], totalPages: 1 })), dono = 'classe') {
+async function abrir(listItens = vi.fn().mockReturnValue(of({ content: [], totalPages: 1 })), dono = 'classe', iniciais: object[] = []) {
   return render(ClasseEquipInicialComponent, {
     componentInputs: { dono, donoId: 1, jogoId: 10 },
     providers: [
       provideRouter([]),
       {
         provide: ConfigApiService,
-        useValue: { listEquipamentosIniciais: vi.fn().mockReturnValue(of([])), listItens },
+        useValue: { listEquipamentosIniciais: vi.fn().mockReturnValue(of(iniciais)), listItens },
       },
       { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
     ],
@@ -64,5 +64,14 @@ describe('Equipamentos iniciais — tela', () => {
 
     const select = fixture.debugElement.query(By.directive(Select)).componentInstance as Select;
     expect(select.panelStyle).toEqual({ maxWidth: 'calc(100vw - 1rem)' });
+  });
+
+  it('item que exige nível avisa que quem começa no nível 1 não usa (FE-111)', async () => {
+    const equip = { id: 1, itemConfigId: 9, itemConfigNome: 'Anel da Força +1', itemRaridade: 'Comum',
+      itemRaridadeCor: '#999', itemCategoria: 'ACESSORIO', obrigatorio: true, quantidade: 1, dataCriacao: '' };
+    const listItens = vi.fn().mockReturnValue(of({ content: [{ id: 9, nome: 'Anel da Força +1', nivelMinimo: 5 }], totalPages: 1 }));
+    await abrir(listItens, 'raca', [equip]);
+
+    await waitFor(() => expect(document.body.textContent).toContain('Exige nível 5: quem começa no nível 1 não consegue usar'));
   });
 });

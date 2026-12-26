@@ -79,6 +79,112 @@ describe('Rolagem sem sair do lugar', () => {
     expect(fechar).toHaveBeenCalledTimes(1);
   });
 
+  describe('rolagem da página: o PrimeNG não ouve a janela', () => {
+    let doTopo: ConnectedOverlayScrollHandler;
+    let fecharDoTopo: ReturnType<typeof vi.fn>;
+    let botao: HTMLButtonElement;
+    let noAlto: number;
+    let rolado: number;
+
+    beforeEach(() => {
+      botao = document.createElement('button');
+      document.body.append(botao);
+      rolado = 0;
+      noAlto = 10;
+      vi.spyOn(window, 'scrollY', 'get').mockImplementation(() => rolado);
+      botao.getBoundingClientRect = () => ({ left: 300, top: noAlto }) as DOMRect;
+      fecharDoTopo = vi.fn();
+      doTopo = new ConnectedOverlayScrollHandler(botao, fecharDoTopo);
+      doTopo.bindScrollListener();
+    });
+
+    afterEach(() => {
+      doTopo.destroy();
+      botao.remove();
+      vi.restoreAllMocks();
+    });
+
+    it('botão que anda junto com a página leva o menu: não fecha', () => {
+      rolado = 300;
+      noAlto = 10 - 300;
+      rolar(window);
+      expect(fecharDoTopo).not.toHaveBeenCalled();
+    });
+
+    it('botão grudado no topo deixaria o menu para trás: fecha, nos dois sentidos', () => {
+      rolado = 50;
+      rolar(window);
+      expect(fecharDoTopo).toHaveBeenCalledTimes(1);
+
+      rolado = -50;
+      rolar(window);
+      expect(fecharDoTopo).toHaveBeenCalledTimes(2);
+    });
+
+    it('mudar a largura e o botão sair do lugar fecha; só a altura (teclado do celular), não', () => {
+      noAlto = 200;
+      window.dispatchEvent(new Event('resize'));
+      expect(fecharDoTopo).not.toHaveBeenCalled();
+
+      vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(600);
+      window.dispatchEvent(new Event('resize'));
+      expect(fecharDoTopo).toHaveBeenCalledTimes(1);
+    });
+
+    describe('botão dentro de janela ou gaveta, fixas na tela', () => {
+      let dentro: ConnectedOverlayScrollHandler;
+      let fecharDentro: ReturnType<typeof vi.fn>;
+      let janela: HTMLDivElement;
+      let noDialogo: number;
+
+      const abrirEm = (classe: string) => {
+        janela = document.createElement('div');
+        janela.className = classe;
+        janela.innerHTML = '<button>campo</button>';
+        document.body.append(janela);
+        noDialogo = 200;
+        const alvo = janela.firstElementChild as HTMLElement;
+        alvo.getBoundingClientRect = () => ({ left: 40, top: noDialogo, right: 240, bottom: noDialogo + 40 }) as DOMRect;
+        fecharDentro = vi.fn();
+        dentro = new ConnectedOverlayScrollHandler(alvo, fecharDentro);
+        dentro.bindScrollListener();
+      };
+
+      afterEach(() => {
+        dentro.destroy();
+        janela.remove();
+      });
+
+      it.each(['p-dialog', 'p-drawer'])('.%s: a página rola e o botão fica parado na tela: não fecha', (classe) => {
+        abrirEm(classe);
+        rolado = 60;
+        rolar(window);
+        expect(fecharDentro).not.toHaveBeenCalled();
+      });
+
+      it('o botão sai do lugar na tela: fecha', () => {
+        abrirEm('p-dialog');
+        noDialogo = 140;
+        rolar(window);
+        expect(fecharDentro).toHaveBeenCalledTimes(1);
+      });
+
+      it('o botão some da tela: fecha', () => {
+        abrirEm('p-dialog');
+        vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(150);
+        rolar(window);
+        expect(fecharDentro).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it('depois de fechado, não ouve mais a janela', () => {
+      doTopo.unbindScrollListener();
+      rolado = 500;
+      rolar(window);
+      expect(fecharDoTopo).not.toHaveBeenCalled();
+    });
+  });
+
   it('a lista do PrimeNG fica aberta com a caixa parada e fecha quando ela rola', () => {
     window.matchMedia ??= (() => ({ matches: false, addEventListener() {}, removeEventListener() {} })) as never;
     const tela = TestBed.createComponent(Tela);

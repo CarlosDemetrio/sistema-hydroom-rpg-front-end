@@ -3,7 +3,6 @@ import { DrawerModule } from 'primeng/drawer';
 import { ProgressBarModule } from 'primeng/progressbar';
 
 import { FichaAtributoResponse, OrigensDeUmNumero } from '@models/ficha.model';
-import { somaDasOrigens } from '@core/calculo/calculo-ficha';
 import { AjudaComponent } from '@shared/ajuda';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { parcelasDe } from '@shared/components/parcelas/parcelas';
@@ -20,7 +19,7 @@ import { menos } from '@shared/sinal-de-menos';
     <div class="p-3 flex flex-column gap-2">
       <div class="flex align-items-center gap-1">
         <h3 class="titulo">Atributos</h3>
-        <app-ajuda chave="ficha.atributos" />
+        <app-ajuda [chave]="origens() && linhas().length ? 'ficha.atributosComImpeto' : 'ficha.atributos'" />
       </div>
 
       @if (pontosAtributoTotal() > 0) {
@@ -46,33 +45,34 @@ import { menos } from '@shared/sinal-de-menos';
       } @else {
         <ul class="list-none m-0 p-0">
           @for (a of linhas(); track a.atributoConfigId; let primeiro = $first) {
-            <li class="linha">
-              <div class="flex align-items-center justify-content-between gap-3">
+            @if (origens()) {
+              <li class="linha linha--conta flex flex-wrap align-items-center column-gap-3">
                 <span class="nome font-semibold">{{ a.atributoNome }} ({{ a.atributoAbreviacao }})</span>
-                @if (origens()) {
-                  <button type="button" class="total tocavel" [style.color]="a.total < 0 ? 'var(--app-perda)' : null"
-                    [attr.aria-label]="a.atributoNome + ': total ' + a.total + '. Ver de onde vem'"
-                    (click)="aberto.set(a.atributoConfigId)">{{ menos(a.total) }}</button>
-                } @else {
+                <span class="text-sm text-color-secondary">ímpeto {{ a.impetoTexto }}</span>
+                <button type="button" class="total tocavel ml-auto" [style.color]="a.total < 0 ? 'var(--app-perda)' : null"
+                  [attr.aria-label]="a.atributoNome + ': total ' + a.total + '. Ver de onde vem'"
+                  (click)="aberto.set(a.atributoConfigId)">{{ menos(a.total) }}</button>
+              </li>
+            } @else {
+              <li class="linha">
+                <div class="flex align-items-center justify-content-between gap-3">
+                  <span class="nome font-semibold">{{ a.atributoNome }} ({{ a.atributoAbreviacao }})</span>
                   <span class="total" [style.color]="a.total < 0 ? 'var(--app-perda)' : null" [attr.aria-label]="'total ' + a.total">{{ menos(a.total) }}</span>
-                }
-              </div>
-              <div class="flex align-items-center flex-wrap gap-1 secundario">
-                <span>
-                  base {{ a.base }} · nível {{ a.nivel }} · outros {{ menos(a.outros) }}
-                  @if (a.ajuste) {
-                    · ajuste {{ sinal(a.ajuste) }}
+                </div>
+                <div class="linha-secundaria flex align-items-center flex-wrap gap-1 secundario">
+                  <span>
+                    base {{ a.base }} · nível {{ a.nivel }} · outros {{ menos(a.outros) }}
+                    @if (a.ajuste) {
+                      · ajuste {{ sinal(a.ajuste) }}
+                    }
+                    · ímpeto {{ a.impetoTexto }}
+                  </span>
+                  @if (primeiro) {
+                    <app-ajuda chave="ficha.impeto" />
                   }
-                  @if (a.condicao) {
-                    · condição {{ sinal(a.condicao) }}
-                  }
-                  · ímpeto {{ a.impetoTexto }}
-                </span>
-                @if (primeiro) {
-                  <app-ajuda chave="ficha.impeto" />
-                }
-              </div>
-            </li>
+                </div>
+              </li>
+            }
           }
         </ul>
       }
@@ -107,6 +107,12 @@ import { menos } from '@shared/sinal-de-menos';
       min-height: 56px;
       padding: 0.5rem 0;
       border-bottom: 1px solid var(--p-content-border-color);
+    }
+
+    /* uma linha por número: o botão de 44 px mais a folga fecham em 48 */
+    .linha--conta {
+      min-height: 48px;
+      padding: 2px 0;
     }
 
     .nome {
@@ -160,22 +166,17 @@ export class FichaAtributosTabComponent {
   protected readonly sinal = comSinal;
 
   protected linhas = computed(() =>
-    this.atributos().map((a) => {
-      // A lista de atributos não manda o ajuste: é o que falta para a linha fechar com o total
-      const condicao = somaDasOrigens(
-        this.origens()?.find((o) => o.configId === a.atributoConfigId)?.origens, 'CONDICAO');
-      return {
-        ...a,
-        condicao,
-        ajuste: a.total - a.base - a.nivel - a.outros - condicao,
-        // O back pode mandar o ímpeto nulo.
-        impetoTexto: menos(
-          a.impeto?.toLocaleString('pt-BR', {
-            minimumFractionDigits: 1,
-            maximumFractionDigits: 1,
-          }) ?? '—'),
-      };
-    }),
+    this.atributos().map((a) => ({
+      ...a,
+      // Só na linha sem a conta: o que falta para ela fechar com o total
+      ajuste: a.total - a.base - a.nivel - a.outros,
+      // O back pode mandar o ímpeto nulo.
+      impetoTexto: menos(
+        a.impeto?.toLocaleString('pt-BR', {
+          minimumFractionDigits: 1,
+          maximumFractionDigits: 1,
+        }) ?? '—'),
+    })),
   );
 
   protected percentualPontosUsados = computed(() => {

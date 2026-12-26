@@ -442,6 +442,27 @@ describe('AdminUsuariosComponent', () => {
       expect(confirmationMock.confirm).toHaveBeenCalled();
     });
 
+    it('Banir e rebaixar avisam que as chaves de IA são canceladas de vez', async () => {
+      const { confirmationMock, fixture } = await renderComponente();
+      fireEvent.click(screen.getAllByTestId('btn-banir')[0]);
+      expect(confirmationMock.confirm.mock.lastCall![0].message).toContain('As chaves de IA da conta são canceladas de vez');
+
+      const tela = fixture.componentInstance;
+      const perde = (de: UsuarioAdmin, tipo: 'USUARIO' | 'ADMIN', role: 'MESTRE' | 'JOGADOR' | null) => {
+        tela.abrirDialogAlterarTipo(de);
+        tela.novoTipoSelecionado = tipo;
+        tela.novaRoleSelecionada = role;
+        return tela.perdeChavesDeIa();
+      };
+      const mestre = { ...usuarioNormalStub, role: 'MESTRE' as const };
+      expect(perde(mestre, 'USUARIO', 'JOGADOR')).toBe(true);
+      expect(perde(usuarioAdminStub, 'USUARIO', 'MESTRE')).toBe(true);
+      expect(perde(usuarioAdminStub, 'USUARIO', null)).toBe(true);
+      expect(perde(mestre, 'USUARIO', 'MESTRE')).toBe(false);
+      expect(perde(mestre, 'ADMIN', null)).toBe(false);
+      expect(perde(usuarioNormalStub, 'USUARIO', 'MESTRE')).toBe(false);
+    });
+
     it('chama adminApi.alterarStatus com BANIDO ao aceitar confirmação', async () => {
       const { confirmationMock, adminApiMock, fixture } = await renderComponente();
 
@@ -507,41 +528,6 @@ describe('AdminUsuariosComponent', () => {
       const component = TestBed.runInInjectionContext(() => new AdminUsuariosComponent());
       expect(component.isCurrentUser(1)).toBe(true);
       expect(component.isCurrentUser(2)).toBe(false);
-    });
-  });
-
-  // ============================================================
-  // getInitials()
-  // ============================================================
-
-  describe('getInitials()', () => {
-    it('retorna iniciais corretas para nome simples', () => {
-      TestBed.configureTestingModule({
-        providers: [
-          { provide: AdminApiService, useValue: criarAdminApiMock() },
-          { provide: AuthService, useValue: criarAuthServiceMock() },
-          { provide: ConfirmationService, useValue: { confirm: vi.fn() } },
-          { provide: MessageService, useValue: { add: vi.fn() } },
-        ],
-      });
-
-      const component = TestBed.runInInjectionContext(() => new AdminUsuariosComponent());
-      expect(component.getInitials('Carlos Admin')).toBe('CA');
-      expect(component.getInitials('Ana')).toBe('A');
-    });
-
-    it('retorna no máximo 2 caracteres', () => {
-      TestBed.configureTestingModule({
-        providers: [
-          { provide: AdminApiService, useValue: criarAdminApiMock() },
-          { provide: AuthService, useValue: criarAuthServiceMock() },
-          { provide: ConfirmationService, useValue: { confirm: vi.fn() } },
-          { provide: MessageService, useValue: { add: vi.fn() } },
-        ],
-      });
-
-      const component = TestBed.runInInjectionContext(() => new AdminUsuariosComponent());
-      expect(component.getInitials('Carlos Alberto Rocha')).toHaveLength(2);
     });
   });
 

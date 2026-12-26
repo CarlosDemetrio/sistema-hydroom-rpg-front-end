@@ -73,12 +73,19 @@ interface Cenario {
   carga?: () => Observable<FichaVantagemResponse[]>;
   ativa?: boolean;
   status?: string;
+  /** Ids que a raça e a classe da ficha dão; 'erro' falha a leitura */
+  daRaca?: number[] | 'erro';
+  daClasse?: number[] | 'erro';
 }
+
+const predefinidas = (ids: number[] | 'erro' = []) =>
+  vi.fn(() => (ids === 'erro' ? throwError(() => new Error('falhou')) : of(ids.map((vantagemConfigId) => ({ vantagemConfigId })))));
+const RACA_E_CLASSE = { racaId: 3, racaNome: 'Atlas', classeId: 4, classeNome: 'Guerreiro' };
 
 async function montar(cenario: Cenario = {}) {
   const compradas = cenario.compradas ?? [minha(1, 'Combate Ofensivo')];
   const fichasApi = {
-    getFicha: vi.fn(() => of({ id: 42, jogoId: 7, nome: 'Aria', isNpc: false, status: cenario.status ?? 'ATIVA' })),
+    getFicha: vi.fn(() => of({ ...RACA_E_CLASSE, id: 42, jogoId: 7, nome: 'Aria', isNpc: false, status: cenario.status ?? 'ATIVA' })),
     comprarVantagem: vi.fn(() => of(compradas[0])),
     getFichaResumo: vi.fn(() => of({ pontosVantagemDisponiveis: cenario.saldo ?? 2 })),
     listVantagens: vi.fn(cenario.carga ?? (() => of(compradas))),
@@ -99,7 +106,14 @@ async function montar(cenario: Cenario = {}) {
     providers: [
       provideRouter([]),
       { provide: FichasApiService, useValue: fichasApi },
-      { provide: ConfigApiService, useValue: { listVantagens: vi.fn(() => of(configs)) } },
+      {
+        provide: ConfigApiService,
+        useValue: {
+          listVantagens: vi.fn(() => of(configs)),
+          listRacaVantagensPreDefinidas: predefinidas(cenario.daRaca),
+          listClasseVantagensPreDefinidas: predefinidas(cenario.daClasse),
+        },
+      },
       { provide: ToastService, useValue: toast },
       { provide: MessageService, useValue: { add: vi.fn(), clear: vi.fn() } },
     ],
@@ -555,5 +569,16 @@ describe('título fora das vantagens', () => {
     });
     expect(document.body.textContent).toContain('Combate Ofensivo');
     expect(document.body.textContent).not.toContain('o Teimoso');
+  });
+});
+
+describe('FichaVantagensTabComponent: de quem veio', () => {
+  it.each([
+    [{ daRaca: [1] }, 'Da raça Atlas'],
+    [{}, 'Da classe ou raça'],
+  ])('com %o, o detalhe diz "%s"', async (doadores, texto) => {
+    const t = await montar({ compradas: [minha(1, 'Combate Ofensivo', { origem: 'SISTEMA' })], ...doadores });
+    await t.clicar(/Combate Ofensivo/);
+    expect(document.body.textContent).toContain(texto);
   });
 });
