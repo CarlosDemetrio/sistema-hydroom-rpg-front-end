@@ -51,7 +51,7 @@ import { PainelLeituraService } from './painel-leitura.service';
 import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
 import { NumeroDeTesteComponent } from '@shared/components/parcelas/numero-de-teste.component';
 import { NumeroAberto } from '@shared/components/parcelas/bonus-da-ficha.component';
-import { ListaEstreitaDirective } from './lista-estreita.directive';
+import { CORTE_DA_LISTA_ESTREITA, ListaEstreitaDirective } from './lista-estreita.directive';
 import { BonusAbertoComponent } from '../../bonus-na-linha/bonus-aberto.component';
 import { BonusNaLinhaService } from '../../bonus-na-linha/bonus-na-linha.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
@@ -252,7 +252,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
     }
 
     /* Lista estreita (duas ao lado dos pedidos): sobra barra */
-    @container lista (max-width: 700px) {
+    @container lista (max-width: ${CORTE_DA_LISTA_ESTREITA}px) {
       .identidade {
         width: 10rem;
       }
