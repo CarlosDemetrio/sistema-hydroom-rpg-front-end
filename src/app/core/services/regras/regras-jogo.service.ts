@@ -149,6 +149,17 @@ export class RegrasJogoService {
     });
   }
 
+  /**
+   * Nas configurações: deixa o pacote à mão para as listas. Sem guardado e sem rede não avisa,
+   * porque o erro que a pessoa vê é o da lista.
+   */
+  preparar(jogoId: number): Observable<void> {
+    return defer(() => {
+      this.conferirDono();
+      return this.ler(jogoId) ? this.carregar(jogoId) : this.conferir(jogoId, true);
+    });
+  }
+
   /** Depois de qualquer gravação de configuração. */
   sujar(): void {
     this.gravacoes++;

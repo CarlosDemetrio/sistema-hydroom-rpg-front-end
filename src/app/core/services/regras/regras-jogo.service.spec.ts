@@ -77,6 +77,22 @@ describe('RegrasJogoService', () => {
     expect(JSON.parse(localStorage.getItem('regras:3:7')!).versao).toBe(1);
   });
 
+  it('preparar sem guardado e sem rede não avisa: o erro é o da lista', () => {
+    regras.preparar(7).subscribe();
+    chamada().flush(null, { status: 502, statusText: 'Bad Gateway' });
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it('preparar com guardado entrega na hora e confere pelo selo', () => {
+    primeiraCarga();
+    store.descartarRegras();
+    regras.preparar(7).subscribe();
+    expect(store.niveis()).toEqual([{ id: 1 }]);
+    const req = chamada();
+    expect(req.request.params.get('selo')).toBe('s1');
+    req.flush(null, igual('s1'));
+  });
+
   it('com guardado responde na hora, confere o selo e o 204 mantém', () => {
     primeiraCarga();
     let terminou = false;
