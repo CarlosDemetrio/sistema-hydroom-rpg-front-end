@@ -120,6 +120,10 @@ export const CONFIG_ROUTES: Routes = [
     loadComponent: () => import('./features/mestre/pages/config/configs/tipos-item-config/tipos-item-config.component').then(m => m.TiposItemConfigComponent)
   },
   {
+    path: 'kits',
+    loadComponent: () => import('./features/mestre/pages/config/configs/kits-config/kits-config.component').then(m => m.KitsConfigComponent)
+  },
+  {
     path: 'itens',
     loadComponent: () => import('./features/mestre/pages/config/configs/itens-config/itens-config.component').then(m => m.ItensConfigComponent)
   },
