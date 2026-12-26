@@ -125,6 +125,8 @@ export interface ItemConfigResumo {
   ordemExibicao: number;
   descricao?: string | null;
   imagem?: ImagemCadastro | null;
+  /** "autor/nome" do desenho do item */
+  icone?: string | null;
 }
 
 /**
@@ -154,6 +156,7 @@ export interface ItemConfigResponse {
   dataCriacao: string;
   dataUltimaAtualizacao: string;
   imagem?: ImagemCadastro | null;
+  icone?: string | null;
 }
 
 /**
@@ -191,6 +194,8 @@ export interface UpdateItemConfigDto {
   propriedades?: string | null;
   descricao?: string | null;
   ordemExibicao?: number;
+  /** Ausente ou nulo mantém o gravado */
+  icone?: string | null;
 }
 
 /**

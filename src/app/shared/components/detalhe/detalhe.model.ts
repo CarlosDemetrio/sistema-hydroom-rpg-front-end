@@ -1,4 +1,5 @@
 import { ItemConfigResponse } from '@core/models/item-config.model';
+import { MoedaConfig } from '@core/models/moeda-config.model';
 import { ImagemCadastro } from '@core/models/imagem-cadastro.model';
 import { DadosRegras } from '@core/services/regras/regras-jogo.service';
 import { Parte } from '@core/services/regras/partes.catalogo';
@@ -22,6 +23,8 @@ export interface Detalhe {
   apoio: string[];
   cor?: string | null;
   imagem?: ImagemCadastro | null;
+  /** Só de item: desenhado quando não há foto */
+  desenho?: { icone?: string | null; categoria?: string | null };
   descricao?: string | null;
   secoes: SecaoDetalhe[];
 }
@@ -42,8 +45,8 @@ export interface ContextoDetalhe {
   podeEditar: boolean;
   /** Com papel de jogador, o que só o Mestre sabe fica sem nome */
   jogador?: boolean;
-  /** Nome da moeda dos preços */
-  moeda?: string;
+  /** Moedas do jogo, para dizer os preços */
+  moedas?: MoedaConfig[];
   /** Item inteiro: `undefined` ainda carrega, `null` falhou */
   itemCompleto?: ItemConfigResponse | null;
   /** Dinheiro e itens com que raça ou classe começam */

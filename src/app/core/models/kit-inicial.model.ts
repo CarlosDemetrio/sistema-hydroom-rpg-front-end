@@ -21,6 +21,7 @@ export interface ItemDoKit {
   podeEquipar: boolean;
   motivos: string[];
   equipado: boolean;
+  icone?: string | null;
 }
 
 export interface GrupoDoKit {

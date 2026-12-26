@@ -1,4 +1,5 @@
 import { ItemConfigResponse } from '@core/models/item-config.model';
+import { MoedaConfig } from '@core/models/moeda-config.model';
 import { detalheItem } from './detalhe-item';
 import { ContextoDetalhe, DadosDetalhe } from './detalhe.model';
 
@@ -10,7 +11,7 @@ const item = {
 const dados = { atributos: [{ id: 1, nome: 'Força' }], aptidoes: [], bonus: [], vantagens: [], racas: [], classes: [] } as unknown as DadosDetalhe;
 
 const contexto = (itemCompleto: Partial<ItemConfigResponse>, extra: Partial<ContextoDetalhe> = {}): ContextoDetalhe => ({
-  dados, porNivel: false, ligada: () => true, podeEditar: false, moeda: 'Ouro',
+  dados, porNivel: false, ligada: () => true, podeEditar: false, moedas: [{ nome: 'Ouro', valorBase: 1, precoCatalogo: true } as MoedaConfig],
   itemCompleto: { ...item, ...itemCompleto } as ItemConfigResponse, ...extra,
 });
 

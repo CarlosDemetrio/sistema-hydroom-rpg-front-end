@@ -98,9 +98,47 @@ describe('FichaItemAdicionarDialogComponent: limites', () => {
     document.body.innerHTML = '';
   });
 
-  it('avisa quando o catalogo veio cortado', async () => {
+  /** 250 itens em páginas de 200 */
+  const paginas = (falhaNaSegunda: () => boolean) =>
+    vi.fn((_jogo: number, pagina: number) => {
+      if (pagina === 1 && falhaNaSegunda()) return throwError(() => new Error('sem rede'));
+      const [inicio, fim] = pagina === 0 ? [1, 200] : [201, 250];
+      const content = Array.from({ length: fim - inicio + 1 }, (_, i) => item(inicio + i, `Item ${inicio + i}`));
+      return of({ content, totalElements: 250 });
+    });
+  const opcoes = () => document.querySelectorAll('[role="option"]').length;
+
+  it('250 itens em duas páginas aparecem todos', async () => {
+    api.listItens = paginas(() => false);
     await montar();
-    expect(textoDe(conteudo())).toContain('Mostrando 1 de 201 itens do jogo');
+    expect(opcoes()).toBe(250);
+    expect(textoDe(conteudo())).not.toContain('Não foi possível');
+  });
+
+  it('falha na segunda página avisa, e "Tentar de novo" completa a lista', async () => {
+    let falha = true;
+    api.listItens = paginas(() => falha);
+    const { atualizar } = await montar();
+    expect(opcoes()).toBe(200);
+    expect(textoDe(conteudo())).toContain('Não foi possível carregar todos os itens: aparecem 200 de 250');
+
+    falha = false;
+    botao('Tentar de novo', conteudo())!.click();
+    await atualizar();
+    expect(opcoes()).toBe(250);
+    expect(textoDe(conteudo())).not.toContain('Não foi possível');
+  });
+
+  it('o preço aparece dividido nas moedas do jogo', async () => {
+    api.listItens = vi.fn(() => of({ content: [{ ...item(1, 'Espada longa'), valor: 1250 }], totalElements: 1 }));
+    api.listMoedas = vi.fn(() =>
+      of([
+        { nome: 'Prata', valorBase: 1, precoCatalogo: true },
+        { nome: 'Ouro', valorBase: 100, precoCatalogo: false },
+      ]),
+    );
+    await montar();
+    expect(textoDe(opcao('Espada longa'))).toContain('12 Ouro e 50 Prata');
   });
 });
 

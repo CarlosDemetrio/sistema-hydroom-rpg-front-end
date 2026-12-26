@@ -401,6 +401,35 @@ describe('ItensConfigComponent', () => {
       );
     });
 
+    it('editar o nome mantém o ícone', async () => {
+      const { fixture, itemServiceMock } = await renderItens();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+      itemServiceMock.getItem.mockReturnValue(of({ ...itemFullMock, icone: 'lorc/broadsword' }));
+
+      comp.editItem(itemResumoMock);
+      await fixture.whenStable();
+      comp.form.patchValue({ nome: 'Espada Bastarda' });
+      comp.save();
+
+      expect(itemServiceMock.updateItem).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({ nome: 'Espada Bastarda', icone: 'lorc/broadsword' }),
+      );
+    });
+
+    it('item sem ícone não manda o campo', async () => {
+      const { fixture, itemServiceMock } = await renderItens();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+
+      comp.editItem(itemResumoMock);
+      await fixture.whenStable();
+      comp.save();
+
+      expect(itemServiceMock.updateItem.mock.calls[0][1]).not.toHaveProperty('icone');
+    });
+
     it('com peso e desgaste desligados, os campos somem e o gravado continua no salvar', async () => {
       localStorage.setItem('regras:10', JSON.stringify({ desligadas: ['PESO_CARGA', 'DURABILIDADE'], afetaVida: true }));
       const { fixture, itemServiceMock } = await renderItens();

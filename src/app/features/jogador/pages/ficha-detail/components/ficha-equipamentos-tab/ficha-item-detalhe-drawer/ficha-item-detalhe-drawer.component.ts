@@ -20,6 +20,7 @@ import { comSinal } from '@shared/components/parcelas/parcelas.component';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { GAVETA } from '@shared/gaveta/gaveta';
+import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
 import { DetalheCadastroComponent } from '@shared/components/detalhe-cadastro/detalhe-cadastro.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
@@ -45,6 +46,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
     MessageModule,
     AjudaComponent,
     DetalheCadastroComponent,
+    IconeItemComponent,
   ],
   styles: `
     button[pButton] {
@@ -84,6 +86,9 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
         <div class="flex flex-column gap-3 texto">
           @if (i.estaQuebrado) {
             <p-tag severity="danger" value="Quebrado" class="align-self-start" />
+          }
+          @if (!i.imagem) {
+            <app-icone-item class="align-self-center" style="width: 64px; height: 64px" [icone]="i.icone" [categoria]="i.categoria" />
           }
           <app-detalhe-cadastro [nome]="i.nome" [imagem]="i.imagem" [descricao]="i.descricao" />
           <div class="text-sm text-color-secondary">

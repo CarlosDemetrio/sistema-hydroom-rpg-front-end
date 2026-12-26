@@ -12,7 +12,8 @@ import {
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Subscription, forkJoin } from 'rxjs';
+import { Observable, Subscription, forkJoin, of } from 'rxjs';
+import { catchError, map, switchMap } from 'rxjs/operators';
 import { ButtonDirective, ButtonIcon, ButtonLabel } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
@@ -33,6 +34,9 @@ import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { DetalheConteudoComponent } from '@shared/components/detalhe/detalhe-conteudo.component';
 import { detalheItem } from '@shared/components/detalhe/detalhe-item';
+import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
+import { precoEmMoedas } from '@shared/preco/preco-em-moedas';
+import { MoedaConfig } from '@core/models/moeda-config.model';
 import { FonteDetalheService } from '@shared/components/detalhe/fonte-detalhe.service';
 import { DadosRegras } from '@core/services/regras/regras-jogo.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
@@ -65,6 +69,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
     SkeletonModule,
     AjudaComponent,
     DetalheConteudoComponent,
+    IconeItemComponent,
   ],
   styles: `
     .opcao {
@@ -310,9 +315,15 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
             />
             }
             @if (totalNoJogo() > todosItens().length) {
-              <p class="text-sm text-color-secondary m-0">
-                Mostrando {{ todosItens().length }} de {{ totalNoJogo() }} itens do jogo.
-              </p>
+              <div class="flex flex-column align-items-start gap-2" role="alert">
+                <span class="text-sm">
+                  Não foi possível carregar todos os itens: aparecem {{ todosItens().length }} de {{ totalNoJogo() }}.
+                </span>
+                <button pButton type="button" [outlined]="true" (click)="carregar()">
+                  <i pButtonIcon class="pi pi-refresh" aria-hidden="true"></i>
+                  <span pButtonLabel>Tentar de novo</span>
+                </button>
+              </div>
             }
             <p-listbox
               ariaLabel="Itens do jogo"
@@ -326,12 +337,16 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
             >
               <ng-template #item let-item>
                 <span class="opcao">
-                  <span class="flex flex-column">
+                  <app-icone-item [imagem]="item.imagem" [icone]="item.icone" [categoria]="item.categoria" />
+                  <span class="flex flex-column flex-1 min-w-0">
                     <span class="text-xl font-semibold">{{ item.nome }}</span>
                     <span class="text-sm text-color-secondary">
                       <span class="raridade" aria-hidden="true" [style.background-color]="item.raridadeCor"></span>
                       {{ item.raridadeNome }}@if (comPeso()) { · {{ item.peso | number: '1.0-2' }} kg }
                     </span>
+                    @if (item.valor !== null && item.valor !== undefined) {
+                      <span class="text-sm text-color-secondary">{{ preco(item.valor) }}</span>
+                    }
                   </span>
                   @if (podeAdicionarItem(item)) {
                     <i class="pi pi-plus" aria-hidden="true"></i>
@@ -418,7 +433,7 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
   /** `undefined` ainda carrega, `null` falhou */
   protected itemCompleto = signal<ItemConfigResponse | null | undefined>(undefined);
   private readonly dadosDoJogo = signal<DadosRegras | null>(null);
-  private readonly moeda = signal('');
+  private readonly moedas = signal<MoedaConfig[]>([]);
   private leituraDoItem?: Subscription;
   private apoioPedido = false;
 
@@ -432,7 +447,7 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
       ligada: (parte) => this.partes.ligada(parte, this.jogoId()),
       podeEditar: false,
       jogador: !this.isMestre(),
-      moeda: this.moeda(),
+      moedas: this.moedas(),
       itemCompleto: this.itemCompleto(),
     });
   });
@@ -458,6 +473,11 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
 
   ngOnInit(): void {
     this.carregar();
+    // Sem as moedas os preços saem só com o número
+    this.configApi.listMoedas(this.jogoId()).subscribe({
+      next: (moedas) => this.moedas.set(moedas),
+      error: () => this.moedas.set([]),
+    });
   }
 
   protected carregar(): void {
@@ -466,12 +486,12 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
     this.falhou.set(false);
     // Juntos: sem as raridades o jogador veria tudo trancado
     forkJoin([
-      this.configApi.listItens(jogoId, 0, 200),
+      this.catalogo(jogoId),
       this.configApi.listRaridadesItem(jogoId),
     ]).subscribe({
-      next: ([pagina, raridades]) => {
-        this.todosItens.set(pagina.content);
-        this.totalNoJogo.set(pagina.totalElements);
+      next: ([catalogo, raridades]) => {
+        this.todosItens.set(catalogo.itens);
+        this.totalNoJogo.set(catalogo.total);
         this.raridades.set(raridades);
         this.carregando.set(false);
       },
@@ -480,6 +500,27 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
         this.carregando.set(false);
       },
     });
+  }
+
+  /** O catálogo inteiro, página por página; se uma das seguintes falhar, vem o que já chegou */
+  private catalogo(jogoId: number): Observable<{ itens: ItemConfigResumo[]; total: number }> {
+    const resto = (numero: number, itens: ItemConfigResumo[], total: number): Observable<{ itens: ItemConfigResumo[]; total: number }> =>
+      total > itens.length
+        ? this.configApi.listItens(jogoId, numero, 200).pipe(
+            map((pagina) => pagina.content),
+            catchError(() => of([] as ItemConfigResumo[])),
+            switchMap((novos) =>
+              novos.length ? resto(numero + 1, itens.concat(novos), total) : of({ itens, total }),
+            ),
+          )
+        : of({ itens, total });
+    return this.configApi
+      .listItens(jogoId, 0, 200)
+      .pipe(switchMap((primeira) => resto(1, primeira.content, primeira.totalElements)));
+  }
+
+  protected preco(valor: number): string {
+    return precoEmMoedas(valor, this.moedas());
   }
 
   protected readonly bloqueado = (item: ItemConfigResumo): boolean => !this.podeAdicionarItem(item);
@@ -506,15 +547,11 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
     });
   }
 
-  /** Nomes dos alvos e da moeda: uma vez por abertura, e sem eles o diálogo segue */
+  /** Nomes dos alvos: uma vez por abertura, e sem eles o diálogo segue */
   private carregarApoioDoDetalhe(): void {
     if (this.apoioPedido) return;
     this.apoioPedido = true;
     this.fonte.regras(this.jogoId()).subscribe((dados) => this.dadosDoJogo.set(dados));
-    this.configApi.listMoedas(this.jogoId()).subscribe({
-      next: (moedas) => this.moeda.set(moedas.find((m) => m.precoCatalogo)?.nome ?? ''),
-      error: () => this.moeda.set(''),
-    });
   }
 
   protected abrirProprio(): void {

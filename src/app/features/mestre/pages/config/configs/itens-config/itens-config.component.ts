@@ -38,6 +38,8 @@ import { FiltroTagsComponent } from '@shared/tags/filtro-tags.component';
 import { achaPorTag, tagsUsadas, temTodas, textoDasTags } from '@shared/tags/tags';
 import { CampoImagemComponent } from '@shared/components/campo-imagem/campo-imagem.component';
 import { ImagemCadastro } from '@core/models/imagem-cadastro.model';
+import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
+import { precoEmMoedas } from '@shared/preco/preco-em-moedas';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ItemConfigService } from '@core/services/business/config/item-config.service';
 import {
@@ -114,6 +116,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
     MessageModule,
     RouterLink,
     CampoImagemComponent,
+    IconeItemComponent,
     CampoTagsComponent,
     FiltroTagsComponent,
     CabecalhoGrupoComponent,
@@ -302,6 +305,8 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                 </div>
               </td>
               <td class="font-semibold" data-label="Nome">
+                <div class="flex align-items-start min-w-0">
+                <app-icone-item class="mr-2 align-self-start mt-2" [imagem]="item.imagem" [icone]="item.icone" [categoria]="item.categoria" />
                 <div class="flex-1 min-w-0" style="overflow-wrap: anywhere">
                   <button
                     type="button"
@@ -316,6 +321,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                     <span class="block text-sm font-normal text-color-secondary">{{ textoDasTags(item.tags) }}</span>
                   }
                 </div>
+                </div>
               </td>
               <td data-label="Tipo">
                 <p-tag
@@ -327,7 +333,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                 <td class="text-sm" data-label="Peso">{{ item.peso }} kg</td>
               }
               <td class="text-sm text-color-secondary" data-label="Valor">
-                {{ item.valor !== null && item.valor !== undefined ? (nomeMoeda() ? item.valor + ' ' + nomeMoeda() : item.valor) : '—' }}
+                {{ item.valor !== null && item.valor !== undefined ? preco(item.valor) : '—' }}
               </td>
               <td class="text-sm" data-label="Nível mín.">{{ item.nivelMinimo }}</td>
               <td>
@@ -399,7 +405,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
         [itens]="items()"
         [indice]="detalheAberto()?.indice ?? null"
         [podeEditar]="true"
-        [moeda]="nomeMoeda()"
+        [moedas]="moedas()"
         (indiceMudou)="irNoDetalhe($event)"
         (editar)="editItem($event)"
         (fechou)="fecharDetalhe()"
@@ -1022,9 +1028,13 @@ export class ItensConfigComponent extends BaseConfigComponent<
   protected readonly atributos = signal<AtributoConfig[]>([]);
   protected readonly aptidoes = signal<AptidaoConfig[]>([]);
   protected readonly bonusConfigs = signal<BonusConfig[]>([]);
-  private readonly moedas = signal<MoedaConfig[]>([]);
+  protected readonly moedas = signal<MoedaConfig[]>([]);
   /** Vazio quando o jogo não diz em que moeda está o preço */
   protected readonly nomeMoeda = computed(() => this.moedas().find((m) => m.precoCatalogo)?.nome ?? '');
+
+  protected preco(valor: number): string {
+    return precoEmMoedas(valor, this.moedas());
+  }
 
   /** Só depois da resposta dá para afirmar que um cadastro está vazio */
   private readonly apoioCarregado = signal(false);
@@ -1236,6 +1246,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
       descricao:     ['', [Validators.maxLength(2000)]],
       ordemExibicao: [null, [Validators.min(1)]],
       tags:          [[]],
+      icone:         [null],
     });
   }
 
@@ -1357,6 +1368,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
             descricao:     full.descricao,
             ordemExibicao: full.ordemExibicao,
             tags:          full.tags ?? [],
+            icone:         full.icone ?? null,
           });
           this.raridadeSelecionadaId.set(full.raridadeId);
           this.imagemDoItem.set(full.imagem ?? null);
@@ -1393,6 +1405,8 @@ export class ItensConfigComponent extends BaseConfigComponent<
     const jogoId = this.currentGameId()!;
     const data = { ...this.form.value };
     data.ordemExibicao ??= this.proximaOrdem();
+    // Não há escolha de ícone na tela: volta o que veio, e item sem ícone não manda o campo
+    if (!data.icone) delete data.icone;
 
     const operation$ = this.editMode()
       ? this.service.updateItem(this.currentEditId()!, data)
