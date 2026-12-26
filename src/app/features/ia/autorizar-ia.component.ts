@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, InjectionToken, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -9,14 +9,27 @@ import { MessageModule } from 'primeng/message';
 import { RadioButtonModule } from 'primeng/radiobutton';
 import { SelectModule } from 'primeng/select';
 import { SkeletonModule } from 'primeng/skeleton';
-import { environment } from '@env/environment';
 import { NivelConexaoIa, PedidoAutorizacaoIa } from '@core/models/ia.model';
 import { IaApiService } from '@core/services/api/ia-api.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { FaixaComponent } from '@shared/components/tema/faixa.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
-type Situacao = 'carregando' | 'pronto' | 'erro' | 'desligado' | 'vencido';
+type Situacao = 'carregando' | 'pronto' | 'erro' | 'desligado' | 'vencido' | 'semVolta';
+
+/** Sai do site. Trocado nos testes, porque o navegador não deixa observar o `location`. */
+export const IR_PARA = new InjectionToken<(destino: string) => void>('IR_PARA', {
+  factory: () => (destino) => window.location.assign(destino),
+});
+
+const NESTE_COMPUTADOR = ['localhost', '127.0.0.1', '[::1]'];
+
+/** Só https, ou http neste computador. O resto (javascript:, data:, caminho solto) nunca é aberto. */
+export function destinoAceito(destino: unknown): destino is string {
+  if (typeof destino !== 'string' || !URL.canParse(destino)) return false;
+  const { protocol, hostname } = new URL(destino);
+  return protocol === 'https:' || (protocol === 'http:' && NESTE_COMPUTADOR.includes(hostname));
+}
 
 /**
  * Consentimento de uma IA que se conecta pelo login. Da URL só valem `client_id` e `state`, que
@@ -34,15 +47,7 @@ type Situacao = 'carregando' | 'pronto' | 'erro' | 'desligado' | 'vencido';
   template: `
     <main class="surface-ground text-color" style="min-height: 100dvh">
       <app-faixa>
-        @if (situacao() === 'pronto' && pedido(); as p) {
-          <div titulo>
-            <!-- bdi: um nome com sinais de escrita invertida não embaralha a frase -->
-            <h1><bdi>{{ p.nome }}</bdi> quer acessar um jogo seu</h1>
-            <p class="resumo">Este nome foi informado por ela, não conferido por nós.</p>
-          </div>
-        } @else {
-          <h1 titulo>Conectar uma IA</h1>
-        }
+        <h1 titulo>Conectar uma IA</h1>
       </app-faixa>
 
       <div class="p-3 md:p-4 mx-auto" style="max-width: 38rem">
@@ -68,6 +73,13 @@ type Situacao = 'carregando' | 'pronto' | 'erro' | 'desligado' | 'vencido';
               description="Ele venceu, já foi usado ou é de outra conta. Comece de novo na sua IA."
               actionLabel="Ir para o início" (action)="irParaOInicio()" />
           }
+          @case ('semVolta') {
+            <div role="alert">
+              <app-empty-state icon="pi pi-exclamation-circle" message="Não deu para voltar à sua IA"
+                description="Confira se ela aparece em IAs conectadas. Se aparecer, desconecte e comece de novo na sua IA."
+                actionLabel="Abrir IAs conectadas" (action)="abrirConectadas()" />
+            </div>
+          }
           @case ('pronto') {
             @if (pedido()!.jogos.length === 0) {
               <app-empty-state icon="pi pi-book" message="Você não é Mestre de nenhum jogo"
@@ -75,16 +87,21 @@ type Situacao = 'carregando' | 'pronto' | 'erro' | 'desligado' | 'vencido';
                 actionLabel="Cancelar e voltar" (action)="cancelar()" />
             } @else {
               <div class="flex flex-column gap-4">
+                <!-- O destino vem antes e maior que o nome: só ele foi conferido, o nome é o que a IA disse de si -->
+                <p class="m-0">
+                  Depois de autorizar, você volta para
+                  <strong class="block text-4xl md:text-5xl font-bold" style="overflow-wrap: anywhere">{{ dominio() }}</strong>
+                </p>
                 @if (pedido()!.local) {
                   <p-message severity="warn" icon="pi pi-desktop">
                     É um programa neste computador. Só continue se foi você que começou.
                   </p-message>
-                } @else {
-                  <p class="m-0">
-                    Depois de autorizar, você volta para
-                    <strong class="block text-2xl font-semibold" style="overflow-wrap: anywhere">{{ dominio() }}</strong>
-                  </p>
                 }
+                <div>
+                  <!-- bdi: um nome com sinais de escrita invertida não embaralha a frase -->
+                  <p class="m-0" style="overflow-wrap: anywhere"><bdi>{{ pedido()!.nome }}</bdi> quer acessar um jogo seu.</p>
+                  <p class="m-0 text-sm text-color-secondary">Este nome foi informado por ela, não conferido por nós.</p>
+                </div>
 
                 <div class="flex flex-column gap-2">
                   <label for="autorizar-jogo" class="font-semibold">Jogo</label>
@@ -144,12 +161,13 @@ type Situacao = 'carregando' | 'pronto' | 'erro' | 'desligado' | 'vencido';
                 }
 
                 <div class="flex flex-column gap-2">
+                  <p class="m-0 font-semibold">Só autorize se foi você quem começou a conexão agora.</p>
                   @if (jogoId() === null) {
                     <span id="autorizar-falta" class="text-sm text-color-secondary">Escolha o jogo para autorizar.</span>
                   }
                   <div class="flex flex-column md:flex-row-reverse gap-2">
                     <p-button label="Autorizar" class="md:flex-1" [fluid]="true" [style]="{ minHeight: '44px' }"
-                      [disabled]="jogoId() === null" [loading]="enviando()" (onClick)="autorizar()" />
+                      [disabled]="jogoId() === null || enviando()" [loading]="enviando()" (onClick)="autorizar()" />
                     <p-button label="Cancelar" class="md:flex-1" severity="secondary" [outlined]="true" [fluid]="true"
                       [style]="{ minHeight: '44px' }" [disabled]="enviando()" (onClick)="cancelar()" />
                   </div>
@@ -165,6 +183,7 @@ type Situacao = 'carregando' | 'pronto' | 'erro' | 'desligado' | 'vencido';
 export class AutorizarIaComponent {
   private readonly api = inject(IaApiService);
   private readonly router = inject(Router);
+  private readonly irPara = inject(IR_PARA);
   private readonly destroyRef = inject(DestroyRef);
   private readonly naUrl = inject(ActivatedRoute).snapshot.queryParamMap;
   private readonly clienteId = this.naUrl.get('client_id') ?? '';
@@ -221,7 +240,7 @@ export class AutorizarIaComponent {
     this.api.escolherNoPedido({ state: this.state, jogoId, nivel: this.nivel() })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => this.enviar(this.pedido()!.escopos),
+        next: () => this.responder(this.pedido()!.escopos),
         error: (e: HttpErrorResponse) => this.recusar(e),
       });
   }
@@ -230,11 +249,15 @@ export class AutorizarIaComponent {
   protected cancelar(): void {
     if (this.enviando()) return;
     this.enviando.set(true);
-    this.enviar([]);
+    this.responder([]);
   }
 
   protected irParaOInicio(): void {
     this.router.navigateByUrl('/dashboard');
+  }
+
+  protected abrirConectadas(): void {
+    this.router.navigateByUrl('/ia/conectadas');
   }
 
   /** O navegador pode trazer a página como estava ao sair, com os botões presos e o pedido já usado. */
@@ -276,22 +299,16 @@ export class AutorizarIaComponent {
     });
   }
 
-  /** Formulário de verdade: a resposta é uma ida ao endereço da IA, que uma chamada comum não segue. */
-  private enviar(escopos: string[]): void {
-    const form = document.createElement('form');
-    form.method = 'post';
-    form.action = `${environment.backendUrl}/oauth2/authorize`;
-    form.hidden = true;
-    const campos = [['client_id', this.clienteId], ['state', this.state], ...escopos.map((e) => ['scope', e])];
-    for (const [nome, valor] of campos) {
-      const campo = document.createElement('input');
-      campo.type = 'hidden';
-      campo.name = nome;
-      campo.value = valor;
-      form.append(campo);
-    }
-    document.body.append(form);
-    form.submit();
-    form.remove();
+  private responder(escopos: string[]): void {
+    this.api.responderPedido(this.clienteId, this.state, escopos)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (resposta) => {
+          if (destinoAceito(resposta?.destino)) this.irPara(resposta.destino);
+          else this.situacao.set('semVolta');
+        },
+        // Sem repetir: o pedido vale uma vez, e a conexão pode já ter sido criada
+        error: () => this.situacao.set('semVolta'),
+      });
   }
 }

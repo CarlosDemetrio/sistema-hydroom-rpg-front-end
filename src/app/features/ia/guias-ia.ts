@@ -47,11 +47,20 @@ export const GUIAS: GuiaIa[] = [
   {
     id: 'claude',
     nome: 'Claude',
-    resumo: 'Pelo aplicativo ou pelo Claude Code',
+    resumo: 'Pelo aplicativo, com login ou chave, ou pelo Claude Code',
     aviso: 'No plano grátis do Claude cabe um conector só.',
     conferidoEm: CONFERIDO,
     testado: false,
     caminhos: [
+      {
+        nome: 'Aplicativo com login',
+        exigeLogin: true,
+        passos: [
+          { texto: 'No site do Claude, abra Conectores (claude.ai/customize/connectors). Escolha “Add” e depois “Add custom connector”.' },
+          { texto: 'Cole este endereço e continue. Se aparecer “Sign-in method”, deixe em “OAuth”.', copiar: ENDERECO, rotulo: 'endereço' },
+          { texto: 'Toque em “Connect” e entre com a sua conta.' },
+        ],
+      },
       {
         nome: 'Aplicativo',
         passos: [

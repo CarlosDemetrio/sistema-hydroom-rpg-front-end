@@ -51,9 +51,21 @@ export class IaApiService {
     });
   }
 
-  /** Só guarda a escolha. Quem conclui é o formulário para /oauth2/authorize. */
+  /** Só guarda a escolha. Quem conclui é o `responderPedido`. */
   escolherNoPedido(escolha: EscolhaAutorizacaoIa): Observable<void> {
     return this.http.post<void>(`${this.base}/ia/autorizacoes`, escolha, erroNaTela());
+  }
+
+  /**
+   * Aceite (um `scope` por escopo) ou recusa (nenhum). Na mesma origem e pedindo JSON: um formulário seria
+   * seguido até o site da IA, e a política de segurança do site barra essa ida.
+   */
+  responderPedido(clienteId: string, state: string, escopos: string[]): Observable<{ destino: string }> {
+    const corpo = new URLSearchParams({ client_id: clienteId, state });
+    escopos.forEach((escopo) => corpo.append('scope', escopo));
+    return this.http.post<{ destino: string }>('/oauth2/authorize', corpo, {
+      ...erroNaTela(), headers: { Accept: 'application/json' },
+    });
   }
 
   verInterruptor(): Observable<EstadoIa> {

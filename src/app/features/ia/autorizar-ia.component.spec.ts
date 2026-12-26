@@ -1,15 +1,15 @@
 /** Quem pede é desconhecido: a tela mostra o que o servidor confirmou e só segue com uma escolha da pessoa. */
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { MessageService } from 'primeng/api';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PedidoAutorizacaoIa } from '@core/models/ia.model';
 import { registrarInputs, registrarOutputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
-import { AutorizarIaComponent } from './autorizar-ia.component';
+import { AutorizarIaComponent, IR_PARA, destinoAceito } from './autorizar-ia.component';
 
 const pedido: PedidoAutorizacaoIa = {
   nome: 'Claude', retorno: 'https://ia.example/volta?x=1', local: false,
@@ -19,10 +19,10 @@ const pedido: PedidoAutorizacaoIa = {
 const umJogo = { ...pedido, jogos: [pedido.jogos[0]] };
 const DA_URL = { client_id: 'cliente-1', state: 'estado-1', scope: 'jogo:ler admin', redirect_uri: 'https://mal.example/x' };
 
-interface Envio { acao: string; metodo: string; campos: [string, string][] }
+const VOLTA = 'https://ia.example/volta?code=c1&state=dela';
 
 describe('Autorizar uma IA', () => {
-  let envios: Envio[];
+  const irPara = vi.fn();
 
   beforeAll(() => {
     registrarInputs(EmptyStateComponent, ['icon', 'message', 'description', 'actionLabel']);
@@ -31,21 +31,14 @@ describe('Autorizar uma IA', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   });
   afterAll(() => vi.unstubAllGlobals());
-  beforeEach(() => {
-    envios = [];
-    vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(function (this: HTMLFormElement) {
-      envios.push({
-        acao: new URL(this.action).pathname, metodo: this.method,
-        campos: [...this.querySelectorAll('input')].map((i) => [i.name, i.value]),
-      });
-    });
-  });
+  beforeEach(() => irPara.mockReset());
   afterEach(() => vi.restoreAllMocks());
 
   async function montar(url: Record<string, string> = DA_URL) {
     const tela = await render(AutorizarIaComponent, {
       providers: [
         provideHttpClient(), provideHttpClientTesting(), provideRouter([]), MessageService,
+        { provide: IR_PARA, useValue: irPara },
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(url) } } },
       ],
     });
@@ -63,6 +56,10 @@ describe('Autorizar uma IA', () => {
     http.expectOne((r) => r.method === 'GET' && r.url.endsWith('/ia/autorizacoes'));
   const daEscolha = (http: HttpTestingController) =>
     http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/ia/autorizacoes'));
+
+  const daResposta = (http: HttpTestingController) =>
+    http.expectOne((r) => r.method === 'POST' && r.url === '/oauth2/authorize');
+  const campos = (pedido: TestRequest) => [...(pedido.request.body as URLSearchParams)];
 
   async function abrir(resposta: PedidoAutorizacaoIa = pedido) {
     const tela = await montar();
@@ -94,9 +91,40 @@ describe('Autorizar uma IA', () => {
   it('o nome com HTML vira texto', async () => {
     const nome = '<img src=x onerror=alert(1)><b>IA</b>';
     await abrir({ ...pedido, nome });
-    const titulo = screen.getByRole('heading', { level: 1 });
-    expect(titulo.textContent).toContain(`${nome} quer acessar um jogo seu`);
-    expect(titulo.querySelector('img, b')).toBeNull();
+    const frase = screen.getByText(nome).parentElement!;
+    expect(frase.textContent).toContain(`${nome} quer acessar um jogo seu`);
+    expect(frase.querySelector('img, b')).toBeNull();
+  });
+
+  it('o endereço de retorno vem antes do nome, em destaque; o nome não entra em título', async () => {
+    await abrir();
+    const destino = screen.getByText('ia.example');
+    const nome = screen.getByText('Claude');
+    expect(destino.className).toContain('text-4xl');
+    expect(nome.closest('h1, h2, h3, strong, [class*="text-"]:not(main)')).toBeNull();
+    expect(destino.compareDocumentPosition(nome) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('antes do botão, pede para autorizar só o que a própria pessoa começou', async () => {
+    await abrir(umJogo);
+    const aviso = screen.getByText('Só autorize se foi você quem começou a conexão agora.');
+    expect(aviso.compareDocumentPosition(autorizar()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('Autorizar desativa no primeiro toque e continua desativado enquanto a página sai', async () => {
+    const { http, estabilizar } = await abrir(umJogo);
+    const botao = autorizar();
+    expect(botao.disabled).toBe(false);
+    fireEvent.click(botao);
+    await estabilizar();
+    expect(botao.disabled).toBe(true);
+    daEscolha(http).flush(null, { status: 204, statusText: 'No Content' });
+    await estabilizar();
+    expect(botao.disabled).toBe(true);
+    daResposta(http).flush({ destino: VOLTA });
+    await estabilizar();
+    expect(irPara).toHaveBeenCalledTimes(1);
+    expect(botao.disabled).toBe(true);
   });
 
   it('o retorno, o nome e os escopos vêm do servidor, não do endereço; só o domínio aparece', async () => {
@@ -114,10 +142,11 @@ describe('Autorizar uma IA', () => {
 
   it('retorno local avisa que é um programa neste computador', async () => {
     await abrir({ ...pedido, retorno: 'http://localhost:51234/volta', local: true });
+    expect(screen.getByText('localhost:51234')).toBeTruthy();
     expect(screen.getByText(/É um programa neste computador\. Só continue se foi você que começou\./)).toBeTruthy();
   });
 
-  it('toque duplo envia uma vez; depois do 204, o formulário leva um scope por escopo pedido', async () => {
+  it('toque duplo envia uma vez; depois do 204, responde com um scope por escopo pedido e volta para a IA', async () => {
     const { http, estabilizar } = await abrir(umJogo);
     fireEvent.click(screen.getByLabelText(/Lê e propõe/));
     await estabilizar();
@@ -125,30 +154,61 @@ describe('Autorizar uma IA', () => {
     fireEvent.click(autorizar());
     const escolha = daEscolha(http);
     expect(escolha.request.body).toEqual({ state: 'estado-1', jogoId: 1, nivel: 'PROPOR' });
-    expect(envios).toEqual([]);
+    http.expectNone('/oauth2/authorize');
 
     escolha.flush(null, { status: 204, statusText: 'No Content' });
-    await estabilizar();
-    expect(envios).toEqual([{
-      acao: '/oauth2/authorize', metodo: 'post',
-      campos: [['client_id', 'cliente-1'], ['state', 'estado-1'],
-        ['scope', 'jogo:ler'], ['scope', 'jogo:propor'], ['scope', 'offline_access']],
-    }]);
+    const resposta = daResposta(http);
+    expect(resposta.request.headers.get('Accept')).toBe('application/json');
+    expect(campos(resposta)).toEqual([['client_id', 'cliente-1'], ['state', 'estado-1'],
+      ['scope', 'jogo:ler'], ['scope', 'jogo:propor'], ['scope', 'offline_access']]);
+    expect(irPara).not.toHaveBeenCalled();
+    resposta.flush({ destino: VOLTA });
+    expect(irPara.mock.calls).toEqual([[VOLTA]]);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Autorizar' }));
+    await estabilizar();
+    fireEvent.click(autorizar());
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
     http.expectNone((r) => r.method === 'POST');
-    expect(envios).toHaveLength(1);
   });
 
-  it('Cancelar manda o mesmo formulário sem scope, sem gravar escolha', async () => {
+  it('Cancelar responde sem scope, sem gravar escolha, e leva a recusa à IA', async () => {
     const { http } = await abrir();
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
-    http.expectNone((r) => r.method === 'POST');
-    expect(envios).toEqual([{
-      acao: '/oauth2/authorize', metodo: 'post', campos: [['client_id', 'cliente-1'], ['state', 'estado-1']],
-    }]);
+    http.expectNone((r) => r.url.endsWith('/ia/autorizacoes'));
+    const resposta = daResposta(http);
+    expect(campos(resposta)).toEqual([['client_id', 'cliente-1'], ['state', 'estado-1']]);
+    resposta.flush({ destino: 'http://127.0.0.1:6276/volta?error=access_denied' });
+    expect(irPara).toHaveBeenCalledWith('http://127.0.0.1:6276/volta?error=access_denied');
+  });
+
+  it.each([
+    'https://ia.example/volta?code=1', 'http://localhost:51234/volta', 'http://127.0.0.1/volta', 'http://[::1]:3000/volta',
+  ])('destino aceito: %s', (destino) => expect(destinoAceito(destino)).toBe(true));
+
+  it.each([
+    'javascript:alert(1)', ' JavaScript:alert(1)', 'java\nscript:alert(1)', 'data:text/html,<script>1</script>', 'claude://volta',
+    'http://ia.example/volta', 'http://localhost.mal.example/x', 'http://localhost@mal.example/x', '//mal.example', '/volta', '',
+    null, undefined, {},
+  ])('destino recusado: %s', (destino) => expect(destinoAceito(destino)).toBe(false));
+
+  it.each([
+    ['destino que não se abre', (r: TestRequest) => r.flush({ destino: 'javascript:alert(1)' })],
+    ['resposta sem destino', (r: TestRequest) => r.flush({})],
+    ['erro do servidor', (r: TestRequest) => r.flush(null, { status: 503, statusText: 'Erro' })],
+    ['falta de rede', (r: TestRequest) => r.error(new ProgressEvent('error'))],
+  ])('%s: não sai do site, diz o que houve e dá um caminho de volta', async (_caso, responder) => {
+    const { http, estabilizar } = await abrir(umJogo);
+    fireEvent.click(autorizar());
+    daEscolha(http).flush(null, { status: 204, statusText: 'No Content' });
+    responder(daResposta(http));
+    await estabilizar();
+    expect(irPara).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toContain('Não deu para voltar à sua IA');
+    semAutorizar();
+    const ir = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir IAs conectadas' }));
+    expect(ir).toHaveBeenCalledWith('/ia/conectadas');
   });
 
   it('só oferece propor se a IA pediu', async () => {
@@ -168,7 +228,7 @@ describe('Autorizar uma IA', () => {
     daEscolha(http).flush({ message: 'do servidor' }, { status, statusText: 'Erro' });
     await estabilizar();
     expect(screen.getByRole('alert').textContent).toContain(texto);
-    expect(envios).toEqual([]);
+    http.expectNone('/oauth2/authorize');
     expect(autorizar().disabled).toBe(false);
   });
 
@@ -181,7 +241,7 @@ describe('Autorizar uma IA', () => {
     expect(screen.getByRole('alert').textContent).toContain('Você já tem 10 IAs conectadas.');
     const link = screen.getByRole<HTMLAnchorElement>('link', { name: /Abrir IAs conectadas/ });
     expect(link.target).toBe('_blank');
-    expect(envios).toEqual([]);
+    http.expectNone('/oauth2/authorize');
   });
 
   it('409 porque desligaram agora: a tela passa a dizer isso, sem Autorizar', async () => {
@@ -229,11 +289,11 @@ describe('Autorizar uma IA', () => {
   });
 
   it('sem jogo como Mestre: explica, não oferece Autorizar e deixa devolver a recusa', async () => {
-    await abrir({ ...pedido, jogos: [] });
+    const { http } = await abrir({ ...pedido, jogos: [] });
     expect(screen.getByText('Você não é Mestre de nenhum jogo')).toBeTruthy();
     semAutorizar();
     fireEvent.click(screen.getByRole('button', { name: 'Cancelar e voltar' }));
-    expect(envios[0].campos.map(([nome]) => nome)).toEqual(['client_id', 'state']);
+    expect(campos(daResposta(http)).map(([nome]) => nome)).toEqual(['client_id', 'state']);
   });
 
   it('falha de rede ao abrir: Tentar novamente refaz a consulta', async () => {
