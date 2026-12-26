@@ -26,6 +26,10 @@ describe('detalheItem', () => {
     expect(textos(contexto({}), 'Preço e duração')).toEqual(['Preço: 10 Ouro']);
   });
 
+  it('peso quebrado sai com vírgula', () => {
+    expect(detalheItem({ ...item, peso: 1.5 }, contexto({ peso: 1.5 })).apoio).toContain('1,5 kg');
+  });
+
   it('jogador não vê o nome de um Insólitus exigido', () => {
     const c = contexto({ requisitos: [{ id: 1, tipo: 'VANTAGEM', alvo: 'Sangue Antigo' }] }, { jogador: true });
     expect(textos(c, 'Requisitos')).toEqual(['Uma vantagem que só o Mestre concede.']);

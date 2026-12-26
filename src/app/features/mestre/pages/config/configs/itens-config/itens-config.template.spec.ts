@@ -140,6 +140,13 @@ describe('ItensConfigComponent — tela', () => {
     expect(await tocarNaAjuda('config.item.tela', atualizar)).toContain(AJUDA['config.item.tela'].texto);
   });
 
+  it('o peso aparece com vírgula', async () => {
+    await abrir(vi.fn().mockReturnValue(of([item])));
+
+    expect(document.body.textContent).toContain('1,5 kg');
+    expect(document.body.textContent).not.toContain('1.5 kg');
+  });
+
   it.each(['config.item.peso', 'config.item.durabilidade', 'config.item.efeitos'] as const)(
     'o "?" %s abre o texto pelo toque',
     async (chave) => {

@@ -1,3 +1,4 @@
+import { kg } from '../carga/carga';
 import { ItemConfigResponse, ItemConfigResumo, ItemEfeitoResponse, ItemRequisitoResponse } from '@core/models/item-config.model';
 import { Parte } from '@core/services/regras/partes.catalogo';
 import { precoEmMoedas } from '@shared/preco/preco-em-moedas';
@@ -110,7 +111,7 @@ export function detalheItem(resumo: ItemConfigResumo | ItemConfigResponse, conte
   const item = { ...resumo, ...contexto.itemCompleto };
   return {
     nome: item.nome,
-    apoio: [item.raridadeNome, item.tipoNome, contexto.ligada('PESO_CARGA') && item.peso ? `${item.peso} kg` : '']
+    apoio: [item.raridadeNome, item.tipoNome, contexto.ligada('PESO_CARGA') && item.peso ? `${kg(item.peso)} kg` : '']
       .filter((t): t is string => !!t),
     cor: item.raridadeCor,
     imagem: item.imagem,

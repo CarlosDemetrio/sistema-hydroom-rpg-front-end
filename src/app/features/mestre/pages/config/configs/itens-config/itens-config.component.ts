@@ -38,6 +38,7 @@ import { FiltroTagsComponent } from '@shared/tags/filtro-tags.component';
 import { achaPorTag, tagsUsadas, temTodas, textoDasTags } from '@shared/tags/tags';
 import { CampoImagemComponent } from '@shared/components/campo-imagem/campo-imagem.component';
 import { ImagemCadastro } from '@core/models/imagem-cadastro.model';
+import { DecimalPipe } from '@angular/common';
 import { TrazerItensPadraoComponent } from './trazer-itens-padrao/trazer-itens-padrao.component';
 import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
 import { precoEmMoedas } from '@shared/preco/preco-em-moedas';
@@ -118,6 +119,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
     RouterLink,
     CampoImagemComponent,
     IconeItemComponent,
+    DecimalPipe,
     TrazerItensPadraoComponent,
     CampoTagsComponent,
     FiltroTagsComponent,
@@ -350,7 +352,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                 />
               </td>
               @if (comPeso()) {
-                <td class="text-sm" data-label="Peso">{{ item.peso }} kg</td>
+                <td class="text-sm" data-label="Peso">{{ item.peso | number: '1.0-2' }} kg</td>
               }
               <td class="text-sm text-color-secondary" data-label="Valor">
                 {{ item.valor !== null && item.valor !== undefined ? preco(item.valor) : '—' }}
