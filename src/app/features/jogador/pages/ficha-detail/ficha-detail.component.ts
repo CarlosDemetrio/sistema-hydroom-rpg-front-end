@@ -83,6 +83,7 @@ import { AnotarRenascimentoDialogComponent } from './components/anotar-renascime
 import { LevelUpDialogComponent } from './components/level-up-dialog/level-up-dialog.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { dadoDaFicha } from '@shared/components/parcelas/dado-da-ficha';
 
 type Aba = 'sessao' | 'ficha' | 'vantagens' | 'mochila' | 'diario';
 type Parte = 'numeros' | 'aptidoes' | 'personagem';
@@ -348,6 +349,8 @@ const SECOES_DO_DIARIO = [
                                 <app-ficha-aptidoes-tab
                                   [aptidoes]="aptidoes()"
                                   [origens]="resumo()?.origens?.aptidoes"
+                                  [jogoId]="ficha()!.jogoId"
+                                  [daFicha]="daFicha()"
                                   [fichaId]="fichaId()!"
                                   [isMestre]="isMestre()"
                                   [podeDarSorte]="isMestre() && ficha()!.status !== 'MORTA' && ficha()!.status !== 'ABANDONADA'"
@@ -781,6 +784,11 @@ export class FichaDetailComponent implements OnInit {
 
   protected readonly abas = ABAS;
   private readonly partes = inject(PartesJogoService);
+  /** O que a ficha acrescenta à tabela do dado */
+  protected readonly daFicha = computed(() => {
+    const jogoId = this.ficha()?.jogoId;
+    return dadoDaFicha(this.resumo(), !!jogoId && this.partes.ligada('PROSPECCAO', jogoId));
+  });
   /** O que um efeito próprio de item pode mudar */
   protected readonly alvosAjuste = computed(() => {
     const resumo = this.resumo();
