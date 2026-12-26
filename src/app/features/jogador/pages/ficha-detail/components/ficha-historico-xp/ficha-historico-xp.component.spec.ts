@@ -208,6 +208,19 @@ describe('FichaHistoricoXpComponent', () => {
     expect(screen.getByRole('button', { name: 'Ver o que muda' })).toBeTruthy();
   });
 
+  it('o aviso do servidor sobre o nível aparece antes de confirmar', async () => {
+    const t = await montar({ isMestre: true });
+    t.abrir();
+    t.clicar('Lançar correção');
+    t.preencher(-10, 'engano');
+    t.clicar('Ver o que muda');
+    t.http.expectOne(URL_CORRECAO).flush({ ...previa, avisos: ['A ficha cai para o nível 2.'] });
+    t.atualizar();
+
+    expect(document.body.textContent).toContain('A ficha cai para o nível 2.');
+    expect(screen.getByRole('button', { name: 'Confirmar correção' })).toBeTruthy();
+  });
+
   it('nível que não muda não aparece na prévia', async () => {
     const t = await montar({ isMestre: true });
     t.abrir();

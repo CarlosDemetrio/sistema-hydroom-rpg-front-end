@@ -427,7 +427,8 @@ export class FichaResumoTabComponent {
     const proximo = niveis
       .filter((n) => n.nivel > nivel)
       .sort((a, b) => a.nivel - b.nivel)[0];
-    if (!proximo) return null;
+    // Companheiro que segue o dono não tem XP próprio: sem barra nem o quanto falta
+    if (!proximo || this.xpDoDono()) return null;
     // No nível 1, onde todos nascem, a base é 0: a barra não recua ao passar de nível.
     // O do servidor já conta os renascimentos; a tela não refaz a conta
     const base = nivel > 1 ? (xpNivelAtual ?? niveis.find((n) => n.nivel === nivel)?.xpNecessaria ?? 0) : 0;
@@ -443,6 +444,7 @@ export class FichaResumoTabComponent {
   });
 
   protected situacaoNiveis = computed<'maximo' | 'carregando' | 'vazio' | 'erro' | null>(() => {
+    if (this.xpDoDono()) return null;
     if (this.niveisDoJogo().length) return 'maximo';
     if (this.npcDeOutro() || !this.ficha()) return null;
     if (!this.regrasDaFicha() || this.store.loading()) return 'carregando';
