@@ -37,7 +37,7 @@ export const AJUDA = {
   },
   'config.membro.tela': {
     titulo: 'Membros do corpo',
-    texto: 'Permitem anotar o dano em uma parte específica. Cada parte aguenta uma porcentagem da vida total.',
+    texto: 'Permitem anotar o dano em uma parte específica. Cada parte aguenta uma porcentagem da vida total. O golpe tira no máximo o que resta na parte; fogo, queda e veneno vão em Corpo todo.',
     exemplo: 'vida 40 e braço com 25% dão 10 ao braço.',
   },
   'config.genero.tela': {
@@ -173,6 +173,11 @@ export const AJUDA = {
     titulo: 'Fórmula do bônus',
     texto: 'Calcula o bônus usando as siglas dos atributos do jogo. O resultado é arredondado para o número inteiro mais próximo.',
     exemplo: '"(FOR + AGI) / 3" com 15 e 13 dá 9.',
+  },
+  'config.membro.posicao': {
+    titulo: 'Onde fica no corpo',
+    texto: 'Diz em que lugar do corpo desenhado a parte aparece. Fora do desenho, ela fica só na lista.',
+    exemplo: 'sangue fica fora do desenho; braço esquerdo, no desenho.',
   },
   'config.membro.porcentagem': {
     titulo: 'Porcentagem da vida',
@@ -647,7 +652,7 @@ export const AJUDA = {
   },
   'sessao.membros': {
     titulo: 'Membros do corpo',
-    texto: 'Toque na parte atingida para anotar o dano. Com dano igual ou maior que a vida dela, o membro fica perdido.',
+    texto: 'Toque na parte atingida para anotar o dano. Com dano igual ou maior que a vida dela, o membro fica perdido. O golpe tira no máximo o que resta na parte; fogo, queda e veneno vão em Corpo todo.',
     exemplo: 'braço com 9 e 9 de dano: perdido.',
   },
   'sessao.prospeccao': {

@@ -30,6 +30,7 @@ import { FaixasCargaComponent } from './faixas-carga.component';
 type Lido = { r: RegrasDoJogo; atributos: AtributoConfig[] | null };
 
 const AFETA = 'AFETA';
+const EXCEDE = 'EXCEDE';
 const RECUPERA = 'RECUPERA';
 
 /** "desligado", no gênero e número do nome de cada parte */
@@ -64,7 +65,7 @@ const PAPEIS = [
 
 type Papel = (typeof PAPEIS)[number];
 type Papeis = Record<Papel['chave'], number | null>;
-type Chave = Parte | typeof AFETA | typeof RECUPERA | 'CUSTO' | 'DADO' | 'ENTRADA' | 'EVOLUCAO' | 'LIMITE' | Papel['chave'];
+type Chave = Parte | typeof AFETA | typeof EXCEDE | typeof RECUPERA | 'CUSTO' | 'DADO' | 'ENTRADA' | 'EVOLUCAO' | 'LIMITE' | Papel['chave'];
 
 /** A mesma fórmula fixa nos dois modos, para comparar */
 const comQuatro = (modo: ModoCusto) =>
@@ -177,6 +178,16 @@ const comQuatro = (modo: ModoCusto) =>
                     <p-toggleswitch inputId="parte-AFETA" [ngModel]="valores().AFETA"
                       (ngModelChange)="trocarAfeta($event)" [disabled]="gravando().has('AFETA') || !!perguntando()" />
                   </li>
+                  @if (valores().AFETA && valores().EXCEDE !== undefined) {
+                    <li class="flex align-items-center gap-3 pl-4 border-bottom-1 surface-border">
+                      <label for="parte-EXCEDE" class="linha flex-1 min-w-0 py-2 cursor-pointer">
+                        <span class="text-base font-semibold">O dano que passa do membro continua na vida</span>
+                        <span class="text-sm text-color-secondary">Desligado: 100 num braço de 10 tiram 10, e o resto se perde.</span>
+                      </label>
+                      <p-toggleswitch inputId="parte-EXCEDE" [ngModel]="valores().EXCEDE"
+                        (ngModelChange)="trocarExcede($event)" [disabled]="gravando().has('EXCEDE') || !!perguntando()" />
+                    </li>
+                  }
                 }
               }
               @if (grupo.nome === 'Na mesa' && valores().RECUPERA !== undefined) {
@@ -381,6 +392,7 @@ export class RegrasConfigComponent {
     this.valores.set({
       ...r.partes,
       AFETA: r.danoMembroAfetaVidaTotal !== false,
+      ...(r.danoExcedenteContinua === undefined ? {} : { EXCEDE: r.danoExcedenteContinua === true }),
       // Servidor antigo não tem a regra: o interruptor não aparece
       ...(r.subirNivelRecupera === undefined ? {} : { RECUPERA: r.subirNivelRecupera }),
       // Servidor antigo não manda o campo: a seção não aparece
@@ -439,6 +451,10 @@ export class RegrasConfigComponent {
 
   protected trocarAfeta(ligar: boolean): void {
     if (this.comecar(AFETA, ligar)) this.gravar(AFETA, ligar, { danoMembroAfetaVidaTotal: ligar });
+  }
+
+  protected trocarExcede(ligar: boolean): void {
+    if (this.comecar(EXCEDE, ligar)) this.gravar(EXCEDE, ligar, { danoExcedenteContinua: ligar });
   }
 
   protected trocarRecupera(ligar: boolean): void {

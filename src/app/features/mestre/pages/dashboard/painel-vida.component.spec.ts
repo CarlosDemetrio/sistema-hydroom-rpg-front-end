@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, screen } from '@testing-library/angular';
+import { provideRouter } from '@angular/router';
 import { MessageService } from 'primeng/api';
 import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
@@ -23,17 +24,22 @@ const ESTADO = {
 const resposta = (motivo: string | null = null, vida = -5) =>
   of({ estado: ESTADO, resultados: [{ id: 'x', vida, essencia: 0, membroId: null, membro: 0, motivo }] });
 
-async function montar(desligadas: string[] = []) {
+async function montar(desligadas: string[] = [], { estado = ESTADO as object, continua = false, mestre = false } = {}) {
   const api = { agir: vi.fn((_ficha: number, _acao: AcaoSessao) => resposta()) };
   const mudou = vi.fn();
   const tela = await render(PainelVidaComponent, {
     providers: [
       MessageService,
+      provideRouter([]),
       { provide: FichaItemService, useValue: api },
-      { provide: PainelLeituraService, useValue: { getEstadoCombate: () => of(ESTADO) } },
-      { provide: PartesJogoService, useValue: { ligada: (p: string) => !desligadas.includes(p) } },
+      { provide: PainelLeituraService, useValue: { getEstadoCombate: () => of(estado) } },
+      { provide: PartesJogoService, useValue: {
+        ligada: (p: string) => !desligadas.includes(p),
+        danoExcedenteContinua: () => continua,
+        danoMembroAfetaVidaTotal: () => true,
+      } },
     ],
-    componentInputs: { jogoId: 10 },
+    componentInputs: { jogoId: 10, mestre },
     on: { mudou },
   });
   const assentar = async () => {
@@ -89,9 +95,7 @@ describe('PainelVidaComponent', () => {
 
   it('membro escolhido envia MEMBRO', async () => {
     const t = await montar();
-    fireEvent.click(document.querySelector('p-select')!);
-    await t.assentar();
-    fireEvent.click(screen.getByRole('option', { name: 'Cabeça', hidden: true }));
+    fireEvent.click(screen.getByRole('radio', { name: /^Cabeça/ }));
     await t.assentar();
     await t.digitar('3');
     await t.tocar('Dano');
@@ -101,7 +105,7 @@ describe('PainelVidaComponent', () => {
 
   it('parte desligada esconde o seletor de membro', async () => {
     await montar(['DANO_MEMBRO']);
-    expect(texto()).not.toContain('Onde acertou');
+    expect(document.querySelector('app-corpo')).toBeNull();
   });
 
   it('essência: Gastar envia ESSENCIA negativo', async () => {
@@ -188,5 +192,107 @@ describe('PainelVidaComponent', () => {
     await desfazerDano();
     expect(t.enviadas().at(-1)).toEqual(expect.objectContaining({ tipo: 'DESFAZER', alvo: primeiro.id }));
     TestBed.inject(MessageService).clear();
+  });
+
+  const ferido = (dano: number) => ({
+    ...ESTADO,
+    membros: [{ membroCorpoConfigId: 7, nome: 'Braço direito', vida: 10, danoRecebido: dano, vidaRestante: 10 - dano }],
+  });
+  const escolher = async (t: Awaited<ReturnType<typeof montar>>, nome: RegExp) => {
+    fireEvent.click(screen.getByRole('radio', { name: nome }));
+    await t.assentar();
+  };
+  const botao = (nome: string) => screen.getByRole('button', { name: nome }) as HTMLButtonElement;
+
+  it('(FE-192) antes de enviar diz quanto entra; na regra "continua", quanto sai só da vida', async () => {
+    const t = await montar([], { estado: ferido(0) });
+    await escolher(t, /^Braço direito/);
+    await t.digitar('100');
+    expect(texto()).toContain('Entram 10 dos 100. O resto se perde.');
+    await t.digitar('10');
+    expect(texto()).not.toContain('Entram');
+  });
+
+  it('(FE-192) regra "continua"', async () => {
+    const t = await montar([], { estado: ferido(0), continua: true });
+    await escolher(t, /^Braço direito/);
+    await t.digitar('100');
+    expect(texto()).toContain('10 na parte. Os outros 90 saem só da vida.');
+  });
+
+  it('(FE-192) parte perdida trava o Dano; "Usar Corpo todo" mantém o valor', async () => {
+    const t = await montar([], { estado: ferido(10) });
+    await escolher(t, /^Braço direito/);
+    await t.digitar('5');
+    expect(texto()).toContain('Parte já perdida: dano não entra aqui.');
+    expect(botao('Dano').disabled).toBe(true);
+    expect(botao('Cura').disabled).toBe(false);
+    await t.tocar('Usar Corpo todo');
+    await t.tocar('Dano');
+    expect(t.enviadas()[0]).toEqual(expect.objectContaining({ tipo: 'VIDA', valor: -5 }));
+    TestBed.inject(MessageService).clear();
+  });
+
+  it('(FE-192) depois do golpe cortado o aviso diz o que entrou', async () => {
+    const t = await montar([], { estado: ferido(0) });
+    t.api.agir.mockReturnValueOnce(of({
+      estado: ferido(10), resultados: [{ id: 'x', vida: -10, essencia: 0, membroId: 7, membro: -10, motivo: null }],
+    }) as never);
+    await escolher(t, /^Braço direito/);
+    await t.digitar('100');
+    await t.tocar('Dano');
+    expect(texto()).toContain('Parte perdida: Braço direito. 10 dos 100 entraram.');
+    TestBed.inject(MessageService).clear();
+  });
+
+  it('(FE-192) cura em parte inteira diz que já está inteira', async () => {
+    const t = await montar([], { estado: ferido(0) });
+    t.api.agir.mockReturnValueOnce(resposta(null, 0));
+    await escolher(t, /^Braço direito/);
+    await t.digitar('5');
+    await t.tocar('Cura');
+    expect(texto()).toContain('Braço direito já está inteiro');
+    TestBed.inject(MessageService).clear();
+  });
+
+  it('(FE-192) "Curar tudo" confirma na mesma janela e tem Desfazer', async () => {
+    const t = await montar();
+    await t.tocar('Curar tudo');
+    expect(texto()).toContain('Encher a vida e curar todas as partes de Aria?');
+    expect(document.querySelector('#painel-vida-quantia')).toBeNull();
+    await t.tocar('Voltar');
+    expect(t.api.agir).not.toHaveBeenCalled();
+    await t.tocar('Curar tudo');
+    await t.tocar('Curar tudo');
+    expect(t.enviadas()[0]).toEqual({ id: expect.any(String), tipo: 'CURAR_TUDO' });
+    expect(texto()).toContain('Tudo curado: Aria');
+    await t.tocar('Desfazer');
+    expect(t.enviadas()[1]).toEqual(expect.objectContaining({ tipo: 'DESFAZER', alvo: t.enviadas()[0].id }));
+    TestBed.inject(MessageService).clear();
+  });
+
+  it('(FE-192) "Zerar a vida" confirma e o aviso não mostra o número enviado', async () => {
+    const t = await montar();
+    await t.tocar('Zerar a vida');
+    expect(texto()).toContain('Levar a vida de Aria a 0? As partes do corpo não mudam.');
+    await t.tocar('Zerar a vida');
+    expect(t.enviadas()[0]).toEqual(expect.objectContaining({ tipo: 'VIDA', valor: -100000 }));
+    expect(texto()).toContain('Vida zerada: Aria');
+    expect(texto()).not.toContain('100000');
+    expect(screen.getByRole('button', { name: 'Desfazer' })).toBeTruthy();
+    TestBed.inject(MessageService).clear();
+  });
+
+  it('(FE-192) "Mudar a vida máxima" só com a entrada mestre', async () => {
+    await montar([], { mestre: true });
+    expect(screen.getByRole('link', { name: 'Mudar a vida máxima' }).getAttribute('href'))
+      .toBe('/mestre/fichas/1?aba=ficha&parte=personagem');
+  });
+
+  it('(FE-192) sem a entrada mestre não há o link; com dano por membro desligado não há corpo', async () => {
+    await montar(['DANO_MEMBRO']);
+    expect(screen.queryByRole('link', { name: 'Mudar a vida máxima' })).toBeNull();
+    expect(document.querySelector('app-corpo')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Curar tudo' })).toBeTruthy();
   });
 });

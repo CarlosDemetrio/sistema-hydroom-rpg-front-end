@@ -408,54 +408,81 @@ describe('FichaSessaoTabComponent', () => {
     ({ membroCorpoConfigId: id, nome, vida: 9, danoRecebido, vidaRestante: 9 - danoRecebido, perdido });
   const corpo = (...extra: ReturnType<typeof membro>[]) =>
     estado({ membros: [membro(1, 'Cabeça'), membro(2, 'Braço direito'), ...extra] });
-  const linhas = (container: Element) =>
-    Array.from(container.querySelectorAll('.membro .nome')).map((n) => n.textContent?.trim());
+  const radios = () => screen.getAllByRole('radio').map((r) =>
+    Array.from(r.closest('label')!.querySelectorAll('span.block'), (s) => s.textContent!.trim()).join(' | '));
 
-  it('(FE-121) celular sem ferido: diz isso e abre e fecha a lista', async () => {
-    const t = await montar({ celular: true, inicial: corpo() });
-    expect(t.texto()).toContain('Nenhum membro ferido.');
-    expect(linhas(t.container)).toEqual([]);
-    const botao = () => screen.getByRole('button', { name: /^Ver (os|só)/ });
-    expect(botao().getAttribute('aria-expanded')).toBe('false');
-    t.clicar('Ver os 2 membros');
-    expect(linhas(t.container)).toEqual(['Cabeça', 'Braço direito']);
-    expect(botao().getAttribute('aria-expanded')).toBe('true');
-    expect(t.texto()).not.toContain('Nenhum membro ferido.');
-    t.clicar('Ver só os feridos');
-    expect(linhas(t.container)).toEqual([]);
-  });
-
-  it('(FE-121) celular mostra o ferido e o perdido', async () => {
-    const t = await montar({ celular: true, inicial: corpo(membro(3, 'Perna', 2), membro(4, 'Mão', 0, true)) });
-    expect(linhas(t.container)).toEqual(['Perna', 'Mão']);
-    expect(t.texto()).not.toContain('Nenhum membro ferido.');
-  });
-
-  it('(FE-121) membro que se machuca com a lista fechada entra na hora', async () => {
-    const t = await montar({ celular: true, inicial: corpo() });
-    t.component['membroAberto'].set(2);
-    t.component['aplicarNoMembro'](5);
-    t.atualizar();
-    expect(linhas(t.container)).toEqual(['Braço direito']);
-  });
-
-  it('(revisão) curar o último ferido com a lista fechada leva o foco a "Ver os membros"', async () => {
+  it('(FE-192) o corpo mostra todas as partes, sem "Corpo todo", no celular e no computador', async () => {
     const t = await montar({ celular: true, inicial: corpo(membro(3, 'Perna', 2)) });
-    t.clicar(/^Perna/);
-    t.component['aplicarNoMembro'](-2);
+    expect(radios()).toEqual(['Cabeça | 9 de 9', 'Braço direito | 9 de 9', 'Perna | 7 de 9 · Ferido']);
+    expect(t.texto()).not.toContain('Ver os');
+  });
+
+  it('(FE-192) tocar numa parte abre a gaveta e fechar desmarca', async () => {
+    const t = await montar({ inicial: corpo() });
+    fireEvent.click(screen.getByRole('radio', { name: /^Braço direito/ }));
     t.atualizar();
+    expect(t.component['membroNaGaveta']()?.nome).toBe('Braço direito');
     t.component['fecharMembro']();
     t.atualizar();
-    expect(linhas(t.container)).toEqual([]);
-    expect(document.activeElement?.textContent).toContain('Ver os 3 membros');
+    // O ngModel escreve na microtarefa seguinte
+    await Promise.resolve();
+    t.atualizar();
+    expect((screen.getByRole('radio', { name: /^Braço direito/, hidden: true }) as HTMLInputElement).checked).toBe(false);
   });
 
-  it('(FE-121) no celular o motivo do "0 / 0" só com a lista inteira', async () => {
-    const braco = { membroCorpoConfigId: 2, nome: 'Braço direito', vida: 0, danoRecebido: 0, vidaRestante: 0 };
-    const t = await montar({ celular: true, inicial: estado({ vidaAtual: 8, vidaTotal: 8, membros: [braco] }) });
-    expect(t.texto()).not.toContain('cada membro aguenta');
-    t.clicar('Ver o membro');
-    expect(t.texto()).toContain('cada membro aguenta');
+  it('(FE-192) parte perdida: dano desabilitado na gaveta e "Curar o membro" manda só o que ela tem', async () => {
+    const t = await montar({ inicial: estado({}, 100) });
+    t.component['membroAberto'].set(2);
+    t.atualizar();
+    expect(document.querySelector('.p-drawer')?.textContent).toContain('Parte já perdida: dano não entra aqui.');
+    expect((screen.getByRole('button', { name: 'Dano 5' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Curar 5' }) as HTMLButtonElement).disabled).toBe(false);
+    t.clicar('Curar o membro');
+    t.passar();
+    expect(t.enviado(estado({}, 0))).toEqual([{ tipo: 'MEMBRO', valor: 9, membroId: 2 }]);
+  });
+
+  it('(FE-192) diálogo de vida: prévia, bloqueio e "Usar Corpo todo"', async () => {
+    const t = await montar({ inicial: estado({}, 4) });
+    t.clicar('Outro valor de vida');
+    t.component['onde'].set(2);
+    t.component['valor'].set(100);
+    t.atualizar();
+    expect(document.body.textContent).toContain('Entram 5 dos 100. O resto se perde.');
+    t.component['confirmarValor'](false);
+    t.atualizar();
+    expect(t.texto()).toContain('Parte perdida: Braço direito. 5 dos 100 entraram.');
+    t.clicar('Outro valor de vida');
+    t.component['onde'].set(2);
+    t.component['valor'].set(3);
+    t.atualizar();
+    expect(document.body.textContent).toContain('Parte já perdida: dano não entra aqui.');
+    expect((screen.getByRole('button', { name: 'Aplicar dano' }) as HTMLButtonElement).disabled).toBe(true);
+    t.clicar('Usar Corpo todo');
+    expect(t.component['onde']()).toBe(0);
+    expect(t.component['valor']()).toBe(3);
+  });
+
+  it('(FE-192) "Curar tudo" e "Zerar a vida" confirmam antes e valem para o jogador dono', async () => {
+    const t = await montar({ inicial: estado({ vidaAtual: 10 }, 4) });
+    const confirmacao = t.fixture.debugElement.injector.get(ConfirmationService);
+    const pedidos: Confirmation[] = [];
+    vi.spyOn(confirmacao, 'confirm').mockImplementation((c) => (pedidos.push(c), confirmacao));
+    expect(screen.queryByRole('button', { name: 'Restaurar tudo' })).toBeNull();
+    t.clicar('Curar tudo');
+    expect(pedidos[0].message).toContain('curar todas as partes de Aria');
+    pedidos[0].accept!();
+    t.atualizar();
+    expect(t.texto()).toContain('18 / 18');
+    expect(t.texto()).toContain('Desfazer curar tudo');
+    t.clicar('Zerar a vida');
+    expect(pedidos[1].acceptButtonStyleClass).toBe('p-button-danger');
+    pedidos[1].accept!();
+    t.atualizar();
+    expect(t.texto()).toContain('0 / 18');
+    expect(t.texto()).not.toContain('100000');
+    t.passar();
+    expect(t.enviado(estado({ vidaAtual: 0 }))).toEqual([{ tipo: 'CURAR_TUDO' }, { tipo: 'VIDA', valor: -100000 }]);
   });
 
   it('(FE-121) a descrição aparece mesmo com efeitos e dano; curta, sem "Ler tudo"', async () => {
@@ -908,20 +935,21 @@ describe('FichaSessaoTabComponent', () => {
 
   it('(8) dano igual à vida do membro mostra "Perdido" na linha e no cartão de vida', async () => {
     const t = await montar({ inicial: estado({}, 4) });
-    t.clicar(/^Braço direito/);
+    fireEvent.click(screen.getByRole('radio', { name: /^Braço direito/ }));
+    t.atualizar();
     t.component['aplicarNoMembro'](5);
     t.atualizar();
     expect(t.texto()).toContain('Perdido: Braço direito');
-    expect(t.texto()).toContain('Braço direito perdido.');
-    expect(t.container.querySelector('.membro.perdido')?.textContent).toContain('Perdido');
+    expect(t.texto()).toContain('Parte perdida: Braço direito. 5 dos 5 entraram.');
+    expect(t.container.querySelector('app-corpo')?.textContent).toContain('0 de 9 · Perdido');
   });
 
-  it('(10) dano por membro desligado: só vida e essência, sem "Onde?", envio só de vida', async () => {
+  it('(10) dano por membro desligado: só vida e essência, sem o corpo, envio só de vida', async () => {
     const t = await montar({ regras: { usaDanoPorMembro: false }, inicial: estado({}, 9) });
     expect(t.texto().toLowerCase()).not.toContain('membro');
     expect(t.texto()).not.toContain('Perdido');
     t.clicar('Outro valor de vida');
-    expect(document.body.textContent).not.toContain('Onde?');
+    expect(document.querySelector('app-corpo')).toBeNull();
     t.component['valor'].set(3);
     t.component['confirmarValor'](false);
     t.passar();
@@ -930,7 +958,8 @@ describe('FichaSessaoTabComponent', () => {
 
   it('(10b) desligar com a gaveta aberta a fecha na próxima leitura', async () => {
     const t = await montar();
-    t.clicar(/^Braço direito/);
+    fireEvent.click(screen.getByRole('radio', { name: /^Braço direito/ }));
+    t.atualizar();
     expect(t.component['membroNaGaveta']()?.nome).toBe('Braço direito');
     t.passar(30_000);
     http.expectOne(URL_REGRAS).flush({ usaDanoPorMembro: false });
@@ -1098,7 +1127,7 @@ describe('FichaSessaoTabComponent', () => {
     expect(screen.queryByRole('button', { name: 'Outro valor de essência' })).toBeNull();
     t.clicar('Aplicar dano');
     expect(t.component['dialogo']()).toEqual({ recurso: 'vida', modo: 'tirar' });
-    expect(document.body.textContent).toContain('Onde?');
+    expect(screen.getByRole('radio', { name: /Corpo todo/, hidden: true })).toBeTruthy();
   });
 
   it('"Para rolar" vem aberto, antes dos membros, e o ímpeto só ao abrir', async () => {
@@ -1326,7 +1355,8 @@ describe('FichaSessaoTabComponent', () => {
 
     t.component['membroAberto'].set(2);
     t.fixture.detectChanges();
-    await t.fixture.whenStable();
+    // O ngModel do corpo marca a tela pelo relógio, que aqui é falso
+    t.passar(0);
 
     const gaveta = document.querySelector('.p-drawer')?.textContent ?? '';
     expect(gaveta).toContain('arredondada para baixo');

@@ -673,11 +673,11 @@ export class ConfigApiService {
     return this.http.get<MembroCorpoConfig>(`${this.configUrl}/membros-corpo/${id}`);
   }
 
-  createMembroCorpo(dto: { jogoId: number; nome: string; porcentagemVida: number }): Observable<MembroCorpoConfig> {
+  createMembroCorpo(dto: { jogoId: number; nome: string; porcentagemVida: number; posicao?: string | null }): Observable<MembroCorpoConfig> {
     return this.http.post<MembroCorpoConfig>(`${this.configUrl}/membros-corpo`, dto);
   }
 
-  updateMembroCorpo(id: number, dto: { nome?: string; porcentagemVida?: number }): Observable<MembroCorpoConfig> {
+  updateMembroCorpo(id: number, dto: { nome?: string; porcentagemVida?: number; posicao?: string | null }): Observable<MembroCorpoConfig> {
     return this.http.put<MembroCorpoConfig>(`${this.configUrl}/membros-corpo/${id}`, dto);
   }
 

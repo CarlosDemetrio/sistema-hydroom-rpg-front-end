@@ -27,7 +27,6 @@ import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { MessageModule } from 'primeng/message';
 import { ProgressBarModule } from 'primeng/progressbar';
-import { SelectModule } from 'primeng/select';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
 
@@ -51,7 +50,9 @@ import { AvisoCargaComponent } from '@shared/components/carga/aviso-carga.compon
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { GAVETA } from '@shared/gaveta/gaveta';
-import { Acao, Efeito, FilaFicha, FilaSessaoService, Recusa, pedido } from './fila-sessao.service';
+import { Acao, Efeito, FilaFicha, FilaSessaoService, Recusa, ZERAR_VIDA, pedido } from './fila-sessao.service';
+import { CorpoComponent } from '@shared/components/corpo/corpo.component';
+import { bloqueioDoGolpe, previaDoGolpe, restanteDaParte, textoDoGolpe } from '@shared/components/corpo/golpe';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { ItensSemCatalogo } from './itens-sem-catalogo.service';
 import { FichaCondicao, ateQuando, comSinal as sinal } from '@core/models/condicao.model';
@@ -87,6 +88,9 @@ function descrever(e: Efeito): { curto: string; longo: string } {
   if (e.item) {
     return { curto: `${comSinal(e.item)} ${e.nome}`, longo: `${e.item < 0 ? 'usar' : 'repor'} ${Math.abs(e.item)} ${e.nome}` };
   }
+  if (e.curarTudo) return { curto: 'curar tudo', longo: 'curar tudo' };
+  // Nunca o número enviado: o servidor só corta em zero
+  if (e.vida <= ZERAR_VIDA) return { curto: 'zerar a vida', longo: 'zerar a vida' };
   if (e.membro && e.nome) {
     const n = Math.abs(e.membro);
     return { curto: `${comSinal(e.membro)} ${e.nome}`, longo: `${e.membro < 0 ? 'dano' : 'cura'} de ${n} em ${e.nome}` };
@@ -132,12 +136,12 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
     ButtonModule,
     CompanheirosComponent,
     ConfirmDialogModule,
+    CorpoComponent,
     DialogModule,
     GAVETA,
     InputNumberModule,
     MessageModule,
     ProgressBarModule,
-    SelectModule,
     SkeletonModule,
     TagModule,
   ],
@@ -490,11 +494,23 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                 <span aria-live="polite">{{ textoEstado() }}</span>
                 <ng-container *ngTemplateOutlet="acoesDeEstado; context: { curto: false }" />
               </div>
-              @if (isMestre() && !somenteLeitura()) {
-                <button pButton type="button" class="alvo align-self-start" severity="secondary" [outlined]="true"
-                  [disabled]="!!motivoRestaurar()" (click)="pedirRestauracao()">
-                  Restaurar tudo
-                </button>
+              @if (!somenteLeitura()) {
+                <div class="flex flex-wrap gap-2">
+                  @if (isMestre()) {
+                    <button pButton type="button" class="alvo" severity="secondary" [outlined]="true"
+                      [disabled]="!!motivoRestaurar()" (click)="pedirRestauracao()">
+                      Restaurar tudo
+                    </button>
+                  }
+                  <button pButton type="button" class="alvo" severity="secondary" [outlined]="true"
+                    [disabled]="parado()" (click)="pedirCurarTudo()">
+                    Curar tudo
+                  </button>
+                  <button pButton type="button" class="alvo" severity="secondary" [outlined]="true"
+                    [disabled]="parado()" (click)="pedirZerarVida()">
+                    Zerar a vida
+                  </button>
+                </div>
               }
               @if (podeAdicionar()) {
                 <button pButton type="button" class="alvo align-self-start" severity="secondary" [outlined]="true"
@@ -518,36 +534,9 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                     <h3 id="sessao-membros" class="titulo">Membros do corpo</h3>
                     <app-ajuda chave="sessao.membros" />
                   </div>
-                  @if (celular() && !todosOsMembros() && !membrosVisiveis().length) {
-                    <p class="aviso">Nenhum membro ferido.</p>
-                  }
-                  <ul class="lista">
-                    @for (m of membrosVisiveis(); track m.membroCorpoConfigId) {
-                      <li>
-                        <button type="button" class="membro" [class.perdido]="m.perdido"
-                          [disabled]="somenteLeitura() || parado()" (click)="abrirMembro(m)">
-                          <span class="nome">{{ m.nome }}</span>
-                          <span class="numeros">
-                            {{ m.vidaRestante }} / {{ m.vida }}@if (m.danoRecebido) { · dano {{ m.danoRecebido }} }
-                          </span>
-                          @if (m.perdido) {
-                            <p-tag severity="danger" icon="pi pi-times-circle" value="Perdido" />
-                          }
-                          @if (!somenteLeitura()) {
-                            <i class="pi pi-chevron-right" aria-hidden="true"></i>
-                          }
-                        </button>
-                      </li>
-                    }
-                  </ul>
-                  @if (celular()) {
-                    <button #verMembros pButton type="button" class="alvo align-self-start" severity="secondary" [text]="true"
-                      [attr.aria-expanded]="todosOsMembros()" (click)="todosOsMembros.set(!todosOsMembros())">
-                      {{ todosOsMembros() ? 'Ver só os feridos'
-                        : e.membros.length === 1 ? 'Ver o membro' : 'Ver os ' + e.membros.length + ' membros' }}
-                    </button>
-                  }
-                  @if ((!celular() || todosOsMembros()) && motivoDosMembrosZerados(); as motivo) {
+                  <app-corpo [membros]="e.membros" [comCorpoTodo]="false" [escolhido]="membroAberto()"
+                    [travado]="somenteLeitura() || parado()" (escolher)="abrirMembro($event)" />
+                  @if (motivoDosMembrosZerados(); as motivo) {
                     <p class="aviso">{{ motivo }}</p>
                   }
                 </section>
@@ -598,11 +587,15 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                 [pAutoFocus]="true" styleClass="w-full" inputStyleClass="campo w-full" />
             </div>
             @if (d.recurso === 'vida' && usaMembros() && e.membros.length) {
-              <div class="flex flex-column gap-1">
-                <label for="sessao-onde">Onde?</label>
-                <p-select inputId="sessao-onde" [options]="lugares()" optionLabel="nome" optionValue="id"
-                  [ngModel]="onde()" (ngModelChange)="onde.set($event)" appendTo="body" styleClass="w-full campo" />
-              </div>
+              <app-corpo [membros]="e.membros" [escolhido]="onde() || null" (escolher)="onde.set($event ?? 0)" />
+              @if (d.modo !== 'somar') {
+                <p class="m-0" aria-live="polite">{{ previaNoDialogo() }}</p>
+                @if (bloqueioNoDialogo(); as motivo) {
+                  <p class="m-0">{{ motivo }}</p>
+                  <button pButton type="button" class="alvo align-self-start" severity="secondary" [outlined]="true"
+                    (click)="onde.set(0)">Usar Corpo todo</button>
+                }
+              }
             }
           </div>
         }
@@ -612,7 +605,8 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
               Cancelar
             </button>
             @if (d.modo !== 'somar') {
-              <button pButton type="button" class="alvo" [disabled]="!valor()" (click)="confirmarValor(false)">
+              <button pButton type="button" class="alvo" [disabled]="!valor() || !!bloqueioNoDialogo()"
+                (click)="confirmarValor(false)">
                 {{ d.recurso === 'vida' ? 'Aplicar dano' : 'Gastar' }}
               </button>
             }
@@ -644,13 +638,20 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                 @if (afetaVida()) {
                   <p class="m-0">Vida total {{ e.vidaAtual }} / {{ e.vidaTotal }}</p>
                 }
+                @if (bloqueioNaGaveta(); as motivo) {
+                  <p class="m-0">{{ motivo }}</p>
+                  <button pButton type="button" class="alvo align-self-start" severity="secondary" [outlined]="true"
+                    (click)="usarCorpoTodo()">Usar Corpo todo</button>
+                }
                 <div class="passos tres">
-                  <button pButton type="button" class="alvo" severity="secondary" (click)="aplicarNoMembro(1)">Dano 1</button>
-                  <button pButton type="button" class="alvo" severity="secondary" (click)="aplicarNoMembro(5)">Dano 5</button>
+                  <button pButton type="button" class="alvo" severity="secondary" [disabled]="!!bloqueioNaGaveta()"
+                    (click)="aplicarNoMembro(1)">Dano 1</button>
+                  <button pButton type="button" class="alvo" severity="secondary" [disabled]="!!bloqueioNaGaveta()"
+                    (click)="aplicarNoMembro(5)">Dano 5</button>
                   <button pButton type="button" class="alvo" severity="secondary" [outlined]="true" (click)="abrirDoMembro(m)">Outro…</button>
                   <button pButton type="button" class="alvo" severity="success" [outlined]="true" (click)="aplicarNoMembro(-1)">Curar 1</button>
                   <button pButton type="button" class="alvo" severity="success" [outlined]="true" (click)="aplicarNoMembro(-5)">Curar 5</button>
-                  <button pButton type="button" class="alvo" severity="success" [outlined]="true" [disabled]="!m.danoRecebido" (click)="aplicarNoMembro(-m.danoRecebido)">
+                  <button pButton type="button" class="alvo" severity="success" [outlined]="true" [disabled]="!m.danoRecebido" (click)="curarMembro(m)">
                     Curar o membro
                   </button>
                 </div>
@@ -815,7 +816,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
 
     .lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; }
 
-    .membro, .abre {
+    .abre {
       display: flex;
       align-items: center;
       gap: 0.5rem;
@@ -829,11 +830,6 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
       touch-action: manipulation;
     }
 
-    .membro { width: 100%; padding: 0.25rem 0.5rem; border-left: 4px solid transparent; }
-    .membro:disabled { cursor: default; }
-    .membro.perdido { border-left-color: var(--app-perda); }
-    .membro .nome { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-    .membro .numeros { white-space: nowrap; }
     .abre { align-self: flex-start; padding: 0; }
 
     .para-rolar { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 0.5rem; text-align: center; }
@@ -1091,9 +1087,10 @@ export class FichaSessaoTabComponent {
       ...efeito,
       vida: oQueVolta(efeito.vida, efeito.vidaGuardada),
       membro: this.usaMembros() ? efeito.membro : 0,
+      membroGuardado: this.usaMembros() ? efeito.membroGuardado : 0,
       essencia: this.temEssencia() ? oQueVolta(efeito.essencia, efeito.essenciaGuardada) : 0,
     };
-    if (!(visivel.vida || visivel.essencia || visivel.membro || visivel.item)) return null;
+    if (!(visivel.vida || visivel.essencia || visivel.membro || visivel.item || visivel.curarTudo)) return null;
     // Só sobre o que se acabou de fazer: some na ação seguinte e não volta ao recarregar
     const porque = !this.acabouDeAgir() ? '' : porqueDaPenalidade(estado.vidaAtual, estado.vidaTotal, efeito.vida, efeito.vidaGuardada)
       || (this.temEssencia()
@@ -1116,22 +1113,25 @@ export class FichaSessaoTabComponent {
   protected readonly atributos = signal<FichaAtributoResponse[]>([]);
   protected readonly erroAtributos = signal(false);
 
-  protected readonly todosOsMembros = signal(false);
-  /** No celular, fechada, só quem tem dano ou está perdido */
-  protected readonly membrosVisiveis = computed(() => {
-    const membros = this.estado()?.membros ?? [];
-    return this.celular() && !this.todosOsMembros() ? membros.filter((m) => m.danoRecebido > 0 || m.perdido) : membros;
-  });
-
   protected readonly membroNaGaveta = computed(() =>
     this.usaMembros()
       ? (this.estado()?.membros.find((m) => m.membroCorpoConfigId === this.membroAberto()) ?? null)
       : null);
 
-  protected readonly lugares = computed(() => [
-    { id: 0, nome: 'Geral (só a vida)' },
-    ...(this.estado()?.membros ?? []).map((m) => ({ id: m.membroCorpoConfigId, nome: m.nome })),
-  ]);
+  /** O que passa do membro continua na vida: só com o dano no membro tirando dela */
+  private readonly continua = computed(() =>
+    !!this.fila()?.regras().danoExcedenteContinua && this.afetaVida());
+  private readonly membroDoDialogo = computed(() => {
+    const dialogo = this.dialogo();
+    if (dialogo?.recurso !== 'vida' || dialogo.modo === 'somar' || !this.usaMembros()) return null;
+    return this.estado()?.membros.find((m) => m.membroCorpoConfigId === this.onde()) ?? null;
+  });
+  protected readonly bloqueioNoDialogo = computed(() => bloqueioDoGolpe(this.membroDoDialogo(), this.continua()));
+  protected readonly previaNoDialogo = computed(() => {
+    const valor = this.valor();
+    return valor ? previaDoGolpe(this.membroDoDialogo(), valor, this.continua()) : null;
+  });
+  protected readonly bloqueioNaGaveta = computed(() => bloqueioDoGolpe(this.membroNaGaveta(), this.continua()));
 
   protected readonly tituloDialogo = computed(() => (this.dialogo()?.recurso === 'essencia' ? 'Essência' : 'Vida'));
 
@@ -1269,7 +1269,13 @@ export class FichaSessaoTabComponent {
         desabilitada: this.motivoRestaurar(), executar: () => this.pedirRestauracao(),
       });
     }
-    acoes.push(...condicao);
+    acoes.push(
+      { id: 'curar-tudo', rotulo: 'Curar tudo', icone: 'pi pi-heart-fill', desabilitada: this.motivoParado(),
+        executar: () => this.pedirCurarTudo() },
+      { id: 'zerar', rotulo: 'Zerar a vida', icone: 'pi pi-times-circle', desabilitada: this.motivoParado(),
+        executar: () => this.pedirZerarVida() },
+      ...condicao,
+    );
     return acoes;
   });
 
@@ -1418,7 +1424,6 @@ export class FichaSessaoTabComponent {
     this.membroAberto.set(null);
     this.impetosAbertos.set(false);
     this.verTodos.set(false);
-    this.todosOsMembros.set(false);
     this.descricoesAbertas.set(new Set());
     this.novaAcao(false);
     this.focoNasCondicoes = false;
@@ -1595,21 +1600,21 @@ export class FichaSessaoTabComponent {
     this.fila()?.desfazer();
   }
 
-  protected abrirMembro(membro: MembroEstado): void {
-    this.membroAberto.set(membro.membroCorpoConfigId);
+  protected abrirMembro(id: number | null): void {
+    this.membroAberto.set(id);
   }
-
-  @ViewChild('verMembros') private verMembros?: ElementRef<HTMLButtonElement>;
 
   protected fecharMembro(): void {
-    const id = this.membroAberto();
     this.membroAberto.set(null);
-    this.guardarFoco(id);
   }
 
-  /** Curado com a lista fechada, o botão do membro some: o foco vai para o "Ver os membros" */
-  private guardarFoco(id: number | null): void {
-    if (id && !this.membrosVisiveis().some((m) => m.membroCorpoConfigId === id)) this.verMembros?.nativeElement.focus();
+  protected curarMembro(m: MembroEstado): void {
+    this.aplicarNoMembro(-Math.min(m.danoRecebido, m.vida));
+  }
+
+  protected usarCorpoTodo(): void {
+    this.membroAberto.set(null);
+    this.abrirDialogo('vida');
   }
 
   protected aplicarNoMembro(dano: number): void {
@@ -1625,8 +1630,18 @@ export class FichaSessaoTabComponent {
 
   private ferir(id: number, dano: number): void {
     this.novaAcao();
-    const perdido = this.fila()?.aplicar({ membro: { id, dano } });
-    if (perdido) this.aviso.set(`${perdido} perdido.`);
+    const parte = () => this.estado()?.membros.find((m) => m.membroCorpoConfigId === id);
+    const antes = parte();
+    const continua = this.continua();
+    this.fila()?.aplicar({ membro: { id, dano } });
+    if (dano <= 0 || !antes || this.parado() || bloqueioDoGolpe(antes, continua)) return;
+    const depois = parte();
+    const entrou = Math.min(dano, restanteDaParte(antes));
+    // Calculado no aparelho: vale sem internet
+    this.aviso.set(textoDoGolpe({
+      nome: antes.nome, dano, entrou, continuou: continua && dano > entrou,
+      perdida: !!depois && depois.vida > 0 && restanteDaParte(depois) === 0,
+    }) ?? '');
   }
 
   protected abrirDialogo(recurso: Recurso, modo: Modo | null = null): void {
@@ -1641,11 +1656,44 @@ export class FichaSessaoTabComponent {
     if (!dialogo || !valor || valor < 1) return;
     const delta = somar ? valor : -valor;
     const membro = dialogo.recurso === 'vida' && this.usaMembros() ? this.onde() : 0;
+    // Enter num campo com o dano travado: o diálogo fica
+    if (!somar && this.bloqueioNoDialogo()) return;
     if (membro) this.ferir(membro, -delta);
     else this.tocar(dialogo.recurso, delta);
     this.dialogo.set(null);
-    // Depois de o diálogo sair, que leva o foco junto
-    if (membro) setTimeout(() => this.guardarFoco(membro));
+  }
+
+  protected pedirCurarTudo(): void {
+    const fila = this.fila();
+    this.confirmacao.confirm({
+      header: 'Curar tudo',
+      message: `Encher a vida e curar todas as partes de ${this.resumo().nome}? A essência e as condições não mudam.`,
+      acceptLabel: 'Curar tudo',
+      acceptButtonStyleClass: '',
+      rejectLabel: 'Cancelar',
+      rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
+      accept: () => {
+        this.novaAcao();
+        fila?.aplicar({ curarTudo: true });
+      },
+    });
+  }
+
+  protected pedirZerarVida(): void {
+    const fila = this.fila();
+    this.confirmacao.confirm({
+      header: 'Zerar a vida',
+      message: `Levar a vida de ${this.resumo().nome} a 0? As partes do corpo não mudam.`,
+      acceptLabel: 'Zerar a vida',
+      acceptButtonStyleClass: 'p-button-danger',
+      rejectLabel: 'Cancelar',
+      rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
+      accept: () => {
+        if (!this.estado()?.vidaAtual) return;
+        this.novaAcao();
+        fila?.aplicar({ vida: ZERAR_VIDA });
+      },
+    });
   }
 
   protected pedirRestauracao(): void {
@@ -1660,6 +1708,7 @@ export class FichaSessaoTabComponent {
       header: 'Restaurar tudo',
       message: `Restaurar ${oQue} de ${this.resumo().nome} ao máximo?`,
       acceptLabel: 'Restaurar',
+      acceptButtonStyleClass: '',
       rejectLabel: 'Cancelar',
       rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
       accept: () => fila?.restaurar(() =>

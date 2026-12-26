@@ -3,23 +3,26 @@ import {
   inject, signal,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { MessageService, ToastMessageOptions } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
-import { SelectModule } from 'primeng/select';
 import { SelectButtonModule } from 'primeng/selectbutton';
 import { ToastModule } from 'primeng/toast';
 import { timeout } from 'rxjs';
 
-import { AcaoSessao, FichaEstadoCombate } from '@core/models/ficha.model';
+import { AcaoSessao, FichaEstadoCombate, MembroEstado, ResultadoAcaoSessao } from '@core/models/ficha.model';
 import { FichaItemService } from '@core/services/api/ficha-item.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { CorpoComponent } from '@shared/components/corpo/corpo.component';
+import { bloqueioDoGolpe, previaDoGolpe, restanteDaParte, textoDoGolpe } from '@shared/components/corpo/golpe';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { JanelaDaCarteiraComponent } from '../../../jogador/pages/ficha-detail/components/carteira/janela-da-carteira.component';
-import { novoId } from '../../../jogador/pages/ficha-detail/components/ficha-sessao-tab/fila-sessao.service';
+import { ZERAR_VIDA, novoId } from '../../../jogador/pages/ficha-detail/components/ficha-sessao-tab/fila-sessao.service';
 import { PainelLeituraService } from './painel-leitura.service';
 
 type Recurso = 'VIDA' | 'ESSENCIA';
+type Atalho = 'curar' | 'zerar';
 
 interface Golpe {
   texto: string;
@@ -54,8 +57,8 @@ const recusou = ({ status }: Falha) => !!status && status < 500 && ![408, 409, 4
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    VOLTAR_FECHA, FormsModule, ButtonModule, InputTextModule, SelectModule, SelectButtonModule, ToastModule,
-    JanelaDaCarteiraComponent,
+    VOLTAR_FECHA, FormsModule, RouterLink, ButtonModule, InputTextModule, SelectButtonModule, ToastModule,
+    JanelaDaCarteiraComponent, CorpoComponent,
   ],
   template: `
     @if (ficha(); as f) {
@@ -73,28 +76,51 @@ const recusou = ({ status }: Falha) => !!status && status < 500 && ![408, 409, 4
           } @else {
             <p class="m-0" role="status">Lendo a vida…</p>
           }
-          @if (temEssencia()) {
-            <p-selectbutton [fluid]="true" [options]="recursos" optionLabel="rotulo" optionValue="valor"
-              [allowEmpty]="false" [disabled]="travado()" [ngModel]="recurso()" [ngModelOptions]="{ standalone: true }"
-              (ngModelChange)="recurso.set($event)" />
-          }
-          <div class="flex flex-column gap-2">
-            <label for="painel-vida-quantia" class="font-semibold">Quanto</label>
-            <input pInputText id="painel-vida-quantia" class="w-full text-center text-2xl" inputmode="numeric"
-              autocomplete="off" [readonly]="travado()" [value]="texto()"
-              (input)="texto.set($any($event.target).value)" />
-            @if (!quantia()) {
-              <small class="text-sm text-color-secondary">Um número inteiro, a partir de 1.</small>
+          @if (confirmando(); as qual) {
+            <p class="m-0">
+              {{ qual === 'curar'
+                ? 'Encher a vida e curar todas as partes de ' + f.nome + '? A essência e as condições não mudam.'
+                : 'Levar a vida de ' + f.nome + ' a 0? As partes do corpo não mudam.' }}
+            </p>
+          } @else {
+            @if (temEssencia()) {
+              <p-selectbutton [fluid]="true" [options]="recursos" optionLabel="rotulo" optionValue="valor"
+                [allowEmpty]="false" [disabled]="travado()" [ngModel]="recurso()" [ngModelOptions]="{ standalone: true }"
+                (ngModelChange)="recurso.set($event)" />
             }
-          </div>
-          @if (membros().length) {
             <div class="flex flex-column gap-2">
-              <label for="painel-vida-membro" class="font-semibold">Onde acertou</label>
-              <p-select inputId="painel-vida-membro" [options]="membros()" optionLabel="nome"
-                optionValue="membroCorpoConfigId" placeholder="Nenhum lugar" [showClear]="true" appendTo="body"
-                [fluid]="true" [disabled]="travado()" [ngModel]="membroId()" [ngModelOptions]="{ standalone: true }"
-                (ngModelChange)="membroId.set($event)" />
+              <label for="painel-vida-quantia" class="font-semibold">Quanto</label>
+              <input pInputText id="painel-vida-quantia" class="w-full text-center text-2xl" inputmode="numeric"
+                autocomplete="off" [readonly]="travado()" [value]="texto()"
+                (input)="texto.set($any($event.target).value)" />
+              @if (!quantia()) {
+                <small class="text-sm text-color-secondary">Um número inteiro, a partir de 1.</small>
+              }
             </div>
+            @if (membros().length) {
+              <app-corpo [membros]="membros()" [escolhido]="membroId()" [travado]="travado()"
+                (escolher)="membroId.set($event)" />
+              <p class="m-0" aria-live="polite">{{ previa() }}</p>
+              @if (bloqueio(); as motivo) {
+                <p class="m-0">{{ motivo }}</p>
+                <p-button label="Usar Corpo todo" severity="secondary" [outlined]="true" [disabled]="travado()"
+                  [style]="{ minHeight: '44px' }" (onClick)="membroId.set(null)" />
+              }
+            }
+            @if (!essencia() && estado()) {
+              <div class="flex flex-wrap gap-2">
+                <p-button label="Curar tudo" severity="secondary" [text]="true" [disabled]="travado()"
+                  [style]="{ minHeight: '44px' }" (onClick)="pedirAtalho('curar')" />
+                <p-button label="Zerar a vida" severity="secondary" [text]="true" [disabled]="travado()"
+                  [style]="{ minHeight: '44px' }" (onClick)="pedirAtalho('zerar')" />
+                @if (mestre) {
+                  <a pButton class="no-underline" severity="secondary" [text]="true" style="min-height: 44px"
+                    [routerLink]="['/mestre/fichas', f.id]" [queryParams]="{ aba: 'ficha', parte: 'personagem' }">
+                    Mudar a vida máxima
+                  </a>
+                }
+              </div>
+            }
           }
           @if (erro()) {
             <p class="m-0 font-semibold" role="alert" style="color: var(--app-perda)">{{ erro() }}</p>
@@ -109,12 +135,18 @@ const recusou = ({ status }: Falha) => !!status && status < 500 && ![408, 409, 4
             <p-button label="Fechar" severity="secondary" [text]="true" [disabled]="enviando()" (onClick)="fechar()" />
             <p-button label="Tentar de novo" [loading]="enviando()" [style]="{ minHeight: '44px' }"
               (onClick)="enviar(acao)" />
+          } @else if (confirmando(); as qual) {
+            <p-button label="Voltar" severity="secondary" [outlined]="true" [disabled]="enviando()"
+              [style]="{ minHeight: '44px' }" (onClick)="confirmando.set(null)" />
+            <p-button [label]="qual === 'curar' ? 'Curar tudo' : 'Zerar a vida'"
+              [severity]="qual === 'zerar' ? 'danger' : undefined" [loading]="enviando()" [disabled]="enviando()"
+              [style]="{ minHeight: '44px' }" (onClick)="confirmar(qual)" />
           } @else {
             <p-button [label]="essencia() ? 'Devolver' : 'Cura'" severity="secondary" [outlined]="true"
               [disabled]="!quantia() || enviando()" [style]="{ minHeight: '44px', minWidth: '7rem' }"
               (onClick)="agir(1)" />
             <p-button [label]="essencia() ? 'Gastar' : 'Dano'" severity="danger" [loading]="enviando()"
-              [disabled]="!quantia() || enviando()" [style]="{ minHeight: '44px', minWidth: '7rem' }"
+              [disabled]="!quantia() || enviando() || !!bloqueio()" [style]="{ minHeight: '44px', minWidth: '7rem' }"
               (onClick)="agir(-1)" />
           }
         </div>
@@ -151,6 +183,8 @@ const recusou = ({ status }: Falha) => !!status && status < 500 && ![408, 409, 4
 export class PainelVidaComponent implements OnChanges {
   // Decorators: o Vitest compila em JIT e não liga input() pelo template
   @Input({ required: true }) jogoId!: number;
+  /** No painel do Mestre: leva aos ajustes da vida máxima */
+  @Input() mestre = false;
   /** A vida desta ficha mudou no servidor: o painel relê a linha */
   @Output() mudou = new EventEmitter<number>();
 
@@ -170,6 +204,7 @@ export class PainelVidaComponent implements OnChanges {
   protected readonly erroLeitura = signal(false);
   protected readonly recurso = signal<Recurso>('VIDA');
   protected readonly membroId = signal<number | null>(null);
+  protected readonly confirmando = signal<Atalho | null>(null);
   protected readonly texto = signal('');
   protected readonly enviando = signal(false);
   protected readonly erro = signal('');
@@ -192,6 +227,22 @@ export class PainelVidaComponent implements OnChanges {
       ? (this.estado()?.membros ?? [])
       : []);
 
+  private readonly escolhido = computed(() =>
+    this.membros().find((m) => m.membroCorpoConfigId === this.membroId()) ?? null);
+  /** O que passa do membro continua na vida: só com o dano no membro tirando dela */
+  private continua(): boolean {
+    return this.partes.danoExcedenteContinua(this.jogoId) && this.partes.danoMembroAfetaVidaTotal(this.jogoId);
+  }
+  protected readonly bloqueio = computed(() => {
+    const membro = this.escolhido();
+    return membro ? bloqueioDoGolpe(membro, this.continua()) : null;
+  });
+  protected readonly previa = computed(() => {
+    const membro = this.escolhido();
+    const quanto = this.quantia();
+    return membro && quanto ? previaDoGolpe(membro, quanto, this.continua()) : null;
+  });
+
   ngOnChanges(mudancas: SimpleChanges): void {
     if (!mudancas['jogoId'] || mudancas['jogoId'].firstChange) return;
     this.abertura++;
@@ -208,6 +259,7 @@ export class PainelVidaComponent implements OnChanges {
     this.erroLeitura.set(false);
     this.recurso.set('VIDA');
     this.membroId.set(null);
+    this.confirmando.set(null);
     this.texto.set('');
     this.enviando.set(false);
     this.erro.set('');
@@ -222,10 +274,21 @@ export class PainelVidaComponent implements OnChanges {
     if (!this.enviando()) this.ficha.set(null);
   }
 
+  protected pedirAtalho(qual: Atalho): void {
+    this.erro.set('');
+    this.confirmando.set(qual);
+  }
+
+  protected confirmar(qual: Atalho): void {
+    this.enviar(qual === 'curar'
+      ? { id: novoId(), tipo: 'CURAR_TUDO' }
+      : { id: novoId(), tipo: 'VIDA', valor: ZERAR_VIDA });
+  }
+
   /** Um id por toque; `sinal` negativo tira, positivo devolve */
   protected agir(sinal: 1 | -1): void {
     const valor = sinal * this.quantia();
-    if (!valor) return;
+    if (!valor || (valor < 0 && this.bloqueio())) return;
     const membroId = this.membros().length ? this.membroId() : null;
     this.enviar(membroId
       ? { id: novoId(), tipo: 'MEMBRO', valor, membroId }
@@ -238,6 +301,7 @@ export class PainelVidaComponent implements OnChanges {
     const abertura = this.abertura;
     this.enviando.set(true);
     this.erro.set('');
+    const antes = this.estado()?.membros.find((m) => m.membroCorpoConfigId === acao.membroId);
     this.api.agir(ficha.id, acao).pipe(timeout(PRAZO)).subscribe({
       next: ({ estado, resultados }) => {
         this.mudou.emit(ficha.id);
@@ -246,11 +310,15 @@ export class PainelVidaComponent implements OnChanges {
         this.incerta.set(null);
         this.estado.set(estado);
         const r = resultados.find((item) => item.id === acao.id) ?? resultados[0];
-        const entrou = !!(r && (r.vida || r.essencia || r.membro || r.vidaGuardada || r.essenciaGuardada));
-        if (r?.motivo) this.erro.set(r.motivo);
-        else this.ficha.set(null);
-        if (r && !entrou && !r.motivo && acao.valor! > 0) this.avisarCheio(ficha, acao);
-        else if (entrou || !r?.motivo) this.avisar(ficha, acao);
+        const entrou = !!(r && (r.vida || r.essencia || r.membro || r.vidaGuardada || r.essenciaGuardada
+          || r.membroGuardado || r.membros?.length));
+        if (r?.motivo) {
+          this.erro.set(r.motivo);
+          this.confirmando.set(null);
+        } else this.ficha.set(null);
+        const semMudanca = !!r && !entrou && !r.motivo;
+        if (semMudanca && (acao.valor! > 0 || acao.tipo === 'CURAR_TUDO')) this.avisarCheio(ficha, acao, antes?.nome);
+        else if (entrou || !r?.motivo) this.avisar(ficha, acao, r && this.textoDaPerda(acao, antes, r));
       },
       error: (falha: Falha) => {
         if (abertura !== this.abertura) return;
@@ -286,21 +354,38 @@ export class PainelVidaComponent implements OnChanges {
     this.avisos.forEach((m, tipo) => m === mensagem && this.avisos.delete(tipo));
   }
 
-  private avisarCheio(ficha: { nome: string }, acao: AcaoSessao): void {
-    const o = acao.tipo === 'ESSENCIA' ? 'essência cheia' : 'vida cheia';
-    this.publicar('cheio', { key: CHAVE, severity: 'info', summary: `${ficha.nome} já está com a ${o}`, life: 10_000 });
+  /** Golpe numa parte que ficou perdida ou foi cortado, pelo que o servidor respondeu */
+  private textoDaPerda(acao: AcaoSessao, antes: MembroEstado | undefined, r: ResultadoAcaoSessao): string | null {
+    if (acao.tipo !== 'MEMBRO' || !antes || acao.valor! >= 0) return null;
+    const depois = this.estado()?.membros.find((m) => m.membroCorpoConfigId === acao.membroId);
+    return textoDoGolpe({
+      nome: antes.nome, dano: -acao.valor!, entrou: -r.membro,
+      perdida: !!depois && depois.vida > 0 && restanteDaParte(depois) === 0,
+      continuou: -r.vida > -r.membro,
+    });
   }
 
-  private avisar(ficha: { id: number; nome: string }, acao: AcaoSessao): void {
-    const quanto = Math.abs(acao.valor!);
-    const tirou = acao.valor! < 0;
+  private avisarCheio(ficha: { nome: string }, acao: AcaoSessao, parte?: string): void {
+    const summary = acao.tipo === 'CURAR_TUDO' ? `${ficha.nome} já está com a vida cheia e as partes inteiras`
+      : acao.tipo === 'MEMBRO' ? `${parte} já está inteiro`
+        : `${ficha.nome} já está com a ${acao.tipo === 'ESSENCIA' ? 'essência cheia' : 'vida cheia'}`;
+    this.publicar('cheio', { key: CHAVE, severity: 'info', summary, life: 10_000 });
+  }
+
+  private avisar(ficha: { id: number; nome: string }, acao: AcaoSessao, perda?: string | null): void {
+    const quanto = Math.abs(acao.valor ?? 0);
+    const tirou = (acao.valor ?? 0) < 0;
+    const zerou = acao.tipo === 'VIDA' && acao.valor === ZERAR_VIDA;
     const essencia = acao.tipo === 'ESSENCIA';
     const membro = this.estado()?.membros.find((m) => m.membroCorpoConfigId === acao.membroId)?.nome;
     const feito = essencia
       ? `${quanto} de essência ${tirou ? 'gastos por' : 'devolvidos a'} ${ficha.nome}`
       : `${quanto} de ${tirou ? 'dano' : 'cura'} em ${ficha.nome}`;
-    const tipo = `${essencia ? 'essencia' : 'vida'}${tirou ? '-' : '+'}`;
-    const texto = membro ? `${feito} (${membro})` : feito;
+    const tipo = acao.tipo === 'CURAR_TUDO' ? 'curar-tudo'
+      : zerou ? 'zerar' : `${essencia ? 'essencia' : 'vida'}${tirou ? '-' : '+'}`;
+    const texto = acao.tipo === 'CURAR_TUDO' ? `Tudo curado: ${ficha.nome}`
+      : zerou ? `Vida zerada: ${ficha.nome}`
+        : perda || (membro ? `${feito} (${membro})` : feito);
     const data: Aviso = (this.avisos.get(tipo)?.data as Aviso | undefined) ?? { golpes: signal([]), desfeito: signal('') };
     data.desfeito.set('');
     data.golpes.update((g) => [...g, {

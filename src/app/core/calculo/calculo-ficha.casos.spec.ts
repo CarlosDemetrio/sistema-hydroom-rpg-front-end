@@ -13,6 +13,7 @@ import {
   custoProximoNivel,
   custoVantagem,
   essenciaTotal,
+  golpeNoMembro,
   membroPerdido,
   valorDaFormula,
   vidaAtualAposGravar,
@@ -49,6 +50,9 @@ const calculos: Record<string, (e: any) => number | null> = {
   bonusTotal: bonusTotal,
   vidaAtual: vidaAtualAposGravar,
   membroPerdido: (e) => Number(membroPerdido(e.vida, e.dano)),
+  golpeMembro: (e) => golpeNoMembro(e.vida, e.dano, e.valor, e.continua).membro,
+  golpeDano: (e) => golpeNoMembro(e.vida, e.dano, e.valor, e.continua).danoNovo,
+  golpeVida: (e) => golpeNoMembro(e.vida, e.dano, e.valor, e.continua).naVida,
 };
 
 const falta = !existsSync(caminho);

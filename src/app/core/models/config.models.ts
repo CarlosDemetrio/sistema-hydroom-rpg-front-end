@@ -1,3 +1,4 @@
+import type { PosicaoNoCorpo } from './ficha.model';
 import { ClassePontosConfig } from './classe-pontos-config.model';
 import { ClasseVantagemPreDefinida } from './classe-vantagem-predefinida.model';
 import { ImagemCadastro } from './imagem-cadastro.model';
@@ -203,6 +204,8 @@ export interface MembroCorpoConfig {
   jogoId: number;
   nome: string;
   porcentagemVida: number;
+  /** A que vale (gravada ou descoberta pelo nome); servidor antigo não manda */
+  posicao?: PosicaoNoCorpo;
   ordemExibicao: number;
   dataCriacao: string;
   dataUltimaAtualizacao: string;
