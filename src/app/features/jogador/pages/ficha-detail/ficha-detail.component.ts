@@ -87,6 +87,7 @@ import { CompanheiroDialogoComponent } from './components/companheiros/companhei
 import { perguntaComCompanheiros } from './components/companheiros/companheiros.textos';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { dadoDaFicha } from '@shared/components/parcelas/dado-da-ficha';
+import { RolagensService } from '@core/services/rolagens.service';
 
 type Aba = 'sessao' | 'ficha' | 'vantagens' | 'mochila' | 'diario';
 type Parte = 'numeros' | 'aptidoes' | 'personagem';
@@ -828,6 +829,7 @@ export class FichaDetailComponent implements OnInit {
     const jogoId = this.ficha()?.jogoId;
     return dadoDaFicha(this.resumo(), !!jogoId && this.partes.ligada('PROSPECCAO', jogoId));
   });
+  private readonly rolagens = inject(RolagensService);
   /** O que um efeito próprio de item pode mudar */
   protected readonly alvosAjuste = computed(() => {
     const resumo = this.resumo();
@@ -1134,9 +1136,24 @@ export class FichaDetailComponent implements OnInit {
       .subscribe(() => this.conferirAcesso(() => {}));
   }
 
+  /** A aba Dados não conhece ficha: o personagem aberto deixa lá o dado dele */
+  private anotarAtalhoDosDados(): void {
+    effect(() => {
+      const ficha = this.ficha();
+      if (!ficha) return;
+      const daFicha = this.daFicha();
+      const dado = this.partes.dadoDosTestes(ficha.jogoId);
+      const personagem = !ficha.isNpc && !this.companheiro();
+      untracked(() => (personagem && daFicha && dado
+        ? this.rolagens.guardarAtalho({ fichaId: ficha.id, nome: ficha.nome, dado, daFicha })
+        : this.rolagens.soltarAtalho(ficha.id)));
+    });
+  }
+
   constructor() {
     this.ouvirEstado();
     this.ouvirParticipacao();
+    this.anotarAtalhoDosDados();
     const jogoDaFicha = computed(() => this.ficha()?.jogoId);
     effect(() => {
       const jogoId = jogoDaFicha();

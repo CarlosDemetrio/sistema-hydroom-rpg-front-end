@@ -9,6 +9,7 @@ import { BaseConfigService } from './base-config.service';
  */
 @Injectable({ providedIn: 'root' })
 export class GeneroConfigService extends BaseConfigService<GeneroConfig> {
+  protected override readonly noPacote = 'generos';
 
   protected getEndpointName(): string {
     return 'Gêneros';

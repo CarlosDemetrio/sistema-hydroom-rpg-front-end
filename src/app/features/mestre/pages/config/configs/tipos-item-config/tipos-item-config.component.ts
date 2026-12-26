@@ -555,6 +555,7 @@ export class TiposItemConfigComponent extends BaseConfigComponent<
   // ---- Dialog ----
 
   override openDialog(item?: TipoItemConfig): void {
+    this.service.abrirEdicao?.(item);
     if (item) {
       // Reconstrói o form antes do patchValue para garantir estado limpo
       this.form = this.buildForm();

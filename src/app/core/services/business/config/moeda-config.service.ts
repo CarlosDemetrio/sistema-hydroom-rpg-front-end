@@ -6,6 +6,7 @@ import { BaseConfigService } from './base-config.service';
 /** Moedas do jogo. Endpoint: /api/v1/configuracoes/moedas */
 @Injectable({ providedIn: 'root' })
 export class MoedaConfigService extends BaseConfigService<MoedaConfig> {
+  protected override readonly noPacote = 'moedas';
 
   protected getEndpointName(): string {
     return 'Moedas';

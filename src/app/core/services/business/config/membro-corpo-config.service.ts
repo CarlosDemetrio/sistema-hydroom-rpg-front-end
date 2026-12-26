@@ -9,6 +9,7 @@ import { BaseConfigService } from './base-config.service';
  */
 @Injectable({ providedIn: 'root' })
 export class MembroCorpoConfigService extends BaseConfigService<MembroCorpoConfig> {
+  protected override readonly noPacote = 'membrosCorpo';
 
   protected getEndpointName(): string {
     return 'Membros do Corpo';

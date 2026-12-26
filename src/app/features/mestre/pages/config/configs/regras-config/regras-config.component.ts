@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ConfirmationService } from 'primeng/api';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
@@ -9,7 +9,7 @@ import { SelectModule } from 'primeng/select';
 import { SelectButtonModule } from 'primeng/selectbutton';
 import { SkeletonModule } from 'primeng/skeleton';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
-import { map, of, switchMap } from 'rxjs';
+import { filter, map, of, switchMap, tap } from 'rxjs';
 
 import { ModoCusto, custoVantagem } from '@core/calculo/calculo-ficha';
 import { AtributoConfig } from '@core/models/atributo-config.model';
@@ -17,6 +17,7 @@ import { ConfigApiService } from '@core/services/api/config-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { EvolucaoCompanheiro, PartesJogoService, RegrasDoJogo } from '@core/services/regras/partes-jogo.service';
 import { ItemCatalogo, PARTES, Parte } from '@core/services/regras/partes.catalogo';
+import { comGuardado, peloPacote } from '@core/services/regras/regras-jogo.service';
 import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
@@ -25,6 +26,8 @@ import { FaixaComponent } from '@shared/components/tema/faixa.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { EscadaComponent } from './escada.component';
 import { FaixasCargaComponent } from './faixas-carga.component';
+
+type Lido = { r: RegrasDoJogo; atributos: AtributoConfig[] | null };
 
 const AFETA = 'AFETA';
 const RECUPERA = 'RECUPERA';
@@ -278,6 +281,7 @@ export class RegrasConfigComponent {
   private readonly confirmacao = inject(ConfirmationService);
   private readonly toast = inject(ToastService);
   private readonly configApi = inject(ConfigApiService);
+  private readonly injetor = inject(Injector);
   protected readonly tela = inject(TelaCelular);
   /** O layout recria a tela quando o jogo muda */
   private readonly jogoId = inject(CurrentGameService).currentGameId()!;
@@ -322,46 +326,71 @@ export class RegrasConfigComponent {
       .map((nome) => ({ nome, itens: conhecidas.filter((p) => p.grupo === nome) }));
   });
 
+  /** O conferido que chegou durante uma gravação; com a resposta dela, vale a mais nova */
+  private adiado: Lido | null = null;
+
+  private ocupado(): boolean {
+    return this.gravando().size > 0 || this.perguntando() !== null;
+  }
+
   constructor() {
+    effect(() => {
+      if (this.ocupado() || !this.adiado) return;
+      const lido = this.adiado;
+      this.adiado = null;
+      untracked(() => this.mostrar(lido));
+    });
     this.carregar();
   }
 
   protected carregar(): void {
     this.carregando.set(true);
     this.erro.set(false);
-    this.partes.ler(this.jogoId).pipe(
+    const conferidas = peloPacote<RegrasDoJogo>(this.injetor, this.jogoId, 'regras', () => this.partes.ler(this.jogoId))
+      // Menu e ficha acompanham o que esta tela mostra
+      .pipe(tap((r) => this.partes.aplicar?.(this.jogoId, r)));
+    comGuardado(this.injetor, this.jogoId, 'regras', conferidas).pipe(
       switchMap((r) => 'atributoVidaId' in r
-        ? this.configApi.listAtributos(this.jogoId).pipe(map((atributos) => ({ r, atributos })))
+        ? comGuardado(this.injetor, this.jogoId, 'atributos', this.configApi.listAtributos(this.jogoId))
+          .pipe(map((atributos) => ({ r, atributos })))
         : of({ r, atributos: null })),
+      // O conferido não passa por cima do que o Mestre está gravando: espera
+      filter((lido) => {
+        if (this.carregando() || !this.ocupado()) return true;
+        this.adiado = lido;
+        return false;
+      }),
     ).subscribe({
-      next: ({ r, atributos }) => {
-        if (atributos) {
-          this.atributos.set(atributos);
-          this.papeis.set({
-            atributoVidaId: r.atributoVidaId ?? null,
-            atributoEssenciaId: r.atributoEssenciaId ?? null,
-            atributoCargaId: r.atributoCargaId ?? null,
-          });
-        }
-        this.valores.set({
-          ...r.partes,
-          AFETA: r.danoMembroAfetaVidaTotal !== false,
-          // Servidor antigo não tem a regra: o interruptor não aparece
-          ...(r.subirNivelRecupera === undefined ? {} : { RECUPERA: r.subirNivelRecupera }),
-          // Servidor antigo não manda o campo: a seção não aparece
-          ...(r.entradaComAprovacao === undefined ? {} : { ENTRADA: r.entradaComAprovacao === true }),
-        });
-        this.modoCusto.set(r.modoCustoVantagem ?? null);
-        this.dadoTeste.set(r.dadoTeste ?? null);
-        this.evolucao.set(r.evolucaoCompanheiro ?? null);
-        this.limite.set(r.limiteCompanheiros ?? null);
-        this.carregando.set(false);
-      },
+      next: (lido) => this.mostrar(lido),
       error: () => {
         this.erro.set(true);
         this.carregando.set(false);
       },
     });
+  }
+
+  private mostrar({ r, atributos }: Lido): void {
+    if (atributos) {
+      this.atributos.set(atributos);
+      this.papeis.set({
+        atributoVidaId: r.atributoVidaId ?? null,
+        atributoEssenciaId: r.atributoEssenciaId ?? null,
+        atributoCargaId: r.atributoCargaId ?? null,
+      });
+    }
+    this.valores.set({
+      ...r.partes,
+      AFETA: r.danoMembroAfetaVidaTotal !== false,
+      // Servidor antigo não tem a regra: o interruptor não aparece
+      ...(r.subirNivelRecupera === undefined ? {} : { RECUPERA: r.subirNivelRecupera }),
+      // Servidor antigo não manda o campo: a seção não aparece
+      ...(r.entradaComAprovacao === undefined ? {} : { ENTRADA: r.entradaComAprovacao === true }),
+    });
+    this.modoCusto.set(r.modoCustoVantagem ?? null);
+    this.dadoTeste.set(r.dadoTeste ?? null);
+    this.evolucao.set(r.evolucaoCompanheiro ?? null);
+    this.limite.set(r.limiteCompanheiros ?? null);
+    this.carregando.set(false);
   }
 
   protected trocar(item: ItemCatalogo, ligar: boolean): void {
@@ -426,7 +455,7 @@ export class RegrasConfigComponent {
     this.modoCusto.set(modo);
     this.gravando.update((g) => new Set(g).add('CUSTO'));
     this.partes.salvar(this.jogoId, { modoCustoVantagem: modo }).subscribe({
-      next: () => this.terminar('CUSTO'),
+      next: (r) => this.terminar('CUSTO', r),
       error: (e: { error?: { message?: string } }) => {
         this.modoCusto.set(antes);
         this.terminar('CUSTO');
@@ -441,7 +470,7 @@ export class RegrasConfigComponent {
     this.dadoTeste.set(faces);
     this.gravando.update((g) => new Set(g).add('DADO'));
     this.partes.salvar(this.jogoId, { dadoTeste: faces }).subscribe({
-      next: () => this.terminar('DADO'),
+      next: (r) => this.terminar('DADO', r),
       error: (e: { error?: { message?: string } }) => {
         this.dadoTeste.set(antes);
         this.terminar('DADO');
@@ -459,7 +488,7 @@ export class RegrasConfigComponent {
       this.perguntando.set(null);
       this.gravando.update((g) => new Set(g).add('EVOLUCAO'));
       this.partes.salvar(this.jogoId, { evolucaoCompanheiro: modo }).subscribe({
-        next: () => this.terminar('EVOLUCAO'),
+        next: (r) => this.terminar('EVOLUCAO', r),
         error: (e: { error?: { message?: string } }) => {
           this.evolucao.set(antes);
           this.terminar('EVOLUCAO');
@@ -500,7 +529,7 @@ export class RegrasConfigComponent {
     this.limite.set(numero);
     this.gravando.update((g) => new Set(g).add('LIMITE'));
     this.partes.salvar(this.jogoId, { limiteCompanheiros: numero ?? 0 }).subscribe({
-      next: () => this.terminar('LIMITE'),
+      next: (r) => this.terminar('LIMITE', r),
       error: (e: { error?: { message?: string } }) => {
         this.limite.set(antes);
         campo.value = String(antes ?? '');
@@ -529,7 +558,7 @@ export class RegrasConfigComponent {
         this.perguntando.set(null);
         this.gravando.update((g) => new Set(g).add(chave));
         this.partes.salvar(this.jogoId, { [chave]: id }).subscribe({
-          next: () => this.terminar(chave),
+          next: (r) => this.terminar(chave, r),
           error: (e: { error?: { message?: string } }) => {
             mostrar(antes);
             this.terminar(chave);
@@ -553,8 +582,8 @@ export class RegrasConfigComponent {
 
   private gravar(chave: Chave, ligar: boolean, mudanca: RegrasDoJogo, confirmar?: string): void {
     this.partes.salvar(this.jogoId, mudanca).subscribe({
-      next: () => {
-        this.terminar(chave);
+      next: (r) => {
+        this.terminar(chave, r);
         if (confirmar) this.toast.success(confirmar);
       },
       error: (e) => this.falhar(chave, ligar, e),
@@ -571,7 +600,8 @@ export class RegrasConfigComponent {
     this.terminar(chave);
   }
 
-  private terminar(chave: Chave): void {
+  private terminar(chave: Chave, gravadas?: RegrasDoJogo): void {
+    if (this.adiado && gravadas) this.adiado = { ...this.adiado, r: gravadas };
     this.gravando.update((g) => new Set([...g].filter((c) => c !== chave)));
   }
 }

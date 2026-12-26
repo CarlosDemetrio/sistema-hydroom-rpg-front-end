@@ -29,7 +29,6 @@ import { AuthService } from '@services/auth.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { PageHeaderComponent } from '@shared/components/page-header/page-header.component';
 import { EmblemaComponent } from '@shared/components/tema/emblema.component';
-import { registrarInputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 
 registrarInputs(EmblemaComponent, ['chave', 'nome', 'foto', 'tamanho']);
 registrarTags();
@@ -748,7 +747,7 @@ describe('NpcsComponent', () => {
       const comp = fixture.componentInstance;
       comp.abrirDrawer();
 
-      expect(comp.form.value.classeId).toBe(4);
+      expect(comp.form.value['classeId']).toBe(4);
       expect(comp.classesOptions()).toEqual([{ label: 'Mago', value: 4 }]);
     });
 
@@ -806,7 +805,7 @@ describe('NpcsComponent', () => {
 
       expect(screen.getByText('Classe não permitida')).toBeTruthy();
       expect(fixture.componentInstance.drawerVisible()).toBe(true);
-      expect(fixture.componentInstance.form.value.nome).toBe('NPC 1');
+      expect(fixture.componentInstance.form.value['nome']).toBe('NPC 1');
     });
   });
 

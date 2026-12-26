@@ -5,9 +5,9 @@ import { criarPreset } from './comum';
  * Trocar o preset em uso troca o tema inteiro, e só a fonte do tema ativo é baixada.
  */
 const CSS = `
-@font-face { font-family: 'Almendra'; font-weight: 700; font-display: swap; src: url('/fontes/almendra-latin-700-normal.woff2') format('woff2'); }
-@font-face { font-family: 'Source Sans 3'; font-weight: 400 500; font-display: swap; src: url('/fontes/source-sans-3-latin-400-normal.woff2') format('woff2'); }
-@font-face { font-family: 'Source Sans 3'; font-weight: 600 900; font-display: swap; src: url('/fontes/source-sans-3-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Almendra'; font-weight: 700; font-display: swap; src: url('/fontes/almendra-latin-700-normal.2a702770.woff2') format('woff2'); }
+@font-face { font-family: 'Source Sans 3'; font-weight: 400 500; font-display: swap; src: url('/fontes/source-sans-3-latin-400-normal.0f73f35e.woff2') format('woff2'); }
+@font-face { font-family: 'Source Sans 3'; font-weight: 600 900; font-display: swap; src: url('/fontes/source-sans-3-latin-600-normal.14527d19.woff2') format('woff2'); }
 :root {
   --app-fonte-titulo: 'Almendra', Georgia, serif; --app-peso-titulo: 700; --app-fonte: 'Source Sans 3', system-ui, sans-serif;
   --app-faixa: #114534; --app-faixa-texto: #F1F7F3; --app-faixa-apoio: #B9D3C6; --app-traco: #F19B64; --app-faixa-vida: #FF9CAB; --app-faixa-essencia: #D0B4F6;

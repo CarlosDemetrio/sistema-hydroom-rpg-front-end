@@ -9,6 +9,7 @@ import { BaseConfigService } from './base-config.service';
  */
 @Injectable({ providedIn: 'root' })
 export class ProspeccaoConfigService extends BaseConfigService<DadoProspeccaoConfig> {
+  protected override readonly noPacote = 'dadosProspeccao';
 
   protected getEndpointName(): string {
     return 'Dados de Prospecção';

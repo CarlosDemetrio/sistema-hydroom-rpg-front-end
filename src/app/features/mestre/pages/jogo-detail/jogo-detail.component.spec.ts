@@ -417,7 +417,7 @@ describe('JogoDetailComponent', () => {
 
       const chamadas = routerMock.navigate.mock.calls;
       const navegouParaJogador = chamadas.some(
-        ([rota]: [unknown[]]) => Array.isArray(rota) && rota[0] === '/jogador/fichas'
+        (chamada: unknown[]) => Array.isArray(chamada[0]) && chamada[0][0] === '/jogador/fichas'
       );
       expect(navegouParaJogador).toBe(false);
     });

@@ -15,7 +15,8 @@
     "test:alterados": "vitest run --changed --passWithNoTests",
     "test:coverage": "vitest run --coverage",
     "lint": "node scripts/lint-alterados.mjs",
-    "lint:tudo": "eslint --cache --cache-location node_modules/.cache/eslint/ src"
+    "lint:tudo": "eslint --cache --cache-location node_modules/.cache/eslint/ src",
+    "tipos": "ngc -p tsconfig.app.json --noEmit && tsc --noEmit -p tsconfig.spec.json"
   },
   "prettier": {
     "printWidth": 100,

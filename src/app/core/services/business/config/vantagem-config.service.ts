@@ -9,6 +9,7 @@ import { BaseConfigService } from './base-config.service';
  */
 @Injectable({ providedIn: 'root' })
 export class VantagemConfigService extends BaseConfigService<VantagemConfig> {
+  protected override readonly noPacote = 'vantagens';
 
   protected getEndpointName(): string {
     return 'Vantagens';
