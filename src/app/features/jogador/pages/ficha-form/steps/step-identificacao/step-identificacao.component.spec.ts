@@ -525,6 +525,17 @@ describe('StepIdentificacaoComponent: a lista diz o que cada uma dá (FE-122)', 
     expect(abrir(t, 'raca')).toEqual(['Forte | +8 Força', 'Humano | Sem bônus de atributo']);
   });
 
+  it('o leitor de tela ouve o nome e o que a raça dá (FE-161)', async () => {
+    const forte = item(1, 'Forte', {
+      bonusAtributos: [{ atributoNome: 'Força', bonus: 8 }, { atributoNome: 'Vigor', bonus: 2 }],
+      classesPermitidas: [],
+    });
+    const t = await montar({ racas: [forte] });
+    abrir(t, 'raca');
+
+    expect(document.querySelector('[role=option]')!.getAttribute('aria-label')).toBe('Forte. +8 Força, +2 Vigor');
+  });
+
   it('classe: nome e bônus em cada linha', async () => {
     const guardiao = item(1, 'Guardião', {
       bonusConfig: [{ bonusNome: 'Bloqueio', valorPorNivel: 2 }],

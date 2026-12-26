@@ -27,6 +27,7 @@ import { ContextService } from '@core/services/context.service';
 import { ToastService } from '@services/toast.service';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { RecargaDeConta } from '@core/services/dono-da-aba';
+import { FichaItemService } from '@core/services/api/ficha-item.service';
 
 const item = (id: number, nome: string, extra: Record<string, unknown> = {}) => ({
   id,
@@ -158,6 +159,7 @@ function montar(o: Opcoes = {}) {
     completar: vi.fn(() => of(ficha)),
     getKitInicial: vi.fn(() => of(SEM_KIT)),
     salvarKitInicial: vi.fn(() => of(SEM_KIT)),
+    listarInventario: vi.fn(() => of({ carga: null })),
     ...o.api,
   };
   TestBed.configureTestingModule({
@@ -174,6 +176,7 @@ function montar(o: Opcoes = {}) {
         },
       },
       { provide: FichasApiService, useValue: api },
+      { provide: FichaItemService, useValue: api },
       { provide: Location, useClass: SpyLocation },
       { provide: ConfigLoaderService, useValue: { carregar: () => of(undefined), recarregar: () => of(undefined) } },
       {
@@ -1510,7 +1513,10 @@ describe('Casca da criação de personagem', () => {
 
     it('o servidor recusa gravar porque desligou agora: segue para o destino, sem erro', () => {
       const atualizarAptidoes = vi.fn(() => throwError(() => ({ status: 422, error: { message: SEM } })));
-      const { c, partes, desligadas, toast } = montar({ id: '7', api: { atualizarAptidoes } });
+      // Saldo que cobre o que o teste marca: com ponto a mais o Próximo não passa (FE-161)
+      const getFichaResumo = vi.fn(() =>
+        of({ nivel: 1, pontosAtributoDisponiveis: 7, pontosAptidaoDisponiveis: 9, pontosVantagemDisponiveis: 4 }));
+      const { c, partes, desligadas, toast } = montar({ id: '7', api: { atualizarAptidoes, getFichaResumo } });
       partes.carregar.mockImplementation(() => {
         desligadas.set(['APTIDOES']);
         return of(undefined);
@@ -1808,8 +1814,8 @@ describe('defeitos do caminho do jogador (FE-111)', () => {
     c.aoMudarPasso1({ ...c.formPasso1(), racaId: 2, classeId: 2 });
 
     expect(c.textoDaSaida()).toBe('Sai: Anel da Força +1.');
-    // o aviso fixo fica no alto: quem está em Classe, mais abaixo, vê o flutuante
-    expect(TestBed.inject(ToastService).warning).toHaveBeenCalledWith('Sai: Anel da Força +1.', 'Na troca');
+    // FE-161: o aviso é o do passo; não há um segundo, flutuante
+    expect(TestBed.inject(ToastService).warning).not.toHaveBeenCalled();
     expect(c.trocaComPerda()).toBeNull();
   });
 
@@ -2066,5 +2072,113 @@ describe('aviso de pontos da troca (FE-145)', () => {
     t.toast.warning.mockClear();
     lenta.next({ nivel: 1, pontosAtributoDisponiveis: 0, pontosAptidaoDisponiveis: 0, pontosVantagemDisponiveis: 0 }); lenta.complete();
     expect({ aviso: t.c.pontosDaTroca(), toast: t.toast.warning.mock.calls }).toEqual({ aviso: null, toast: [] });
+  });
+});
+
+describe('retomar no passo em que parou (FE-161)', () => {
+  beforeEach(() => sessionStorage.clear());
+
+  const semSobra = { nivel: 1, pontosAtributoDisponiveis: 0, pontosAptidaoDisponiveis: 0, pontosVantagemDisponiveis: 0 };
+  const kit = (escolhidoId: number | null) => ({
+    ...SEM_KIT,
+    temKit: true,
+    grupos: [
+      { origem: 'CLASSE' as const, origemNome: 'Guerreiro', grupo: 1, escolhidoId, opcoes: [itemDoKit(3, 'Espada')] },
+    ],
+  });
+  const abrir = (resumo: object, escolhido: number | null, extra: Partial<Opcoes> = {}) =>
+    montar({
+      id: '7',
+      api: { getFichaResumo: vi.fn(() => of(resumo)), getKitInicial: vi.fn(() => of(kit(escolhido))) },
+      ...extra,
+    });
+
+  it('com os passos 1 a 4 prontos abre no 5', () => {
+    const { c } = abrir(semSobra, null);
+
+    expect(c.passo()).toBe(5);
+    expect(c.chave()).toBe('equipamentos');
+  });
+
+  it('com tudo pronto abre na Revisão', () => {
+    expect(abrir(semSobra, 3).c.chave()).toBe('revisao');
+  });
+
+  it('com aptidão sobrando abre nas Aptidões', () => {
+    expect(abrir({ ...semSobra, pontosAptidaoDisponiveis: 2 }, 3).c.chave()).toBe('aptidoes');
+  });
+
+  it('com ponto a mais abre onde se retira', () => {
+    const { c } = abrir({ ...semSobra, pontosAtributoDisponiveis: -1, pontosAptidaoDisponiveis: 2 }, 3);
+
+    expect(c.chave()).toBe('atributos');
+  });
+
+  it('parte Aptidões desligada não segura o passo', () => {
+    const { c } = abrir({ ...semSobra, pontosAptidaoDisponiveis: 2 }, 3, { desligadas: ['APTIDOES'] });
+
+    expect(c.chave()).toBe('revisao');
+  });
+
+  it('o passo do endereço vale mais', () => {
+    expect(abrir(semSobra, 3, { query: { passo: '2' } }).c.passo()).toBe(2);
+  });
+
+  it('sem o resumo abre no primeiro passo', () => {
+    const { c } = montar({ id: '7', api: { getFichaResumo: vi.fn(() => throwError(() => ({ status: 500 }))) } });
+
+    expect(c.passo()).toBe(1);
+  });
+});
+
+describe('o que o teste de uso achou (FE-161)', () => {
+  beforeEach(() => sessionStorage.clear());
+
+  it('ponto a mais segura o Próximo no passo em que se resolve, com o motivo', () => {
+    const { c } = montar({
+      id: '7',
+      query: { passo: '2' },
+      api: { getFichaResumo: vi.fn(() => of({ nivel: 1, pontosAtributoDisponiveis: -1, pontosAptidaoDisponiveis: 0, pontosVantagemDisponiveis: 0 })) },
+    });
+    expect(c.excessos()).toHaveLength(1);
+
+    c.avancar();
+
+    expect(c.passo()).toBe(2);
+    expect(c.faltando()).toBe('Atributos: 1 ponto a mais. Retire 1.');
+  });
+
+  it('antes de raça e classe o total já aparece; sem kit cai para 5', () => {
+    const { c } = montar();
+
+    expect(c.totalDePassos()).toBe(6);
+  });
+
+  it('kit com item lê a carga, e relê quando o kit muda', () => {
+    const carga = { peso: 27.4, limite: 16, temFaixas: false, faixa: null, aliviar: null };
+    const listarInventario = vi.fn(() => of({ carga }));
+    const comKit = { ...SEM_KIT, temKit: true, fixos: [itemDoKit(1, 'Couro')] };
+    const { c } = montar({
+      id: '7',
+      query: { passo: '1' },
+      api: { listarInventario, getKitInicial: vi.fn(() => of(comKit)) },
+    });
+    expect(c.carga()).toEqual(carga);
+
+    c['receberKit'](comKit);
+
+    expect(listarInventario).toHaveBeenCalledTimes(2);
+  });
+
+  it('com Peso e carga desligados não lê nada', () => {
+    const listarInventario = vi.fn(() => of({ carga: null }));
+    const comKit = { ...SEM_KIT, temKit: true, fixos: [itemDoKit(1, 'Couro')] };
+    montar({
+      id: '7',
+      desligadas: ['PESO_CARGA'],
+      api: { listarInventario, getKitInicial: vi.fn(() => of(comKit)) },
+    });
+
+    expect(listarInventario).not.toHaveBeenCalled();
   });
 });

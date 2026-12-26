@@ -24,6 +24,9 @@ import { Location, NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { EMPTY, forkJoin, Observable, of, Subject, throwError } from 'rxjs';
+import { emSilencio } from '@core/services/tempo-real/leitura-calada';
+import { FichaItemService } from '@core/services/api/ficha-item.service';
+import { Carga } from '@core/models/carga.model';
 import { catchError, concatMap, debounceTime, map, switchMap, tap } from 'rxjs/operators';
 import { ButtonDirective, ButtonIcon, ButtonLabel, ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
@@ -63,6 +66,7 @@ import {
   FichaAptidaoResponse,
   FichaAtributoResponse,
   FichaPreview,
+  FichaResumo,
   FichaStatus,
   FichaVantagemResponse,
 } from '@core/models/ficha.model';
@@ -346,12 +350,12 @@ const TOQUE_DUPLO_MS = 400;
               style="min-height: 44px"
               (click)="menu.toggle($event)"
             >
-              <span pButtonLabel>Passo {{ posicao() }}{{ totalConhecido() ? ' de ' + passos().length : '' }}: {{ nomeDoPasso() }}</span>
+              <span pButtonLabel>Passo {{ posicao() }} de {{ totalDePassos() }}: {{ nomeDoPasso() }}</span>
               <i pButtonIcon class="pi pi-chevron-down" aria-hidden="true"></i>
             </button>
             <p-progressbar
               class="flex-1"
-              [value]="(posicao() * 100) / passos().length"
+              [value]="(posicao() * 100) / totalDePassos()"
               [showValue]="false"
               [style]="{ height: '6px' }"
               aria-hidden="true"
@@ -433,7 +437,7 @@ const TOQUE_DUPLO_MS = 400;
                 {{ avisoDoKit() }}
               </p-message>
             }
-            @if (chave() === 'quem' && (textoDaSaida() || pontosDaTroca())) {
+            @if (chave() === 'quem' && !trocaComPerda() && (textoDaSaida() || pontosDaTroca())) {
               <p-message severity="warn" icon="pi pi-exclamation-triangle" styleClass="w-full mb-3" role="status">
                 <div class="flex flex-column align-items-start gap-2">
                   @if (textoDaSaida(); as sai) {
@@ -483,6 +487,7 @@ const TOQUE_DUPLO_MS = 400;
                 @case ('ok') {
                   <app-step-atributos
                     [atributos]="atributos.itens()"
+                    [itensDoKit]="status() === 'RASCUNHO'"
                     [pontosDisponiveis]="atributos.total()"
                     [limitadorAtributo]="limitadorAtributo()"
                     [vitais]="vitais()"
@@ -570,6 +575,7 @@ const TOQUE_DUPLO_MS = 400;
             @if (chave() === 'equipamentos') {
               <app-step-equipamentos
                 [kit]="kitNaTela()!"
+                [carga]="carga()"
                 [vitais]="vitais()"
                 [calculo]="calculo()"
                 [formulas]="formulasBonus()"
@@ -596,6 +602,7 @@ const TOQUE_DUPLO_MS = 400;
                   [vitais]="vitais()"
                   [numeracao]="numeracao()"
                   [kit]="kitNaTela()"
+                  [carga]="carga()"
                   [aparencia]="formPasso1().aparencia ?? null"
                   [pendencias]="textoPendencias()"
                   [excessos]="excessos()"
@@ -812,6 +819,10 @@ export class FichaWizardComponent implements OnInit {
   readonly totalConhecido = computed(
     () => this.status() !== 'RASCUNHO' || this.kit() !== null || this.previsto() !== null);
   private readonly injector = inject(Injector);
+  private readonly itensApi = inject(FichaItemService);
+  /** Peso e carga do que o kit entregou; o servidor faz a conta */
+  readonly carga = signal<Carga | null>(null);
+  private leituraDaCarga = 0;
   /** Limites de pontos que a troca de raça ou classe muda, antes de gravar */
   readonly pontosDaTroca = signal<{ linhas: string[]; retirar: Excesso[] } | null>(null);
   /** O formulário de antes da troca que tiraria algo escolhido */
@@ -1050,6 +1061,8 @@ export class FichaWizardComponent implements OnInit {
   }
 
   readonly posicao = computed(() => this.passos().findIndex((p) => p.id === this.passo()) + 1);
+  /** Antes de raça e classe conta com Equipamentos, que é o caso comum */
+  readonly totalDePassos = computed(() => this.passos().length + (this.totalConhecido() ? 0 : 1));
 
   protected readonly nomeDoPasso = computed(() => NOMES[this.chave()]);
 
@@ -1206,7 +1219,7 @@ export class FichaWizardComponent implements OnInit {
         .map((l) => l.nome);
       return faltam.length ? `Falta cadastrar: ${juntar(faltam)}.` : undefined;
     }
-    return undefined;
+    return this.excessos().find((e) => e.passo === this.passo())?.texto;
   });
 
   private readonly tocouSemPoder = signal(false);
@@ -1575,10 +1588,14 @@ export class FichaWizardComponent implements OnInit {
       ficha: this.fichasApi.getFicha(this.fichaId()!),
       aparencia: this.fichasApi.getAparencia(this.fichaId()!),
       kit: this.fichasApi.getKitInicial(this.fichaId()!),
+      // Só quando não se sabe onde a pessoa parou
+      resumo: (this.passoPedido ?? this.aRecuperar?.passo)
+        ? of(null)
+        : this.fichasApi.getFichaResumo(this.fichaId()!).pipe(catchError(() => of(null))),
     })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: ({ ficha, aparencia, kit }) => {
+        next: ({ ficha, aparencia, kit, resumo }) => {
           this.kit.set(kit);
           const gravada = normalizarAparencia(aparencia);
           this.aparenciaSalva = JSON.stringify(gravada);
@@ -1625,8 +1642,9 @@ export class FichaWizardComponent implements OnInit {
           if (ficha.status !== 'RASCUNHO' || this.passo1Completo()) this.maiorVisto.set(this.chaves().length);
           const pedido = Math.min(
             this.chaves().length,
-            Math.max(1, this.passoPedido ?? guardado?.passo ?? 2),
+            Math.max(1, this.passoPedido ?? guardado?.passo ?? this.ondeParou(resumo)),
           );
+          this.lerCarga();
           if (this.passo1Completo() && pedido > 1) this.mostrar(pedido);
           else this.registrarPasso(1);
         },
@@ -1634,6 +1652,42 @@ export class FichaWizardComponent implements OnInit {
           this.carregandoFicha.set(false);
           this.erroFicha.set(true);
         },
+      });
+  }
+
+  /** O primeiro passo com algo por fazer; com tudo pronto, a Revisão */
+  private ondeParou(resumo: FichaResumo | null): number {
+    // Só o rascunho de jogador é retomado: ficha concluída e NPC seguem abrindo nos atributos
+    if (this.status() !== 'RASCUNHO' || this.ehNpc()) return 2;
+    if (!resumo || this.pendenciasAparencia().length) return 1;
+    const sobra: Partial<Record<ChavePasso, number>> = this.semLimite()
+      ? {}
+      : {
+          atributos: resumo.pontosAtributoDisponiveis,
+          aptidoes: this.comAptidoes() ? resumo.pontosAptidaoDisponiveis : 0,
+          vantagens: resumo.pontosVantagemDisponiveis,
+        };
+    const indice = this.chaves().findIndex((c) =>
+      // Ponto a mais também é coisa por fazer
+      c === 'equipamentos' ? !!textoDoQueFalta(this.kitNaTela()) : !!sobra[c],
+    );
+    return indice < 0 ? this.chaves().length : indice + 1;
+  }
+
+  /** Relida a cada kit novo: equipar e escolher mudam o peso ou a penalidade */
+  private lerCarga(): void {
+    const id = this.fichaId();
+    const vez = ++this.leituraDaCarga;
+    if (id === null || !this.kit()?.temKit || !this.partes.ligada('PESO_CARGA', this.jogoId())) {
+      this.carga.set(null);
+      return;
+    }
+    this.itensApi
+      .listarInventario(id)
+      .pipe(emSilencio(true), takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (r) => vez === this.leituraDaCarga && this.carga.set(r.carga ?? null),
+        error: () => vez === this.leituraDaCarga && this.carga.set(null),
       });
   }
 
@@ -2096,6 +2150,7 @@ export class FichaWizardComponent implements OnInit {
     const saiu = textoDoQueSaiu(this.kit(), kit);
     this.kit.set(kit);
     this.previsto.set(null);
+    this.lerCarga();
     if (saiu) {
       this.avisoDoKit.set(saiu);
       this.avisoVisto = false;
@@ -2491,9 +2546,6 @@ export class FichaWizardComponent implements OnInit {
         this.trocaComPerda.set(antes);
         this.perguntarTroca(perde.texto);
       }
-    } else if (perde.texto && perde.texto !== this.saida(antes).texto) {
-      // O aviso fixo fica no alto do passo, fora da tela de quem está no campo Classe
-      this.toastService.warning(perde.texto, 'Na troca');
     }
     this.preverKit(novo);
     this.preverPontos(novo);
@@ -2568,7 +2620,6 @@ export class FichaWizardComponent implements OnInit {
             vantagens.reduce((s, v) => s + v.custoPago, 0), 'pontosVantagem');
           if (!linhas.length) return;
           this.pontosDaTroca.set({ linhas, retirar });
-          this.toastService.warning(linhas.join('. '), 'Na troca');
         },
         // Sem a prévia, a recusa ao gravar continua valendo
         error: () => undefined,

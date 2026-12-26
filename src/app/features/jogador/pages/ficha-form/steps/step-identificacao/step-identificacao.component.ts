@@ -67,6 +67,11 @@ const juntar = (nomes: string[]) =>
  * Passo "Quem é" do assistente de ficha (dumb): nome, raça, classe, gênero,
  * índole, presença e a descrição. O assistente guarda e grava o que sai daqui.
  */
+const comLeitura = <T extends { nome: string }>(item: T, resumo: string) => ({
+  ...item,
+  leitura: `${item.nome}. ${resumo.replaceAll(' · ', ', ')}`,
+});
+
 @Component({
   selector: 'app-step-identificacao',
   standalone: true,
@@ -195,7 +200,8 @@ const juntar = (nomes: string[]) =>
           <label for="raca" class="block font-semibold mb-2">Raça *</label>
           <p-select
             inputId="raca"
-            optionLabel="nome"
+            optionLabel="leitura"
+            filterBy="nome"
             optionValue="id"
             placeholder="Escolha a raça"
             emptyMessage="Nenhuma raça cadastrada"
@@ -203,12 +209,13 @@ const juntar = (nomes: string[]) =>
             [fluid]="true"
             [filter]="racas().length > 8"
             [showClear]="true"
-            [options]="racas()"
+            [options]="racasNaLista()"
             [invalid]="mostrarErros() && racaIdLocal() === null"
             [ngModel]="racaIdLocal()"
             (ngModelChange)="onRacaChange($event)"
             scrollHeight="50vh"
           >
+            <ng-template #selectedItem let-r>{{ r?.nome }}</ng-template>
             <ng-template #item let-r>
               <div class="flex flex-column" style="white-space: normal">
                 <span class="font-semibold">{{ r.nome }}</span>
@@ -232,7 +239,8 @@ const juntar = (nomes: string[]) =>
           <label for="classe" class="block font-semibold mb-2">Classe *</label>
           <p-select
             inputId="classe"
-            optionLabel="nome"
+            optionLabel="leitura"
+            filterBy="nome"
             optionValue="id"
             placeholder="Escolha a classe"
             emptyMessage="Nenhuma classe disponível"
@@ -241,12 +249,13 @@ const juntar = (nomes: string[]) =>
             [filter]="permitidas().length > 8"
             [showClear]="true"
             [disabled]="!racaIdLocal()"
-            [options]="permitidas()"
+            [options]="classesNaLista()"
             [invalid]="mostrarErros() && classeIdLocal() === null"
             [ngModel]="classeIdLocal()"
             (ngModelChange)="onClasseChange($event)"
             scrollHeight="50vh"
           >
+            <ng-template #selectedItem let-c>{{ c?.nome }}</ng-template>
             <ng-template #item let-c>
               <div class="flex flex-column" style="white-space: normal">
                 <span class="font-semibold">{{ c.nome }}</span>
@@ -446,6 +455,9 @@ export class StepIdentificacaoComponent {
 
   protected readonly resumoRaca = resumoDaRaca;
   protected readonly resumoClasse = resumoDaClasse;
+  /** O leitor de tela fala o rótulo da opção: ele leva junto o que ela dá */
+  protected readonly racasNaLista = computed(() => this.racas().map((r) => comLeitura(r, resumoDaRaca(r))));
+  protected readonly classesNaLista = computed(() => this.permitidas().map((c) => comLeitura(c, resumoDaClasse(c))));
   protected readonly avisos = AVISO_EXCLUIDO;
   protected readonly excluidos = signal<ReadonlySet<Referencia>>(new Set());
   protected readonly avisoTroca = signal<string | null>(null);
