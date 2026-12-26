@@ -22,6 +22,7 @@ import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { Ficha } from '@models/ficha.model';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
+import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 interface Atributo {
@@ -50,7 +51,7 @@ const preenchido = (controle: { value: string }) => (controle.value.trim() ? nul
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     VOLTAR_FECHA, FormsModule, ReactiveFormsModule, ButtonModule, ConfirmDialogModule, DialogModule,
-    InputNumberModule, InputTextModule, MessageModule, SelectModule, TextareaModule,
+    InputNumberModule, InputTextModule, MessageModule, SelectModule, TextareaModule, DetalheGavetaComponent,
   ],
   providers: [ConfirmationService],
   template: `
@@ -89,6 +90,8 @@ const preenchido = (controle: { value: string }) => (controle.value.trim() ? nul
             <p-select inputId="companheiro-modelo" [options]="opcoes()" optionLabel="nome" optionValue="id"
                       [ngModel]="modeloId()" [ngModelOptions]="{ standalone: true }"
                       (ngModelChange)="escolherModelo($event)" placeholder="Do zero" appendTo="body" [fluid]="true" />
+            <p-button class="align-self-start" styleClass="ver-modelo" [label]="modeloId() === null ? 'Ver os modelos' : 'Ver detalhes'"
+                      severity="secondary" [text]="true" (onClick)="verModelo()" />
           </div>
         }
 
@@ -181,12 +184,15 @@ const preenchido = (controle: { value: string }) => (controle.value.trim() ? nul
       </ng-template>
     </p-dialog>
 
+    <app-detalhe-gaveta [sobreposta]="true" [jogoId]="jogoId" tipo="companheiroModelo" [linhas]="modelos" [itens]="modelos"
+      [daTela]="{ atributos: lista() }" [indice]="modeloVisto()" (indiceMudou)="modeloVisto.set($event)" (fechou)="modeloVisto.set(null)" />
+
     <p-confirmDialog />
   `,
   styles: [`
     :host ::ng-deep p-inputnumber,
     :host ::ng-deep .p-inputnumber { width: 100%; }
-    input, :host ::ng-deep p-inputnumber input, :host ::ng-deep p-select { min-height: 44px; }
+    input, :host ::ng-deep p-inputnumber input, :host ::ng-deep p-select, :host ::ng-deep .ver-modelo { min-height: 44px; }
     :host ::ng-deep p-select .p-select-label { align-self: center; }
   `],
 })
@@ -224,7 +230,9 @@ export class CompanheiroDialogoComponent implements OnInit {
   });
 
   /** Só na criação e do Mestre: "Do zero" não tem id */
-  private modelos: CompanheiroModeloConfig[] = [];
+  protected modelos: CompanheiroModeloConfig[] = [];
+  /** Posição do modelo aberto só para ver */
+  protected modeloVisto = signal<number | null>(null);
   protected opcoes = signal<{ id: number | null; nome: string }[]>([]);
   protected modeloId = signal<number | null>(null);
   /** O tipo que um modelo escreveu; o digitado à mão não se troca */
@@ -300,6 +308,11 @@ export class CompanheiroDialogoComponent implements OnInit {
 
   private get modelo(): CompanheiroModeloConfig | undefined {
     return this.modelos.find((m) => m.id === this.modeloId());
+  }
+
+  /** Em "Do zero", começa pelo primeiro */
+  protected verModelo(): void {
+    this.modeloVisto.set(Math.max(0, this.modelos.findIndex((m) => m.id === this.modeloId())));
   }
 
   protected escolherModelo(id: number | null): void {

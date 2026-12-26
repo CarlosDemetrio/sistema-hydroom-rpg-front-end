@@ -13,7 +13,7 @@ describe('app-detalhe-gaveta nas telas', () => {
     const [soLeitura, comEdicao] = [true, false].map((s) => telas.filter((t) => t.includes('[sobreposta]="true"') === s));
     expect(comEdicao.length).toBe(24);
     for (const tela of comEdicao) expect(tela).toMatch(/\[editando\]="(drawer|dialog)Visible\(\)"/);
-    expect(soLeitura.length).toBe(1);
+    expect(soLeitura.length).toBe(2);
     for (const tela of soLeitura) expect(tela).not.toContain('podeEditar');
   });
 });

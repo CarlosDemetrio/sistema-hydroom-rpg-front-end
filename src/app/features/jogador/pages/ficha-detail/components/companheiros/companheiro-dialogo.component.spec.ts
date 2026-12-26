@@ -9,9 +9,13 @@ import { CompanheiroDialogoComponent } from './companheiro-dialogo.component';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { Ficha } from '@models/ficha.model';
+import { FonteDetalheService } from '@shared/components/detalhe/fonte-detalhe.service';
+import { gavetaAberta, registrarGaveta } from '@shared/components/detalhe/detalhe.testing';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
+
+registrarGaveta();
 
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} };
 
@@ -61,7 +65,8 @@ async function montar(o: Opcoes = {}) {
     providers: [
       { provide: FichasApiService, useValue: api },
       { provide: ConfigApiService, useValue: config },
-      { provide: PartesJogoService, useValue: { ligada: () => o.aptidoesLigadas ?? true, limiteCompanheiros: () => o.limite ?? null } },
+      { provide: PartesJogoService, useValue: { ligada: () => o.aptidoesLigadas ?? true, limiteCompanheiros: () => o.limite ?? null, modoCusto: () => 'TOTAL' } },
+      { provide: FonteDetalheService, useValue: { regras: () => of(null) } },
       { provide: AuthService, useValue: { expirarSessao: vi.fn() } },
       { provide: ToastService, useValue: { success: vi.fn(), info: vi.fn() } },
       { provide: Router, useValue: { navigate: vi.fn(), url: '/mestre/fichas/1' } },
@@ -349,6 +354,31 @@ describe('CompanheiroDialogo — a partir de um modelo (FE-144)', () => {
     const rotulos = Array.from(t.corpo().querySelectorAll('form label')).map((l) => l.textContent?.trim());
     expect(rotulos[0]).toBe('A partir de');
     expect(t.corpo().textContent).toContain('Do zero');
+  });
+
+  it('dá para ver os atributos de cada modelo antes de escolher, sem mexer no que foi preenchido', async () => {
+    const t = await montar({ modelos: [LOBO, URSO] });
+    await t.escrever('companheiro-nome', 'Presa');
+    t.atributo(3, 5);
+    await t.tocar('Ver os modelos');
+    await t.assentar();
+    expect(gavetaAberta.titulo()).toBe('Lobo');
+    expect(gavetaAberta.texto()).toContain('Força: 6 (+2 por nível)');
+    gavetaAberta.tocar('Próximo');
+    await t.assentar();
+    expect(gavetaAberta.titulo()).toBe('Urso');
+    expect(gavetaAberta.texto()).toContain('Vigor: 9 (+1 por nível)');
+    gavetaAberta.tocar('Fechar');
+    await t.assentar();
+    expect(t.tela['modeloId']()).toBeNull();
+    expect(campo(t, 'companheiro-nome')).toBe('Presa');
+    expect(t.tela['atributos'].controls[3].value).toBe(5);
+
+    t.atributo(3, 0);
+    await escolher(t, 8);
+    await t.tocar('Ver detalhes');
+    await t.assentar();
+    expect(gavetaAberta.titulo()).toBe('Urso');
   });
 
   it('Lobo com Força 6, +2 por nível, dono no 3: mostra 10; sem mexer, envia só nome e modeloId', async () => {
