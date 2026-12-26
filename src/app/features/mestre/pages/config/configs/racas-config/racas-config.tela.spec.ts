@@ -185,6 +185,21 @@ describe('Tela de Raças', () => {
     expect(comp.columns.map((c: { field: string }) => c.field)).toEqual(['ordemExibicao', 'nome', 'resumo']);
   });
 
+  it('o resumo lista os bônus do maior para o menor, empate pelo nome, na ordem que vierem', async () => {
+    const { comp } = await montar();
+    comp.items.set([{
+      ...comp.items()[0],
+      classesPermitidas: [],
+      bonusAtributos: [
+        { atributoNome: 'Vigor', bonus: -1 },
+        { atributoNome: 'Sabedoria', bonus: 2 },
+        { atributoNome: 'Agilidade', bonus: 2 },
+      ],
+    }]);
+
+    expect(comp.racasComInfo()[0].resumo).toContain('+2 Agilidade · +2 Sabedoria · mais 1');
+  });
+
   it('"Salvar e criar outro" grava, limpa e avança a ordem', async () => {
     const { comp, service, atualizar } = await montar();
     comp.openDrawer();
