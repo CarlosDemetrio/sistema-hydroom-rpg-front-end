@@ -12,6 +12,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { TagModule } from 'primeng/tag';
 import { TextareaModule } from 'primeng/textarea';
 
+import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
 import { BaseConfigComponent } from '@shared/components/base-config/base-config.component';
 import {
   BaseConfigTableComponent,
@@ -50,6 +51,7 @@ import { menos } from '@shared/sinal-de-menos';
     TagModule,
     TextareaModule,
     BaseConfigTableComponent,
+    DetalheGavetaComponent,
   ],
   providers: [ConfirmationService],
   template: `
@@ -68,7 +70,11 @@ import { menos } from '@shared/sinal-de-menos';
       }
 
       @if (hasGame()) {
+        <div class="flex align-items-start">
         <app-base-config-table
+          [comDetalhe]="true"
+          [abertoId]="detalheId()"
+          (onDetalhe)="abrirDetalhe($event)"
           [titulo]="'Raridades de Item'"
           [ajuda]="'config.raridade.tela'"
           [subtitulo]="'Dizem quão comum é cada item e se o jogador pode pegá-lo. Todo item precisa de uma.'"
@@ -106,6 +112,20 @@ import { menos } from '@shared/sinal-de-menos';
             }
           </ng-template>
         </app-base-config-table>
+
+        <app-detalhe-gaveta
+          [editando]="dialogVisible()"
+          tipo="raridade"
+          [jogoId]="currentGameId()"
+          [linhas]="detalheAberto()?.linhas ?? []"
+          [itens]="items()"
+          [indice]="detalheAberto()?.indice ?? null"
+          [podeEditar]="true"
+          (indiceMudou)="irNoDetalhe($event)"
+          (editar)="openDialog($event)"
+          (fechou)="fecharDetalhe()"
+        />
+        </div>
       }
 
 

@@ -1,13 +1,11 @@
 // O desenho 3D. Só entra por `import()` na primeira rolagem: nada daqui pode ir para a abertura do site.
-import { createDiceBox, createDiceRegistries, type DiceBox } from '@diegesis/dice';
+import { createDiceBox, createDiceRegistries, type DiceBox, type DiceRegistries } from '@diegesis/dice';
 
 import type { DadoRolado } from '@core/calculo/sorteio';
 import type { TemaId } from '../../../theme/temas';
+import type { Desenho } from './aparencia-do-dado';
 import { FisicaGravada } from './fisica-gravada';
 
-/** Material do dado. Trocar aqui: a textura fica em public/dados/textures. */
-const MATERIAL = { outline: 'none', foreground: '#1c0f06', background: '#a88652', edge: '#b8965e', texture: 'osso', material: 'wood' };
-const LUZ = 1;
 const PASTA = '/dados-3d/';
 const SEGUNDOS = 1.5;
 
@@ -36,12 +34,23 @@ export const TEM_3D = (() => {
 
 /** O que a biblioteca recebe: o d100 vira dois dados, dezena e unidade */
 export function lancamentos(dados: DadoRolado[]) {
-  return dados.flatMap(({ faces, valor }) => (faces === 100
-    ? [
-        { faces: { kind: 'percentile' as const }, results: [Math.floor((valor % 100) / 10) * 10 || 100] },
-        { faces: 10, results: [valor % 10 || 10] },
-      ]
-    : [{ faces, results: [valor] }]));
+  return dados.flatMap(({ faces, valor }) => {
+    if (faces !== 100 && faces !== 1000) return [{ faces, results: [valor] }];
+    const dezena = { faces: { kind: 'percentile' as const }, results: [Math.floor((valor % 100) / 10) * 10 || 100] };
+    const unidade = { faces: 10, results: [valor % 10 || 10] };
+    // a biblioteca não tem face de centena: é um d10 comum, o primeiro da fila
+    return faces === 100 ? [dezena, unidade] : [{ faces: 10, results: [Math.floor((valor % 1000) / 100) || 10] }, dezena, unidade];
+  });
+}
+
+/** Em que posições da mesa estão os três dados de cada d1000 */
+function trios(dados: DadoRolado[]): number[][] {
+  let i = 0;
+  return dados.flatMap(({ faces }) => {
+    const n = faces === 1000 ? 3 : faces === 100 ? 2 : 1;
+    i += n;
+    return n === 3 ? [[i - 3, i - 2, i - 1]] : [];
+  });
 }
 
 const fontes = new Map<TemaId, Promise<string>>();
@@ -64,7 +73,11 @@ export class MesaA {
   private box?: DiceBox;
   private fisica?: FisicaGravada;
   private aberta?: Promise<void>;
+  private registros?: DiceRegistries;
   private chave = '';
+  /** A cor e o material que a mesa tem agora */
+  private pintura = '';
+  private luz = 1;
   /** Muda a cada fecha(): quem estava abrindo desiste */
   private geracao = 0;
   private vez = 0;
@@ -72,17 +85,23 @@ export class MesaA {
 
   constructor(private readonly el: HTMLElement) {}
 
-  async rolar(dados: DadoRolado[], tema: TemaId, direto: boolean): Promise<void> {
+  async rolar(dados: DadoRolado[], tema: TemaId, direto: boolean, desenho: Desenho): Promise<void> {
     const vez = ++this.vez;
     this.pulado = direto;
     const lances = lancamentos(dados);
     const { clientWidth: w, clientHeight: h } = this.el;
     const escala = Math.round(Math.min(h * 0.62, 150, Math.sqrt((w * h) / lances.length) * 0.52));
     const chave = `${tema} ${escala}`;
+    const pintura = JSON.stringify(desenho);
     if (!this.aberta || chave !== this.chave) {
       this.fecha();
       this.chave = chave;
-      this.aberta = this.abre(tema, escala);
+      this.pintura = pintura;
+      this.aberta = this.abre(tema, escala, desenho);
+    } else if (pintura !== this.pintura) {
+      // a mesma mesa: criar outra a cada cor deixava memória para trás
+      this.pintura = pintura;
+      this.aberta = this.aberta.then(() => this.pinta(tema, desenho));
     }
     const geracao = this.geracao;
     try {
@@ -90,6 +109,7 @@ export class MesaA {
       if (vez !== this.vez || geracao !== this.geracao) return;
       this.fisica!.pulado = this.pulado;
       this.fisica!.duracao = SEGUNDOS * (lances.length > 5 ? 1.2 : 1);
+      this.fisica!.trios = trios(dados);
       await this.box!.roll(lances);
     } catch (erro) {
       if ((erro as { code?: string }).code === 'ROLL_CANCELLED' || geracao !== this.geracao) return;
@@ -112,14 +132,12 @@ export class MesaA {
     this.el.replaceChildren();
   }
 
-  private async abre(tema: TemaId, escala: number): Promise<void> {
+  private async abre(tema: TemaId, escala: number, desenho: Desenho): Promise<void> {
     const geracao = this.geracao;
     const familia = await fonte(tema);
     if (geracao !== this.geracao) return;
-    const registros = createDiceRegistries();
-    registros.registerTexture(MATERIAL.texture, {
-      name: MATERIAL.texture, composite: 'source-over', source: `textures/${MATERIAL.texture}.webp`, source_bump: '', material: 'stone',
-    });
+    this.registros = createDiceRegistries();
+    const colorset = this.colorset(familia, desenho);
     this.fisica = new FisicaGravada();
     this.box = createDiceBox(this.el as HTMLDivElement, {
       assetPath: PASTA,
@@ -131,11 +149,34 @@ export class MesaA {
       baseScale: escala,
       timestep: 1 / 120,
       environment: { source: 'environments/estudio.hdr' },
-      environmentIntensity: LUZ,
+      environmentIntensity: (this.luz = desenho.luz),
       queueMode: 'replace',
-      customColorset: { ...MATERIAL, font: familia, labels: ROTULOS },
-      deps: { registries: registros, physics: this.fisica as never },
+      customColorset: colorset,
+      deps: { registries: this.registros, physics: this.fisica as never },
     });
     await this.box.ready;
+  }
+
+  private async pinta(tema: TemaId, desenho: Desenho): Promise<void> {
+    const geracao = this.geracao;
+    const familia = await fonte(tema);
+    const box = this.box;
+    if (!box || geracao !== this.geracao) return;
+    box.clear();
+    // a luz só vai quando muda: mandar de novo recarrega o ambiente
+    const luz = desenho.luz === this.luz ? {} : { environmentIntensity: (this.luz = desenho.luz) };
+    await box.configure({ customColorset: this.colorset(familia, desenho), ...luz });
+  }
+
+  private colorset(familia: string, { textura, mistura, material, corDado, corNumero, corBorda }: Desenho) {
+    // o nome muda com a mistura: a biblioteca guarda a textura pelo nome
+    const nome = !textura ? 'none' : mistura === 'source-over' ? textura : `${textura}-${mistura}`;
+    if (textura) {
+      this.registros!.registerTexture(nome, { name: nome, composite: mistura, source: `textures/${textura}.webp`, source_bump: '', material: 'stone' });
+    }
+    return {
+      outline: 'none', foreground: corNumero, background: corDado, edge: corBorda, texture: nome, material,
+      font: familia, labels: ROTULOS,
+    };
   }
 }

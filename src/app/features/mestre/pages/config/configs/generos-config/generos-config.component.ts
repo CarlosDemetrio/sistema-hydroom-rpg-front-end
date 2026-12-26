@@ -7,6 +7,7 @@ import { MessageModule } from 'primeng/message';
 import { TextareaModule } from 'primeng/textarea';
 import { ConfirmationService } from 'primeng/api';
 
+import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
 import {
   BaseConfigTableComponent,
   ConfigTableColumn,
@@ -31,6 +32,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
     MessageModule,
     TextareaModule,
     BaseConfigTableComponent,
+    DetalheGavetaComponent,
     CampoOrdemComponent,
     RodapeDialogoComponent,
   ],
@@ -43,7 +45,11 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
         </p-message>
       }
 
+      <div class="flex align-items-start">
       <app-base-config-table
+        [comDetalhe]="true"
+        [abertoId]="detalheId()"
+        (onDetalhe)="abrirDetalhe($event)"
         [titulo]="'Gêneros'"
         ajuda="config.genero.tela"
         [subtitulo]="'As opções de gênero que o jogador escolhe ao criar o personagem.'"
@@ -58,6 +64,20 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
         (onReorder)="handleReorder($event)"
         (onSearch)="searchQuery.set($event)"
       />
+
+      <app-detalhe-gaveta
+        [editando]="drawerVisible()"
+        tipo="genero"
+        [jogoId]="currentGameId()"
+        [linhas]="detalheAberto()?.linhas ?? []"
+        [itens]="items()"
+        [indice]="detalheAberto()?.indice ?? null"
+        [podeEditar]="true"
+        (indiceMudou)="irNoDetalhe($event)"
+        (editar)="openDrawer($event)"
+        (fechou)="fecharDetalhe()"
+      />
+      </div>
 
     <p-dialog
       [visible]="drawerVisible()"

@@ -22,7 +22,7 @@ class BarraStub {
 
 /** Só o sinal de celular e o dublê da barra: o JIT não liga input() do filho */
 const noCelular = (componente: Type<unknown>) => ({
-  providers: [{ provide: TelaCelular, useValue: { celular: signal(true), deitado: signal(false) } }],
+  providers: [{ provide: TelaCelular, useValue: { celular: signal(true), deitado: signal(false), larga: signal(false) } }],
   configureTestBed: (tb: TestBed) =>
     tb.overrideComponent(componente, {
       remove: { imports: [BarraAcoesComponent] },

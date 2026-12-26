@@ -126,6 +126,7 @@ const CHAVES_DO_AJUDA_MD = [
   'npc.dificuldade',
   'npc.visivel',
   'painel.dano',
+  'painel.encerrarSessao',
   'painel.rodada',
   'painel.xp',
   'sessao.combate',
