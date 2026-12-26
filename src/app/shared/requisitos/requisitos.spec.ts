@@ -80,3 +80,19 @@ describe('requisitos', () => {
     expect(travaDe({}, 0, new Map(), false)).toEqual({});
   });
 });
+
+describe('faltando: vantagem que a ficha não tem', () => {
+  const uma = (texto: string, tem: number) => [
+    { alternativas: [{ texto, tem, atendido: false, aptidaoConfigId: null, minimo: null }] },
+  ];
+
+  it('não diz "(tem 0)", com ou sem nível pedido', () => {
+    expect(faltando(uma('Mãos Leves', 0))).toEqual(['Requer Mãos Leves']);
+    expect(faltando(uma('Mãos Leves nível 2', 0))).toEqual(['Requer Mãos Leves nível 2']);
+  });
+
+  it('atributo zerado e vantagem em nível baixo continuam dizendo quanto há', () => {
+    expect(faltando(uma('Agilidade 10', 0))).toEqual(['Requer Agilidade 10 (tem 0)']);
+    expect(faltando(uma('Mãos Leves nível 3', 1))).toEqual(['Requer Mãos Leves nível 3 (tem 1)']);
+  });
+});

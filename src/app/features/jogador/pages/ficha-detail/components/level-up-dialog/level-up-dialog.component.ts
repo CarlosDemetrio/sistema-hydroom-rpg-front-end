@@ -646,9 +646,11 @@ export class LevelUpDialogComponent implements OnInit {
 
   protected avancar(): void {
     const impedem = this.naoCumpridas();
-    this.bloqueio.set(impedem);
-    if (impedem.length) return;
-    const gravacoes = this.gravacoes();
+    // Em Atributos segue, sem mandar as aptidões: o conserto está no próximo passo
+    const adiante = this.passos()[this.indice()] === 'atributos';
+    this.bloqueio.set(adiante ? [] : impedem);
+    if (impedem.length && !adiante) return;
+    const gravacoes = this.gravacoes(impedem.length > 0);
     if (!gravacoes.length) {
       this.seguir();
       return;
@@ -692,7 +694,7 @@ export class LevelUpDialogComponent implements OnInit {
    * Tudo o que está pendente, de qualquer passo, e nunca uma lista vazia.
    * Só vai o que a pessoa edita: outros, sorte e classe são calculados ou do Mestre.
    */
-  private gravacoes(): [Passo, Observable<unknown>][] {
+  private gravacoes(semAptidoes = false): [Passo, Observable<unknown>][] {
     const snapshot = this.snapshot();
     if (!snapshot) return [];
     const { atributos, aptidoes } = this.mudancas();
@@ -711,7 +713,7 @@ export class LevelUpDialogComponent implements OnInit {
     if (dtoAtributos.length) {
       gravacoes.push(['atributos', this.fichasApi.atualizarAtributos(this.fichaId(), dtoAtributos)]);
     }
-    if (dtoAptidoes.length) {
+    if (dtoAptidoes.length && !semAptidoes) {
       gravacoes.push(['aptidoes', this.fichasApi.atualizarAptidoes(this.fichaId(), dtoAptidoes)]);
     }
     return gravacoes;

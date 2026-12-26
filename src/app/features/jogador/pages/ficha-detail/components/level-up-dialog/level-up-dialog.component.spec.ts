@@ -64,6 +64,7 @@ interface Cenario {
   /** O que o servidor exige, em cada leitura das aptidões */
   requisitos?: () => unknown;
   ehMestre?: boolean;
+  segunda?: boolean;
 }
 
 async function montar(cenario: Cenario = {}) {
@@ -111,7 +112,9 @@ async function montar(cenario: Cenario = {}) {
     ),
     getAptidoes: vi.fn(() =>
       of([{ id: 5, aptidaoConfigId: 20, aptidaoNome: 'Atletismo', base: 1, sorte: 2, classe: 3, total: 6,
-        requisitos: cenario.requisitos?.() }]),
+        requisitos: cenario.requisitos?.() },
+        ...(cenario.segunda ? [{ id: 6, aptidaoConfigId: 21, aptidaoNome: 'Magia', base: 0, sorte: 0, classe: 0, total: 0,
+          requisitos: [{ alternativas: [{ texto: 'Atletismo 2', tem: 1, atendido: false, aptidaoConfigId: 20, minimo: 2 }] }] }] : [])]),
     ),
     atualizarAtributos: vi.fn(() => (cenario.erroAoSalvar ? erro() : of([]))),
     atualizarAptidoes: vi.fn(() => of([])),
@@ -571,5 +574,25 @@ describe('LevelUpDialogComponent com exigência', () => {
     await montar({ semTipos: true, pontos: [0, 3, 0], requisitos: () => falta(false), ehMestre: true });
 
     expect(botao('Aumentar Atletismo').disabled).toBe(false);
+  });
+});
+
+describe('LevelUpDialogComponent: exigência desfeita e volta aos Atributos', () => {
+  it('avança sem mandar as aptidões, para consertar no passo delas', async () => {
+    const t = await montar({ semTipos: true, pontos: [3, 3, 0], segunda: true });
+    await t.clicar('Aumentar Atributo 1');
+    await t.clicar('Salvar e avançar');
+    await t.clicar('Aumentar Atletismo');
+    await t.clicar('Aumentar Magia');
+    await t.clicar('Diminuir Atletismo');
+    await t.clicar('Concluir');
+    expect(screen.getByText(/Magia: requer Atletismo 2/)).toBeTruthy();
+    await t.clicar('Voltar');
+    expect(screen.queryByText(/Magia: requer/)).toBeNull();
+
+    await t.clicar(/avançar/i);
+
+    expect(screen.queryByRole('button', { name: 'Aumentar Magia' })).toBeTruthy();
+    expect(t.fichasApi.atualizarAptidoes).not.toHaveBeenCalled();
   });
 });

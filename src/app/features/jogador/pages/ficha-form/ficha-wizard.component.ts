@@ -1810,7 +1810,11 @@ export class FichaWizardComponent implements OnInit {
     if (this.ocupado() || this.travado() || destino === this.passo()) return;
     // Gravar pode criar o passo Equipamentos: o destino é o passo, não o número
     const onde = this.chaves()[destino - 1];
-    this.salvarEntao(() => this.mostrarChave(onde));
+    // Aptidão recusada por exigência só se conserta no passo dela
+    this.salvarEntao(
+      () => this.mostrarChave(onde),
+      () => this.exigenciaNaoCumprida() && this.chave() !== 'aptidoes' && this.mostrarChave('aptidoes'),
+    );
   }
 
   irParaChave(chave: ChavePasso): void {

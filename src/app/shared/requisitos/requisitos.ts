@@ -43,6 +43,13 @@ export function fraseDosRequisitos(requisitos: readonly AptidaoRequisito[] | und
 }
 
 /**
+ * O servidor manda `tem: 0` para a vantagem que a ficha não tem, sem dizer o tipo: é a opção
+ * que não aponta para aptidão e não termina em número, ou termina em "nível N".
+ */
+const semAVantagem = (a: { tem: number | null; texto: string; aptidaoConfigId: number | null }) =>
+  a.tem === 0 && a.aptidaoConfigId === null && (!/ \d+$/.test(a.texto) || / nível \d+$/.test(a.texto));
+
+/**
  * Uma frase por exigência não cumprida. A opção que é outra aptidão vale pela base que está
  * na tela; as demais, pelo que o servidor disse.
  */
@@ -58,7 +65,7 @@ export function faltando(
         : { ...a, tem: naTela, atendido: naTela >= (a.minimo ?? 1) };
     });
     if (!opcoes.length || opcoes.some((o) => o.atendido)) return [];
-    return [`Requer ${ouEntre(opcoes.map((o) => (o.tem === null ? o.texto : `${o.texto} (tem ${o.tem})`)))}`];
+    return [`Requer ${ouEntre(opcoes.map((o) => (o.tem === null || semAVantagem(o) ? o.texto : `${o.texto} (tem ${o.tem})`)))}`];
   });
 }
 
