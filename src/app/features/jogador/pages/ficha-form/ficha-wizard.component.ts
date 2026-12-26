@@ -277,6 +277,12 @@ const TOQUE_DUPLO_MS = 400;
       display: block;
     }
 
+    /* Folga para o quadro não encostar na borda quando a tela rola até ele */
+    [data-aviso-troca] {
+      display: block;
+      scroll-margin: 5rem 0;
+    }
+
     .casca {
       max-width: 1280px;
       margin: 0 auto;
@@ -438,8 +444,7 @@ const TOQUE_DUPLO_MS = 400;
               </p-message>
             }
             @if (chave() === 'quem' && !trocaComPerda() && (textoDaSaida() || pontosDaTroca())) {
-              <p-message data-aviso-troca severity="warn" icon="pi pi-exclamation-triangle" styleClass="w-full mb-3" role="status"
-                [style]="{ display: 'block', 'scroll-margin': '5rem 0' }">
+              <p-message data-aviso-troca severity="warn" icon="pi pi-exclamation-triangle" styleClass="w-full mb-3" role="status">
                 <div class="flex flex-column align-items-start gap-2">
                   @if (textoDaSaida(); as sai) {
                     <span>{{ sai }}</span>
