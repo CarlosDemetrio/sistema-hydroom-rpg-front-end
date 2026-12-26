@@ -177,6 +177,16 @@ export const routes: Routes = [
   },
   // Fora dos layouts: a folha impressa não tem menu nem topo para esconder
   {
+    path: 'jogos/:jogoId/ficha-vazia',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/jogador/pages/ficha-imprimir/ficha-vazia.component').then(m => m.FichaVaziaComponent)
+  },
+  {
+    path: 'fichas/vazia',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/jogador/pages/ficha-imprimir/ficha-vazia.component').then(m => m.FichaVaziaComponent)
+  },
+  {
     path: 'fichas/:id/imprimir',
     canActivate: [authGuard],
     loadComponent: () => import('./features/jogador/pages/ficha-imprimir/ficha-imprimir.component').then(m => m.FichaImprimirComponent)

@@ -33,6 +33,7 @@ import { AuthService } from '@services/auth.service';
 import { Ficha } from '@core/models';
 import { ehCompanheiro, miniaturaDoAvatar, npcTravado } from '@core/models/ficha.model';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
+import { BaixarFichaVaziaComponent } from '@shared/components/baixar-ficha-vazia.component';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
@@ -47,15 +48,18 @@ const MINIMO_PARA_BUSCA = 6;
   selector: 'app-fichas-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [VOLTAR_FECHA, BarraAcoesComponent, ButtonModule, CardModule, EmblemaComponent, EmptyStateComponent, FaixaComponent, InputTextModule, MenuModule, NgTemplateOutlet, SkeletonModule, TagModule],
+  imports: [VOLTAR_FECHA, BaixarFichaVaziaComponent, BarraAcoesComponent, ButtonModule, CardModule, EmblemaComponent, EmptyStateComponent, FaixaComponent, InputTextModule, MenuModule, NgTemplateOutlet, SkeletonModule, TagModule],
   // Só PrimeFlex: a aparência é a do PrimeNG
   template: `
     <div class="p-3 md:p-5" style="max-width: 1280px">
       <app-faixa class="block -mx-3 -mt-3 md:-mx-5 md:-mt-5 mb-3">
         <h1 titulo>Minhas fichas</h1>
-        @if (!tela.celular() && hasGame() && fichasProprias() > 0) {
-          <div acoes>
-            <p-button label="Nova ficha" icon="pi pi-plus" (onClick)="criarFicha()" />
+        @if (!tela.celular()) {
+          <div acoes class="flex flex-wrap gap-2">
+            <app-baixar-ficha-vazia />
+            @if (hasGame() && fichasProprias() > 0) {
+              <p-button label="Nova ficha" icon="pi pi-plus" (onClick)="criarFicha()" />
+            }
           </div>
         }
       </app-faixa>
@@ -183,6 +187,9 @@ const MINIMO_PARA_BUSCA = 6;
         </ul>
       }
 
+      @if (tela.celular()) {
+        <app-baixar-ficha-vazia class="block mt-3" />
+      }
       @if (tela.celular() && temBarra()) {
         <app-barra-acoes [principal]="acaoCriar()" />
       }
