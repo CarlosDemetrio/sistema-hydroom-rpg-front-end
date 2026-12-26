@@ -334,3 +334,38 @@ describe('FichaHistoricoXpComponent', () => {
     expect(screen.queryByRole('button', { name: /^Corrigir/ })).toBeNull();
   });
 });
+
+describe('FichaHistoricoXpComponent: informados', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('mostra o informado, mesmo sem linha de XP, e nada para desfazer', async () => {
+    const view = await render(FichaHistoricoXpComponent, {
+      detectChangesOnRender: false,
+      providers: [
+        provideHttpClient(), provideHttpClientTesting(),
+        { provide: TelaCelular, useValue: { celular: signal(false), deitado: signal(false) } },
+        { provide: ToastService, useValue: {} },
+      ],
+      configureTestBed: (tb) => {
+        tb.overrideComponent(FichaHistoricoXpComponent, {
+          remove: { imports: [AjudaComponent] }, add: { imports: [AjudaDubleComponent] },
+        });
+      },
+    });
+    setSignalInput(view.fixture.componentInstance, 'fichaId', 7);
+    setSignalInput(view.fixture.componentInstance, 'temEtapas', true);
+    view.fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    fireEvent.click(screen.getByRole('button', { name: /Histórico de XP/ }));
+    http.expectOne(URL_XP).flush({ xp: 0, nivel: 1, xpSemRegistro: 0, lancamentos: [] });
+    http.expectOne('/api/v1/fichas/7/renascimentos').flush([
+      { id: 2, tipo: 'RENASCIMENTO', numero: 3, informado: true },
+      { id: 1, tipo: 'RENASCIMENTO', numero: 2, informado: true, desfeitoEm: '2026-12-26T10:00:00' },
+    ]);
+    view.fixture.detectChanges();
+
+    expect(document.body.textContent).toContain('3 renascimentos informados');
+    expect(document.body.textContent).not.toContain('2 renascimentos informados');
+    expect(screen.queryByRole('button', { name: /Desfazer/ })).toBeNull();
+  });
+});

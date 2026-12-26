@@ -192,6 +192,13 @@ export interface AtoDeRenascimento {
   lancamentoXpId?: number | null;
   lancamentoXpDesfeitoId?: number | null;
   podeDesfazer?: boolean;
+  /** Feito fora do aplicativo: `numero` é o total daquele tipo e não se desfaz */
+  informado?: boolean;
+  criadoEm?: string;
+  autorNome?: string;
+  /** Do informado: o que o Mestre digitou por cima do calculado */
+  pontosAptidaoDigitados?: number | null;
+  pontosVantagemDigitados?: number | null;
 }
 
 /**
@@ -705,7 +712,7 @@ export interface CorrecaoXpResposta {
   lancamento: XpLancamento | null;
 }
 
-/** PUT /fichas/{id}/renascimentos/anteriores. `outros` e `bonus` são proposta da tela */
+/** PUT /fichas/{id}/renascimentos/anteriores */
 export interface AnterioresDto {
   renascimentos: number;
   ascensoes: number;
@@ -729,4 +736,6 @@ export interface AnterioresResposta {
   essenciaTotal: number | null;
   ameacaTotal: number | null;
   avisos: string[];
+  pontosAptidaoDigitados?: number | null;
+  pontosVantagemDigitados?: number | null;
 }

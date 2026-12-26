@@ -143,6 +143,7 @@ import { menos } from '@shared/sinal-de-menos';
       @if (ficha() && !npcDeOutro()) {
         <app-ficha-historico-xp
           [fichaId]="ficha()!.id"
+          [temEtapas]="!!(resumo().renascimento?.renascimentos || resumo().renascimento?.ascensoes)"
           [isMestre]="isMestre() && !xpDoDono()"
           [encerrada]="ficha()!.status === 'MORTA' || ficha()!.status === 'ABANDONADA'"
           [recarregar]="recarregar()"
