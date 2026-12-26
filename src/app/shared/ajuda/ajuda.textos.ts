@@ -364,6 +364,11 @@ export const AJUDA = {
     texto: 'Diz se o modelo é mais físico ou mágico, para achar mais rápido.',
     exemplo: '2 modelos "Médio", um de cada foco.',
   },
+  'npc.tela': {
+    titulo: 'NPCs',
+    texto: 'São os personagens que o Mestre controla: vilões, aliados e monstros. Cada um tem ficha própria, igual à de um jogador.',
+    exemplo: '1 chefe e 3 guardas prontos antes da sessão.',
+  },
   'npc.visivel': {
     titulo: 'Visível para os jogadores',
     texto: 'Desligado, só você vê os detalhes. Ligado, os jogadores veem o resumo do NPC.',

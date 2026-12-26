@@ -131,6 +131,20 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
   ],
   providers: [ConfirmationService, BonusNaLinhaService],
   styles: `
+    .abrir-ficha {
+      min-height: 44px;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+    .abrir-ficha:focus-visible {
+      outline: 2px solid var(--p-primary-color);
+      outline-offset: 2px;
+    }
     /* Toque: px, porque a fonte raiz é de 14 px */
     :host ::ng-deep .p-fieldset-toggle-button {
       min-height: 44px;
@@ -139,7 +153,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
   template: `
     <div class="p-3 md:p-4">
 
-      <app-page-header title="NPCs" backRoute="/mestre/jogos" class="-mx-3 -mt-3 md:-mx-4 md:-mt-4 mb-3">
+      <app-page-header title="NPCs" ajuda="npc.tela" backRoute="/mestre/jogos" class="-mx-3 -mt-3 md:-mx-4 md:-mt-4 mb-3">
         <p-button
           acoes
           label="Novo NPC"
@@ -280,7 +294,9 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                   <div class="flex align-items-center gap-2">
                     <app-emblema [nome]="npc.nome" [foto]="foto(npc)" />
                     <span class="flex flex-column" style="overflow-wrap: anywhere">
-                      <span>{{ npc.nome }}</span>
+                      <button type="button" class="abrir-ficha" [attr.aria-label]="'Ver ficha de ' + npc.nome" (click)="verFicha(npc.id)">
+                        {{ npc.nome }} <i class="pi pi-angle-right text-sm" aria-hidden="true"></i>
+                      </button>
                       @if (npc.titulo) {
                         <span class="text-sm font-normal text-color-secondary">{{ npc.titulo }}</span>
                       }
