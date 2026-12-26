@@ -135,7 +135,9 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
         @if (cheias(); as frase) {
           <p class="mt-0 mb-1 font-semibold">{{ frase }}</p>
         }
-        <p class="mt-0 mb-2" data-testid="efeito">{{ efeito() }}</p>
+        @if (efeito()) {
+          <p class="mt-0 mb-2" data-testid="efeito">{{ efeito() }}</p>
+        }
         @if (agora(); as atual) {
           <p class="mt-0 mb-2" role="status">{{ atual }}</p>
         }
@@ -413,13 +415,16 @@ export class LevelUpDialogComponent implements OnInit {
     () => this.partes.ligada('ESSENCIA', this.jogoId()) && !!this.previa()?.essencia,
   );
 
-  /** Vida e essência antes e depois, e os ímpetos que a distribuição mudou */
+  /** Só o que a distribuição mudou: vida, essência e ímpetos, antes e depois */
   protected readonly efeito = computed(() => {
     const antes = this.inicio()?.snapshot;
     const depois = this.previa();
     if (!antes || !depois) return '';
-    const partes = [`Vida máxima ${antes.vida.vidaTotal} → ${depois.vida.vidaTotal}`];
-    if (this.comEssencia() && antes.essencia && depois.essencia) {
+    const partes: string[] = [];
+    if (antes.vida.vidaTotal !== depois.vida.vidaTotal) {
+      partes.push(`Vida máxima ${antes.vida.vidaTotal} → ${depois.vida.vidaTotal}`);
+    }
+    if (this.comEssencia() && antes.essencia && depois.essencia && antes.essencia.total !== depois.essencia.total) {
       partes.push(`Essência máxima ${antes.essencia.total} → ${depois.essencia.total}`);
     }
     const decimal = (n: number) => menos(n.toLocaleString('pt-BR'));
