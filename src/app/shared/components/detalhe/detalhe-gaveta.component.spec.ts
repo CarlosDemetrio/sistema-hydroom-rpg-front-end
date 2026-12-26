@@ -9,6 +9,9 @@ import { registrarInputs, registrarOutputs, setInput } from '../distribuidor-pon
 import { DetalheConteudoComponent } from './detalhe-conteudo.component';
 import { DetalheGavetaComponent } from './detalhe-gaveta.component';
 import { FonteDetalheService } from './fonte-detalhe.service';
+import { registrarPreco } from '@shared/preco/moedas.testing';
+
+registrarPreco();
 
 registrarInputs(DetalheCadastroComponent, ['nome', 'imagem', 'descricao']);
 registrarInputs(DetalheConteudoComponent, ['detalhe', 'comLigacoes']);
@@ -83,6 +86,115 @@ describe('DetalheGavetaComponent', () => {
     tocar('Vantagem: Fúria');
     tocar('Voltar para Visão');
     expect(titulo()).toBe('Visão');
+  });
+
+  it('kit: a peça abre o item e "Voltar" leva de volta ao kit', () => {
+    const corda = { id: 5, nome: 'Corda', raridadeNome: 'Comum', tipoNome: 'Aventura', peso: 5, valor: 2, tags: [] };
+    TestBed.overrideProvider(FonteDetalheService, { useValue: {
+      regras: () => of({ itens: [corda] }), item: () => of({ ...corda, efeitos: [], requisitos: [], nivelMinimo: 1, descricao: 'De cânhamo' }),
+    } });
+    const peca = (itemConfigId: number, nome: string) => ({ itemConfigId, nome, quantidade: 2, peso: 5, valor: 2 });
+    const kit = { id: 1, nome: 'Viajante', pesoTotal: 10, valorTotal: 4, jogadorPodeAbrir: true, pecas: [peca(5, 'Corda'), peca(6, 'Sumido')] };
+    abrir(0);
+    setInput(fixture.componentInstance, 'tipo', 'kit');
+    setInput(fixture.componentInstance, 'linhas', [kit]);
+    setInput(fixture.componentInstance, 'itens', [kit]);
+    atualizar();
+    // Fora do catálogo não há o que abrir, mas o desenho e o nome ficam
+    expect(botao('2× Sumido')).toBeUndefined();
+    expect(tela().textContent).toContain('2× Sumido');
+    expect(tela().querySelectorAll('section app-icone-item')).toHaveLength(2);
+    tocar('2× Corda');
+    expect(titulo()).toBe('Corda');
+    expect(tela().textContent).toContain('De cânhamo');
+    tocar('Voltar para Viajante');
+    expect(titulo()).toBe('Viajante');
+  });
+
+  it('sobreposta: é gaveta até no computador, com as moedas e o papel de quem lê', () => {
+    const espada = { id: 5, nome: 'Espada', raridadeNome: 'Comum', tipoNome: 'Arma', peso: 1, valor: 250, tags: [] };
+    const requisitos = [{ id: 1, tipo: 'VANTAGEM', alvo: 'Segredo do Mestre' }];
+    TestBed.overrideProvider(FonteDetalheService, { useValue: {
+      regras: () => of({ vantagens: [], moedas: [{ id: 1, nome: 'Prata', valorBase: 1, precoCatalogo: true }, { id: 2, nome: 'Ouro', valorBase: 100 }] }),
+      item: () => of({ ...espada, efeitos: [], requisitos, nivelMinimo: 1 }),
+    } });
+    abrir(0, false);
+    const c = fixture.componentInstance;
+    for (const [nome, valor] of Object.entries({ tipo: 'item', linhas: [espada], itens: [espada], sobreposta: true, jogador: true })) setInput(c, nome, valor);
+    atualizar();
+    expect(tela().querySelector('aside')).toBeNull();
+    const texto = document.querySelector('.p-drawer')!.textContent!.replace(/\s+/g, ' ');
+    expect(texto).toMatch(/2 Ouro/);
+    expect(texto).toMatch(/50 Prata/);
+    expect(texto).toContain('Uma vantagem que só o Mestre concede.');
+    expect(texto).not.toContain('Segredo do Mestre');
+    fixture.destroy();
+  });
+
+  describe('o "voltar" do celular', () => {
+    const cabeca = () => document.querySelector('.p-drawer h2')?.textContent?.trim();
+    const assentar = async () => {
+      for (let i = 0; i < 3; i++) {
+        await new Promise((r) => setTimeout(r, 60));
+        atualizar();
+      }
+    };
+    const seguir = async (nome: string) => {
+      [...document.querySelectorAll<HTMLButtonElement>('.p-drawer button')]
+        .find((b) => b.textContent?.trim().startsWith(nome))!.click();
+      await assentar();
+    };
+    const voltar = async () => { window.history.back(); await assentar(); };
+    const marca = () => window.history.state?.sobreposto ?? 0;
+    const cadeia = [vantagem(1, 'Visão', [2, 'Fúria']), vantagem(2, 'Fúria', [3, 'Calma']), vantagem(3, 'Calma', [1, 'Visão'])];
+
+    async function abrirGaveta() {
+      window.history.replaceState(null, '');
+      larga.set(false);
+      TestBed.overrideProvider(FonteDetalheService, { useValue: { regras: () => of({ vantagens: cadeia }) } });
+      abrir(0);
+      setInput(fixture.componentInstance, 'linhas', cadeia);
+      setInput(fixture.componentInstance, 'itens', cadeia);
+      fixture.componentInstance.fechou.subscribe(() => setInput(fixture.componentInstance, 'indice', null));
+      await assentar();
+    }
+    afterEach(() => fixture.destroy());
+
+    it('desfaz uma ligação por vez e só no fim fecha', async () => {
+      await abrirGaveta();
+      await seguir('Vantagem: Fúria');
+      await seguir('Vantagem: Calma');
+      expect(cabeca()).toBe('Calma');
+      expect(marca()).toBe(3);
+      await voltar();
+      expect(cabeca()).toBe('Fúria');
+      await voltar();
+      expect(cabeca()).toBe('Visão');
+      expect(marca()).toBe(1);
+      await voltar();
+      expect(fixture.componentInstance.indice()).toBeNull();
+      expect(marca()).toBe(0);
+    });
+
+    it('voltar pelo botão da tela ou fechar pelo X não deixa "voltar" sobrando', async () => {
+      await abrirGaveta();
+      await seguir('Vantagem: Fúria');
+      await seguir('Voltar para Visão');
+      expect(marca()).toBe(1);
+      await seguir('Vantagem: Fúria');
+      document.querySelector<HTMLButtonElement>('.p-drawer button[aria-label="Fechar"]')!.click();
+      await assentar();
+      expect(fixture.componentInstance.indice()).toBeNull();
+      expect(marca()).toBe(0);
+    });
+
+    it('no painel ao lado da lista não cria entrada', async () => {
+      window.history.replaceState(null, '');
+      abrir(0);
+      tocar('Vantagem: Fúria');
+      await assentar();
+      expect(marca()).toBe(0);
+    });
   });
 
   it('na gaveta, Editar fecha antes de emitir', () => {

@@ -46,6 +46,13 @@ export class ConfigLoadState {
     this.ordensDescartadas.update((n) => n + 1);
   }
 
+  /** Conta as trocas de jogo com a tela aberta: a lista passa a ser outra */
+  readonly trocasDeJogo = signal(0);
+
+  jogoTrocou(): void {
+    this.trocasDeJogo.update((n) => n + 1);
+  }
+
   iniciou(parte: ParteDaCarga = 'itens'): void {
     this.esquecer(parte);
     if (parte === 'itens') this.carregando.set(true);

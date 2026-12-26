@@ -10,6 +10,7 @@ import { PropostaIaResumo } from '@core/models/proposta-ia.model';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { registrarInputs, registrarOutputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
+import { paginador } from '@shared/paginacao/paginador.testing';
 import { PropostasIaComponent } from './propostas-ia.component';
 
 const linha = (id: number, extra: Partial<PropostaIaResumo> = {}): PropostaIaResumo => ({
@@ -70,5 +71,30 @@ describe('Histórico de propostas da IA', () => {
   it('sem propostas, diz para que serve', async () => {
     await abrir([]);
     expect(screen.getByText('Nenhuma proposta ainda')).toBeTruthy();
+  });
+
+  it('a página pedida deixou de existir: vai para a última que existe (FE-178)', async () => {
+    const { fixture } = await render(PropostasIaComponent, {
+      providers: [
+        provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+        { provide: CurrentGameService, useValue: { currentGameId: signal(7), currentGame: signal({ nome: 'Campanha' }) } },
+      ],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const t = paginador(fixture);
+    const responder = async (pagina: string, ids: number[], totalElements: number) => {
+      http.expectOne((r) => r.url.endsWith('/jogos/7/ia/propostas') && r.params.get('page') === pagina)
+        .flush({ content: ids.map((id) => linha(id)), totalElements });
+      await t.assentar();
+    };
+    await responder('0', [1, 2], 80);
+    await t.irPara(4);
+
+    await responder('3', [], 22);
+    await responder('1', [21, 22], 22);
+
+    expect(t.atual()).toBe('2');
+    expect(screen.getByRole('button', { name: 'Abrir a proposta 22, de IA 22' })).toBeTruthy();
+    http.verify();
   });
 });

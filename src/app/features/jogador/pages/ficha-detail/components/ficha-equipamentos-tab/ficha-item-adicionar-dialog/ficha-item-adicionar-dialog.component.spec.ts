@@ -17,6 +17,9 @@ import { DetalheCadastroComponent } from '@shared/components/detalhe-cadastro/de
 import { DetalheConteudoComponent } from '@shared/components/detalhe/detalhe-conteudo.component';
 import { FonteDetalheService } from '@shared/components/detalhe/fonte-detalhe.service';
 import { registrarInputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+import { registrarPreco } from '@shared/preco/moedas.testing';
+
+registrarPreco();
 
 registrarInputs(DetalheCadastroComponent, ['nome', 'imagem', 'descricao']);
 registrarInputs(DetalheConteudoComponent, ['detalhe', 'comLigacoes']);
@@ -267,6 +270,36 @@ describe('FichaItemAdicionarDialogComponent', () => {
     botao('Cancelar', rodape())!.click();
 
     expect(fixture.componentInstance.visivel()).toBe(false);
+  });
+
+  it.each([['com um item escolhido', false], ['em item próprio', true]])('o "voltar" do celular, %s, volta à lista e só depois fecha', async (_nome, proprio) => {
+    window.history.replaceState(null, '');
+    const { fixture, atualizar } = await montar(true);
+    const comp = fixture.componentInstance as any;
+    const assentar = async () => {
+      for (let i = 0; i < 3; i++) {
+        await new Promise((r) => setTimeout(r, 60));
+        await atualizar();
+      }
+    };
+    await assentar();
+    if (proprio) {
+      comp.abrirProprio();
+      comp.proprioNome.set('Lanterna torta');
+    } else opcao('Espada longa').click();
+    await assentar();
+    expect(botao('Outro item', conteudo())).toBeDefined();
+
+    window.history.back();
+    await assentar();
+    expect(comp.visivel()).toBe(true);
+    expect(opcao('Espada longa')).toBeDefined();
+    // Quem voltou sem querer não perde o que escreveu
+    if (proprio) expect(comp.proprioNome()).toBe('Lanterna torta');
+
+    window.history.back();
+    await assentar();
+    expect(comp.visivel()).toBe(false);
   });
 
   it('"Outro item" durante o envio volta à lista e avisa que o envio ficou para trás (FE-175)', async () => {
@@ -558,6 +591,59 @@ describe('FichaItemAdicionarDialogComponent: kits', () => {
     await nosKits(true);
     expect(botao('Adicionar kit')!.disabled).toBe(false);
     expect(textoDe(conteudo())).not.toContain('Só o Mestre:');
+  });
+
+  it('tocar numa peça mostra o detalhe do item, e voltar deixa o kit aberto', async () => {
+    const pedidos = vi.fn();
+    const { fixture, atualizar } = await nosKits();
+    fixture.componentInstance.adicionarItem.subscribe(pedidos);
+    api.listItens.mockClear();
+    botao('Lâmina antiga')!.click();
+    await atualizar();
+    expect(textoDe(conteudo())).toContain('Lâmina antiga');
+    expect(textoDe(conteudo())).toContain('Rara');
+    expect(fonte.item).toHaveBeenLastCalledWith(1, 2);
+    expect(document.querySelector('app-detalhe-conteudo')).not.toBeNull();
+    // Só para ver: nada aqui adiciona a peça solta
+    expect(document.querySelector('#quantidadeItem')).toBeNull();
+    expect(botao('Adicionar à mochila')).toBeUndefined();
+
+    botao('Voltar para Kit do Viajante')!.click();
+    await atualizar();
+    expect(botao('Adicionar kit')).toBeDefined();
+    expect(pedidos).not.toHaveBeenCalled();
+  });
+
+  it('o "voltar" do celular vai da peça ao kit, e só depois fecha', async () => {
+    window.history.replaceState(null, '');
+    const { fixture, atualizar } = await nosKits();
+    const assentar = async () => {
+      for (let i = 0; i < 3; i++) {
+        await new Promise((r) => setTimeout(r, 60));
+        await atualizar();
+      }
+    };
+    await assentar();
+    botao('Espada longa')!.click();
+    await assentar();
+    expect(botao('Voltar para Kit do Viajante')).toBeDefined();
+
+    window.history.back();
+    await assentar();
+    expect(fixture.componentInstance.visivel()).toBe(true);
+    expect(botao('Adicionar kit')).toBeDefined();
+
+    window.history.back();
+    await assentar();
+    expect(fixture.componentInstance.visivel()).toBe(false);
+  });
+
+  it('peça que não carregou no catálogo aparece, mas não vira botão', async () => {
+    api.listItens = vi.fn(() => of({ content: [item(1, 'Espada longa')], totalElements: 1 }));
+    await nosKits();
+    expect(textoDe(conteudo())).toContain('Lâmina antiga');
+    expect(botao('Lâmina antiga')).toBeUndefined();
+    expect(botao('Espada longa')).toBeDefined();
   });
 
   it('mostra a conta do peso; passar do limite avisa e deixa seguir', async () => {

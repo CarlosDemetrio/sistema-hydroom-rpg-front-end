@@ -40,6 +40,7 @@ describe('NpcTagsComponent', () => {
     const t = await montar();
     expect(t.api.listNpcs).toHaveBeenCalledWith(10);
     expect(t.fixture.nativeElement.textContent).toContain('Cidade X');
+    expect(t.fixture.nativeElement.textContent).toContain('Ex.: Cidade de Pedravale, Clã do Norte, Família Dorn.');
     expect(t.fixture.nativeElement.textContent).toContain('Só o Mestre vê.');
   });
 

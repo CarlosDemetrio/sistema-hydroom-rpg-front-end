@@ -155,8 +155,8 @@ export class FichasApiService {
    * GET /api/v1/fichas/{id}
    * Busca ficha por ID.
    */
-  getFicha(id: number): Observable<Ficha> {
-    return this.http.get<Ficha>(`${this.baseUrl}/fichas/${id}`);
+  getFicha(id: number, context?: HttpContext): Observable<Ficha> {
+    return this.http.get<Ficha>(`${this.baseUrl}/fichas/${id}`, { context });
   }
 
   /**
@@ -258,10 +258,10 @@ export class FichasApiService {
    * Concede XP a uma ficha (Mestre only).
    * A quantidade informada é somada ao XP atual pelo backend.
    */
-  concederXp(fichaId: number, quantidade: number, motivo?: string): Observable<FichaResumo> {
+  concederXp(fichaId: number, quantidade: number, motivo?: string, context?: HttpContext): Observable<FichaResumo> {
     const texto = motivo?.trim();
     return this.http.put<FichaResumo>(`${this.baseUrl}/fichas/${fichaId}/xp`,
-      { xp: quantidade, ...(texto && { motivo: texto }) });
+      { xp: quantidade, ...(texto && { motivo: texto }) }, { context });
   }
 
   /** Mestre ou dono da ficha; NPC só Mestre. */
@@ -363,8 +363,8 @@ export class FichasApiService {
 
   // ==================== AJUSTES DO MESTRE ====================
 
-  listarAjustes(fichaId: number): Observable<FichaAjuste[]> {
-    return this.http.get<FichaAjuste[]>(`${this.baseUrl}/fichas/${fichaId}/ajustes`);
+  listarAjustes(fichaId: number, context?: HttpContext): Observable<FichaAjuste[]> {
+    return this.http.get<FichaAjuste[]>(`${this.baseUrl}/fichas/${fichaId}/ajustes`, { context });
   }
 
   criarAjuste(fichaId: number, dto: FichaAjusteDto, context?: HttpContext): Observable<FichaAjuste> {

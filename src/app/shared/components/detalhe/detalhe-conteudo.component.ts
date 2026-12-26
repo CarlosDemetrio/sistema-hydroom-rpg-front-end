@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
 import { SkeletonModule } from 'primeng/skeleton';
 import { DetalheCadastroComponent } from '../detalhe-cadastro/detalhe-cadastro.component';
 import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
+import { PrecoComponent } from '@shared/preco/preco.component';
 import { Detalhe, Ligacao } from './detalhe.model';
 
 /** Só desenha o detalhe: imagem, descrição e seções. */
@@ -9,7 +10,7 @@ import { Detalhe, Ligacao } from './detalhe.model';
   selector: 'app-detalhe-conteudo',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DetalheCadastroComponent, IconeItemComponent, SkeletonModule],
+  imports: [DetalheCadastroComponent, IconeItemComponent, PrecoComponent, SkeletonModule],
   styles: `
     :host { display: block; overflow-wrap: anywhere; }
     .ligacao {
@@ -40,9 +41,19 @@ import { Detalhe, Ligacao } from './detalhe.model';
             @for (linha of secao.linhas; track $index) {
               @if (comLigacoes() && linha.ligacao; as ligacao) {
                 <button type="button" class="ligacao flex align-items-center gap-2 w-full" (click)="abrir.emit(ligacao)">
+                  @if (linha.desenho; as desenho) {
+                    <app-icone-item [imagem]="desenho.imagem" [icone]="desenho.icone" />
+                  }
                   <span class="flex-1">{{ linha.texto }}</span>
                   <i class="pi pi-angle-right" aria-hidden="true"></i>
                 </button>
+              } @else if (linha.preco; as preco) {
+                <p class="m-0">{{ preco.rotulo }}: <app-preco [valor]="preco.valor" [moedas]="preco.moedas" /></p>
+              } @else if (linha.desenho; as desenho) {
+                <p class="m-0 flex align-items-center gap-2">
+                  <app-icone-item [imagem]="desenho.imagem" [icone]="desenho.icone" />
+                  <span class="flex-1">{{ linha.texto }}</span>
+                </p>
               } @else {
                 <p class="m-0">{{ linha.texto }}</p>
               }

@@ -13,6 +13,7 @@ import { ConfigApiService } from '@core/services/api/config-api.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
 import { precoEmMoedas } from '@shared/preco/preco-em-moedas';
+import { PrecoComponent } from '@shared/preco/preco.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /** Passado isto sem resposta, a janela deixa de prender */
@@ -41,6 +42,7 @@ const PRECO_ARREDONDADO = /Preço arredondado para (\d+) .*\.$/;
     MessageModule,
     SkeletonModule,
     IconeItemComponent,
+    PrecoComponent,
   ],
   styles: `
     button[pButton] { min-height: 44px; }
@@ -123,6 +125,9 @@ const PRECO_ARREDONDADO = /Preço arredondado para (\d+) .*\.$/;
                         <span class="flex flex-column flex-1 min-w-0">
                           <span class="font-semibold">{{ item.nome }}</span>
                           <span class="text-sm text-color-secondary">{{ apoio(item) }}</span>
+                          @if (item.preco !== null) {
+                            <app-preco class="text-sm" [valor]="item.preco" [moedas]="moedas()" />
+                          }
                           @if (item.situacao === 'APAGADO') {
                             <span class="text-sm">Você apagou este. Marcar traz de volta como estava.</span>
                           }
@@ -248,8 +253,7 @@ export class TrazerItensPadraoComponent implements OnInit {
   }
 
   protected apoio(item: ItemDoPadrao): string {
-    const preco = item.preco === null ? '' : precoEmMoedas(item.preco, this.moedas());
-    return [item.tipo, item.raridade, preco].filter(Boolean).join(' · ');
+    return [item.tipo, item.raridade].filter(Boolean).join(' · ');
   }
 
   protected legivel(aviso: string): string {

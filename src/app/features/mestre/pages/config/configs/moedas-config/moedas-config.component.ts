@@ -73,6 +73,7 @@ const numero = (valor: number) => valor.toLocaleString('pt-BR');
         [abertoId]="detalheId()"
         (onDetalhe)="abrirDetalhe($event)"
         [titulo]="'Moedas'"
+        ajuda="config.moeda.tela"
         [subtitulo]="'O dinheiro do jogo e quanto cada moeda vale.'"
         [labelNovo]="'Nova moeda'"
         [items]="linhas()"

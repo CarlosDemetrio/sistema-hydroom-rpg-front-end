@@ -109,6 +109,21 @@ export const AJUDA = {
     texto: 'É o catálogo que alimenta a mochila dos personagens. Um item equipado pode somar em valores da ficha.',
     exemplo: 'um anel de +1 em Força leva Força de 10 para 11.',
   },
+  'config.kit.tela': {
+    titulo: 'Kits de aventureiro',
+    texto: 'Um kit põe várias coisas na mochila de uma vez, cada uma como item separado. O preço é a soma das peças e serve de referência: nada sai da carteira.',
+    exemplo: 'corda, cantil e 2 tochas entram como itens soltos, que dá para gastar um a um.',
+  },
+  'config.kit.forca': {
+    titulo: 'Quem consegue carregar',
+    texto: 'É o menor valor do atributo de carga que aguenta o peso do kit com a mochila vazia. O que o personagem já leva conta à parte.',
+    exemplo: 'com 8 kg por ponto de Força, um kit de 15 kg cabe em quem tem Força 2.',
+  },
+  'config.moeda.tela': {
+    titulo: 'Moedas',
+    texto: 'São o dinheiro dos personagens e a medida do preço dos itens. Cada moeda vale uma quantidade da anterior na lista.',
+    exemplo: 'com 100 Bronze por Prata, 250 Bronze são 2 Prata e 50 Bronze.',
+  },
   'config.companheiroModelo.tela': {
     titulo: 'Modelos de companheiro',
     texto: 'Cadastre um animal ou capanga uma vez e crie quantos quiser. Mudar o modelo vale para os próximos.',
@@ -116,8 +131,13 @@ export const AJUDA = {
   },
   'config.npcDificuldade.tela': {
     titulo: 'Dificuldades de NPC',
-    texto: 'São modelos prontos de atributos para criar NPCs depressa. Ao escolher um, os valores são preenchidos e você ainda pode mudar.',
-    exemplo: '"Médio" preenche 5 em Força e 5 em Vigor.',
+    texto: 'São modelos para criar NPCs depressa. Cada um segue a tabela por nível e etapa, numa porcentagem, ou tem valores fixos. Os campos são preenchidos e você ainda pode mudar.',
+    exemplo: '"Médio", com 100%, dá a um NPC de nível 20 os pontos de um personagem de nível 20.',
+  },
+  'config.npcDificuldade.tabela': {
+    titulo: 'Tabela por nível e etapa',
+    texto: 'Quantos pontos tem um personagem de cada nível e etapa. A dificuldade usa uma porcentagem disso.',
+    exemplo: 'Nível 20 tem 60 pontos. O Chefe, com 200%, recebe 120.',
   },
   'config.ordemExibicao': {
     titulo: 'Ordem de exibição',
@@ -341,13 +361,18 @@ export const AJUDA = {
   },
   'npc.dificuldade': {
     titulo: 'Dificuldade',
-    texto: 'Preenche os atributos com um modelo pronto. Você pode mudar cada valor antes de criar.',
-    exemplo: '"Médio" preenche 5 em Força.',
+    texto: 'Preenche os valores conforme o nível e a etapa escolhidos. Você pode mudar cada um antes de criar.',
+    exemplo: '"Chefe" no nível 20 vem mais forte que "Chefe" no nível 10.',
   },
   'config.npcDificuldade.foco': {
     titulo: 'Foco',
     texto: 'Diz se o modelo é mais físico ou mágico, para achar mais rápido.',
     exemplo: '2 modelos "Médio", um de cada foco.',
+  },
+  'npc.tela': {
+    titulo: 'NPCs',
+    texto: 'São os personagens que o Mestre controla: vilões, aliados e monstros. Cada um tem ficha própria, igual à de um jogador.',
+    exemplo: '1 chefe e 3 guardas prontos antes da sessão.',
   },
   'npc.visivel': {
     titulo: 'Visível para os jogadores',

@@ -12,8 +12,10 @@ import { AptidaoConfig } from '@core/models/aptidao-config.model';
 import { DadoProspeccaoConfig } from '@core/models/config.models';
 import { HabilidadeConfig } from '@core/models/habilidade-config.model';
 import { ItemConfigResponse, ItemConfigResumo } from '@core/models/item-config.model';
+import { KitConfig } from '@core/models/kit-config.model';
 import { MoedaConfig } from '@core/models/moeda-config.model';
 import { GAVETA } from '@shared/gaveta/gaveta';
+import { passosNoVoltar } from '@shared/voltar-fecha/passos-no-voltar';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { AberturaDoDetalhe } from './abertura-automatica';
 import { TelaCelular } from '../barra-acoes/tela-celular.service';
@@ -36,6 +38,7 @@ import { detalheSimples } from './detalhe-simples';
 import { detalheClasse } from './detalhe-classe';
 import { detalheHabilidade } from './detalhe-habilidade';
 import { detalheItem } from './detalhe-item';
+import { detalheKit } from './detalhe-kit';
 import { detalheRaca } from './detalhe-raca';
 import { detalheVantagem } from './detalhe-vantagem';
 import { ContextoDetalhe, DadosDaTela, Detalhe, Ligacao, TipoDetalhe } from './detalhe.model';
@@ -49,6 +52,7 @@ const MONTADORES: Partial<Record<TipoDetalhe, Montador>> = {
   raca: (r: Raca, c) => detalheRaca(r, c),
   classe: (r: ClassePersonagem, c) => detalheClasse(r, c),
   item: (r: ItemConfigResumo, c) => detalheItem(r, c),
+  kit: (r: KitConfig, c) => detalheKit(r, c),
   habilidade: (r: HabilidadeConfig, c) => detalheHabilidade(r, c),
   atributo: (r, c) => detalheAtributo(r, c),
   tipoAptidao: (r, c) => detalheTipoAptidao(r, c),
@@ -82,6 +86,7 @@ function registroDe(dados: DadosRegras | null, { tipo, id }: Ligacao): { id: num
     classe: dados?.classes,
     aptidao: dados?.aptidoes,
     tipoAptidao: dados?.tiposAptidao,
+    item: dados?.itens as ItemConfigResumo[] | undefined,
   };
   const lista = listas[tipo];
   return lista?.find((r) => r.id === id);
@@ -117,7 +122,7 @@ function registroDe(dados: DadosRegras | null, { tipo, id }: Ligacao): { id: num
     h2 { overflow-wrap: anywhere; }
   `,
   template: `
-    @if (!tela.larga()) {
+    @if (!aoLado()) {
       <!-- Encolheu com o que abriu sozinho: fecha sem passar pela gaveta -->
       @if (!abertura.sozinho()) {
       <p-drawer
@@ -221,12 +226,17 @@ export class DetalheGavetaComponent {
   editando = input(false);
   moedas = input<MoedaConfig[]>([]);
   daTela = input<DadosDaTela>();
+  /** Fora de uma lista de cadastro: gaveta em qualquer largura, por cima do que está aberto */
+  sobreposta = input(false);
+  /** Quem lê é jogador: o que só o Mestre sabe fica sem nome */
+  jogador = input(false);
 
   indiceMudou = output<number>();
   editar = output<any>();
   fechou = output<void>();
 
   protected readonly tela = inject(TelaCelular);
+  protected readonly aoLado = computed(() => this.tela.larga() && !this.sobreposta());
   protected readonly abertura = inject(AberturaDoDetalhe);
   private readonly document = inject(DOCUMENT);
   private readonly fonte = inject(FonteDetalheService);
@@ -256,7 +266,8 @@ export class DetalheGavetaComponent {
       porNivel: this.partes.modoCusto(jogoId) === 'POR_NIVEL',
       ligada: (parte) => this.partes.ligada(parte, jogoId),
       podeEditar: this.podeEditar(),
-      moedas: this.moedas(),
+      jogador: this.jogador(),
+      moedas: this.moedas().length ? this.moedas() : ((this.dados() as { moedas?: MoedaConfig[] } | null)?.moedas ?? []),
       tela: this.daTela(),
       ...this.extra(),
     };
@@ -280,7 +291,7 @@ export class DetalheGavetaComponent {
       secoes: detalhe.secoes.map((s) => ({
         ...s,
         linhas: s.linhas?.map((l) =>
-          l.ligacao && !this.abre(l.ligacao) ? { texto: l.texto } : l,
+          l.ligacao && !this.abre(l.ligacao) ? { texto: l.texto, desenho: l.desenho } : l,
         ),
       })),
     };
@@ -303,6 +314,9 @@ export class DetalheGavetaComponent {
   private toqueAtendido = 0;
 
   constructor() {
+    // Ao lado da lista o painel não entra no "voltar"
+    passosNoVoltar(() => (this.aberta() && !this.aoLado() ? this.pilha().length : 0), () => this.voltar());
+
     // Cada abertura relê: o guardado fica velho logo depois de uma edição
     effect((limpar) => {
       const jogoId = this.jogoId();
@@ -434,7 +448,7 @@ export class DetalheGavetaComponent {
   /** A gaveta fecha antes, para o diálogo não abrir por cima; o painel ao lado fica */
   protected pedirEdicao(evento?: Event): void {
     const registro = this.raiz();
-    if (this.tela.larga()) {
+    if (this.aoLado()) {
       this.botaoEditar = (evento?.target as Element | undefined)?.closest('button') ?? null;
       this.painel = this.botaoEditar?.closest('aside') ?? null;
       this.editar.emit(registro);

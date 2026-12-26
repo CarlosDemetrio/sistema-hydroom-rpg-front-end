@@ -17,6 +17,9 @@ import { StepIdentificacaoComponent } from './step-identificacao.component';
 import { AparenciaCamposComponent } from './aparencia-campos.component';
 import { DetalheCadastroComponent } from '@shared/components/detalhe-cadastro/detalhe-cadastro.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { registrarPreco } from '@shared/preco/moedas.testing';
+
+registrarPreco();
 
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
 registrarInputs(AparenciaCamposComponent, ['valor', 'raca', 'isMestre', 'mostrarErros', 'isNpc', 'errosServidor', 'voltarPara']);

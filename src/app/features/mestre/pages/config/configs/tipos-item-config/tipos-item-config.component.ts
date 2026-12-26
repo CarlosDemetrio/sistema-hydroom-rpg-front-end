@@ -1,3 +1,4 @@
+import { primeiraLinhaDaLista } from '@shared/paginacao/primeira-linha';
 import { buscaDoEndereco } from '@shared/components/base-config/busca-do-endereco';
 import { AvisoNaoSalvoComponent } from '@shared/components/aviso-nao-salvo/aviso-nao-salvo.component';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
@@ -472,7 +473,11 @@ export class TiposItemConfigComponent extends BaseConfigComponent<
   }
 
   protected readonly linhasPorPagina = signal(10);
-  protected readonly primeiraLinha = signal(0);
+  protected readonly primeiraLinha = primeiraLinhaDaLista({
+    total: () => this.filteredItems().length,
+    porPagina: () => this.linhasPorPagina(),
+    recorte: () => [this.currentGameId(), this.searchQuery()],
+  });
 
   /** A tabela agrupa por categoria, mantendo a ordem dentro de cada uma */
   private naOrdemDaTela(): TipoItemConfig[] {

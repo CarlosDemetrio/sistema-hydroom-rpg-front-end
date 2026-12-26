@@ -32,7 +32,7 @@ import { tagsUsadas } from '@shared/tags/tags';
   template: `
     <div class="flex flex-column gap-2">
       <app-campo-tags [inputId]="inputId()" [formControl]="controle" [sugestoes]="sugestoes()"
-        ajudaTexto="Só o Mestre vê." />
+        exemplos="Cidade de Pedravale, Clã do Norte, Família Dorn." ajudaTexto="Só o Mestre vê." />
       <p-button class="align-self-start" label="Salvar tags" severity="secondary" [disabled]="!mudouAlgo()"
         [loading]="salvando()" (onClick)="salvar()" />
     </div>

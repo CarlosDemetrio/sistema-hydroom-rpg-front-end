@@ -16,6 +16,12 @@ import { TiposItemConfigComponent } from './tipos-item-config.component';
 import { TipoItemConfigService } from '@core/services/business/config/tipo-item-config.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ToastService } from '@services/toast.service';
+import { AvisoNaoSalvoComponent } from '@shared/components/aviso-nao-salvo/aviso-nao-salvo.component';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
+import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
+import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { paginador } from '@shared/paginacao/paginador.testing';
 import { TipoItemConfig } from '@core/models/tipo-item-config.model';
 
 // ============================================================
@@ -512,5 +518,76 @@ describe('TiposItemConfigComponent — formulário recusado', () => {
     comp.form.patchValue({ nome: '' });
     comp.save();
     expect(r.toastServiceMock.warning).toHaveBeenCalledWith('Confira os campos marcados', 'Atenção');
+  });
+});
+
+describe('TiposItemConfigComponent: página válida (FE-178)', () => {
+  const muitos = (quantos: number) =>
+    Array.from({ length: quantos }, (_, i) => ({ ...tipoArmaMock, id: i + 1, nome: `Lamina ${String(i + 1).padStart(2, '0')}` }));
+  const montar = async (quantos: number) => {
+    const servico = criarTipoItemServiceMock(muitos(quantos));
+    const jogo = signal(10);
+    Object.assign(servico, { currentGameId: jogo });
+    const { fixture } = await render(TiposItemConfigComponent, {
+      // Os filhos usam input(), que o JIT não liga; a tabela e o paginador são de verdade
+      configureTestBed: (tb) => {
+        tb.overrideComponent(TiposItemConfigComponent, {
+          remove: { imports: [AvisoNaoSalvoComponent, AjudaComponent, BarraAcoesComponent, DetalheGavetaComponent] },
+          add: { schemas: [NO_ERRORS_SCHEMA] },
+        });
+      },
+      providers: [
+        { provide: TipoItemConfigService, useValue: servico },
+        { provide: CurrentGameService,    useValue: criarCurrentGameServiceMock() },
+        { provide: ToastService,          useValue: criarToastServiceMock() },
+        ConfirmationService,
+      ],
+    });
+    const t = paginador(fixture);
+    await t.assentar();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const comp = fixture.componentInstance as any;
+    return { ...t, comp, jogo, ver: () => t.linhas(/Lamina \d\d/), buscar: (q: string) => t.digitar('input[aria-label="Buscar tipos de item"]', q) };
+  };
+
+  it('buscar na página 3 volta à primeira, e limpar também', async () => {
+    const t = await montar(40);
+    await t.irPara(3);
+    await t.buscar('lamina 0');
+    expect(t.ver()[0]).toBe('Lamina 01');
+    await t.buscar('lamina');
+    await t.irPara(3);
+    await t.buscar('');
+    expect(t.atual()).toBe('1');
+    expect(t.ver()[0]).toBe('Lamina 01');
+  });
+
+  it('a lista encolheu várias páginas: vai para a última que existe', async () => {
+    const t = await montar(40);
+    await t.irPara(4);
+    t.comp.items.set(muitos(12));
+    await t.assentar();
+    expect(t.atual()).toBe('2');
+    expect(t.ver()).toEqual(['Lamina 11', 'Lamina 12']);
+  });
+
+  it('salvar um tipo na página 2 permanece', async () => {
+    const t = await montar(30);
+    await t.irPara(2);
+    t.comp.items.set(muitos(30));
+    await t.assentar();
+    expect(t.atual()).toBe('2');
+    expect(t.ver()[0]).toBe('Lamina 11');
+  });
+
+  it('trocar de jogo com a lista aberta volta à primeira', async () => {
+    const t = await montar(30);
+    await t.irPara(3);
+
+    t.jogo.set(11);
+    await t.assentar();
+
+    expect(t.atual()).toBe('1');
+    expect(t.ver()[0]).toBe('Lamina 01');
   });
 });

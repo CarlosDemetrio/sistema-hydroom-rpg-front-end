@@ -96,6 +96,7 @@ import { EdicaoAtrasada } from '@core/services/business/config/edicao-atrasada';
         (onCreate)="openDrawer()"
         (onEdit)="openDrawer($event)"
         (onDelete)="confirmDelete($event.id!)"
+        [recorte]="tagsEscolhidas()"
         (onSearch)="searchQuery.set($event)"
       >
         <app-filtro-tags filtros [opcoes]="tagsDoJogo()" [selecionadas]="tagsAtivas()"
@@ -160,6 +161,7 @@ import { EdicaoAtrasada } from '@core/services/business/config/edicao-atrasada';
           </div>
 
           <app-campo-tags inputId="tags" formControlName="tags" [sugestoes]="tagsDoJogo()"
+            exemplos="Clã do Norte, Família Dorn, Ritual antigo."
             ajudaTexto="Os jogadores também veem. Não escreva segredos." />
 
           <app-campo-ordem [controle]="controleDaOrdem" [minimo]="ordemMinima" [editando]="editMode()" />

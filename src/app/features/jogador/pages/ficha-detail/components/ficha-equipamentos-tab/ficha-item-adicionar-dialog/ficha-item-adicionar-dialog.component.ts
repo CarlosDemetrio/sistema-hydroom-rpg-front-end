@@ -44,10 +44,11 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
 import { DetalheConteudoComponent } from '@shared/components/detalhe/detalhe-conteudo.component';
 import { detalheItem } from '@shared/components/detalhe/detalhe-item';
 import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
-import { precoEmMoedas } from '@shared/preco/preco-em-moedas';
+import { PrecoComponent } from '@shared/preco/preco.component';
 import { MoedaConfig } from '@core/models/moeda-config.model';
 import { FonteDetalheService } from '@shared/components/detalhe/fonte-detalhe.service';
 import { DadosRegras } from '@core/services/regras/regras-jogo.service';
+import { passosNoVoltar } from '@shared/voltar-fecha/passos-no-voltar';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 export interface KitEscolhido {
@@ -94,6 +95,7 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
     AjudaComponent,
     DetalheConteudoComponent,
     IconeItemComponent,
+    PrecoComponent,
     SelectButtonModule,
   ],
   styles: `
@@ -178,10 +180,10 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
             <i pButtonIcon class="pi pi-refresh" aria-hidden="true"></i>
             <span pButtonLabel>Tentar novamente</span>
           </button>
-        } @else if (itemSelecionado(); as item) {
+        } @else if (itemNaTela(); as item) {
           <button pButton type="button" class="align-self-start" [text]="true" (click)="voltarALista()">
             <i pButtonIcon class="pi pi-arrow-left" aria-hidden="true"></i>
-            <span pButtonLabel>Outro item</span>
+            <span pButtonLabel>{{ itemSelecionado() ? 'Outro item' : 'Voltar para ' + pecaVista()!.kit }}</span>
           </button>
           <div class="flex flex-column gap-2">
             <span class="font-semibold text-xl">{{ item.nome }}</span>
@@ -193,13 +195,14 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
           <app-detalhe-conteudo [detalhe]="detalhe()" />
           @if (itemCompleto() === null) {
             <div class="flex flex-column align-items-start gap-2" role="alert">
-              <span class="text-sm">Não foi possível carregar o que o item faz. Dá para adicionar mesmo assim.</span>
+              <span class="text-sm">Não foi possível carregar o que o item faz.@if (itemSelecionado()) { Dá para adicionar mesmo assim. }</span>
               <button pButton type="button" [outlined]="true" (click)="carregarDetalhe(item.id)">
                 <i pButtonIcon class="pi pi-refresh" aria-hidden="true"></i>
                 <span pButtonLabel>Tentar de novo</span>
               </button>
             </div>
           }
+          @if (itemSelecionado()) {
           <div class="flex flex-column gap-2">
             <label for="quantidadeItem" class="font-semibold">Quantidade</label>
             <p-inputnumber
@@ -229,6 +232,7 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
               (ngModelChange)="notas.set($event)"
             />
           </div>
+          }
         } @else if (proprio()) {
           <button pButton type="button" class="align-self-start" [text]="true" (click)="voltarALista()">
             <i pButtonIcon class="pi pi-arrow-left" aria-hidden="true"></i>
@@ -338,7 +342,12 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
                       @if (kit.descricao) {
                         <span class="text-sm text-color-secondary">{{ kit.descricao }}</span>
                       }
-                      <span class="text-sm text-color-secondary">{{ kit.apoio }}</span>
+                      @if (comPeso()) {
+                        <span class="text-sm text-color-secondary">{{ kit.pesoTotal | number: '1.0-2' }} kg</span>
+                      }
+                      @if (kit.valorTotal !== null) {
+                        <app-preco class="text-sm" [valor]="kit.valorTotal" [moedas]="moedas()" />
+                      }
                       @if (kit.motivo) {
                         <span class="text-sm"><i class="pi pi-lock" aria-hidden="true"></i> {{ kit.motivo }}</span>
                       }
@@ -349,10 +358,20 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
                     <div class="flex flex-column gap-2 pb-3">
                       <ul class="list-none p-0 m-0">
                         @for (peca of kit.pecas; track peca.itemConfigId) {
-                          <li class="flex align-items-center gap-2 py-1">
-                            <app-icone-item [imagem]="peca.imagem" [icone]="peca.icone" />
-                            <span class="flex-1 min-w-0">{{ peca.nome }}</span>
-                            <span class="white-space-nowrap">{{ peca.quantidade }}×</span>
+                          <li>
+                            @if (peca.item; as item) {
+                              <button type="button" class="kit flex align-items-center gap-2 w-full text-color"
+                                (click)="verPeca(item, kit.nome, $event)">
+                                <app-icone-item [imagem]="peca.imagem" [icone]="peca.icone" />
+                                <span class="flex-1 min-w-0">{{ peca.quantidade }}× {{ peca.nome }}</span>
+                                <i class="pi pi-angle-right" aria-hidden="true"></i>
+                              </button>
+                            } @else {
+                              <span class="flex align-items-center gap-2 py-1">
+                                <app-icone-item [imagem]="peca.imagem" [icone]="peca.icone" />
+                                <span class="flex-1 min-w-0">{{ peca.quantidade }}× {{ peca.nome }}</span>
+                              </span>
+                            }
                           </li>
                         }
                       </ul>
@@ -440,7 +459,7 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
                       {{ item.raridadeNome }}@if (comPeso()) { · {{ item.peso | number: '1.0-2' }} kg }
                     </span>
                     @if (item.valor !== null && item.valor !== undefined) {
-                      <span class="text-sm text-color-secondary">{{ preco(item.valor) }}</span>
+                      <app-preco class="text-sm" [valor]="item.valor" [moedas]="moedas()" />
                     }
                   </span>
                   @if (podeAdicionarItem(item)) {
@@ -529,11 +548,8 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
       const motivo = this.isMestre() || kit.jogadorPodeAbrir
         ? ''
         : trancada ? `Só o Mestre: ${trancada.nome} é ${trancada.raridadeNome}.` : 'Só o Mestre pode entregar este kit.';
-      const apoio = [
-        this.comPeso() ? `${KG.format(kit.pesoTotal)} kg` : '',
-        kit.valorTotal === null ? '' : this.preco(kit.valorTotal),
-      ].filter(Boolean).join(' · ');
-      return { ...kit, apoio, motivo, ...this.contaDoPeso(kit.pesoTotal) };
+      const pecas = kit.pecas.map((p) => ({ ...p, item: porId.get(p.itemConfigId) }));
+      return { ...kit, pecas, motivo, ...this.contaDoPeso(kit.pesoTotal) };
     });
   });
 
@@ -605,6 +621,9 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
   protected filtroTipo = signal<string | null>(null);
 
   protected itemSelecionado = signal<ItemConfigResumo | null>(null);
+  /** Peça de um kit aberta só para ler */
+  protected pecaVista = signal<{ item: ItemConfigResumo; kit: string } | null>(null);
+  protected itemNaTela = computed(() => this.itemSelecionado() ?? this.pecaVista()?.item ?? null);
   protected quantidade = signal(1);
   protected notas = signal('');
 
@@ -619,13 +638,13 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
   /** `undefined` ainda carrega, `null` falhou */
   protected itemCompleto = signal<ItemConfigResponse | null | undefined>(undefined);
   private readonly dadosDoJogo = signal<DadosRegras | null>(null);
-  private readonly moedas = signal<MoedaConfig[]>([]);
+  protected readonly moedas = signal<MoedaConfig[]>([]);
   private leituraDoItem?: Subscription;
   private apoioPedido = false;
 
   /** O que o item faz, o que exige e quanto custa, antes de adicionar */
   protected detalhe = computed(() => {
-    const item = this.itemSelecionado();
+    const item = this.itemNaTela();
     if (!item) return null;
     return detalheItem(item, {
       dados: this.dadosDoJogo(),
@@ -656,6 +675,12 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
     if (!this.proprioNome().trim()) return 'Dê um nome ao item';
     return this.proprioRaridadeId() == null ? 'Escolha a raridade' : '';
   });
+
+  constructor() {
+    // Do item escolhido, do item próprio e da peça do kit se volta à lista, e não para fora da janela
+    const foraDaLista = () => !!this.itemSelecionado() || this.proprio() || !!this.pecaVista();
+    passosNoVoltar(() => (this.visivel() && foraDaLista() ? 1 : 0), () => this.voltarALista());
+  }
 
   ngOnInit(): void {
     this.carregar();
@@ -710,10 +735,6 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
       .pipe(switchMap((primeira) => resto(1, primeira.content, primeira.totalElements)));
   }
 
-  protected preco(valor: number): string {
-    return precoEmMoedas(valor, this.moedas());
-  }
-
   protected readonly bloqueado = (item: ItemConfigResumo): boolean => !this.podeAdicionarItem(item);
 
   protected podeAdicionarItem(item: ItemConfigResumo): boolean {
@@ -735,6 +756,7 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
   protected voltarALista(): void {
     this.deixarEnvioParaTras();
     this.itemSelecionado.set(null);
+    this.pecaVista.set(null);
     this.proprio.set(false);
     afterNextRender(
       () => {
@@ -755,6 +777,13 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
     this.quantidade.set(1);
     this.notas.set('');
     this.carregarApoioDoDetalhe();
+    this.carregarDetalhe(item.id);
+  }
+
+  protected verPeca(item: ItemConfigResumo, kit: string, toque: Event): void {
+    this.deixarEnvioParaTras();
+    this.guardarRolagem(toque);
+    this.pecaVista.set({ item, kit });
     this.carregarDetalhe(item.id);
   }
 

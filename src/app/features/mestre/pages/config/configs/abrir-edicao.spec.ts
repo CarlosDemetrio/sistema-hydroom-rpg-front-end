@@ -15,6 +15,9 @@ import { MoedasConfigComponent } from './moedas-config/moedas-config.component';
 import { PresencasConfigComponent } from './presencas-config/presencas-config.component';
 import { RaridadesItemConfigComponent } from './raridades-item-config/raridades-item-config.component';
 import { TiposItemConfigComponent } from './tipos-item-config/tipos-item-config.component';
+import { registrarPreco } from '@shared/preco/moedas.testing';
+
+registrarPreco();
 
 const api = new Proxy({} as Record<string, unknown>, {
   get: (_, nome) => (nome === 'then' || nome === 'ngOnDestroy' ? undefined : vi.fn(() => of([]))),
