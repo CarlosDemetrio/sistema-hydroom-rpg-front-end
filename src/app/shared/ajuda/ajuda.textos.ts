@@ -429,6 +429,10 @@ export const AJUDA = {
     texto: 'São estados passageiros, como caído ou envenenado, que mudam os números do personagem. Aplique na Sessão de cada um ou no painel, para vários de uma vez.',
     exemplo: '"Envenenado": Vigor −5 e 1 de dano por rodada, durante 3 rodadas.',
   },
+  'painel.encerrarSessao': {
+    titulo: 'Encerrar sessão',
+    texto: 'Toque aqui quando o jogo do dia acabar. As prospecções ganhas com o 20 valem só até lá.',
+  },
   'painel.rodada': {
     titulo: 'Avançar rodada',
     texto: 'Cada condição contada em rodadas perde uma, e a que chega a zero sai. O dano por rodada só é avisado: você confirma antes de tirar a vida.',

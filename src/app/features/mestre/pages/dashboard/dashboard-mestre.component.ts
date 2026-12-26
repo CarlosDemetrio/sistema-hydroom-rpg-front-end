@@ -57,6 +57,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { Moeda } from '@core/models/carteira.model';
 import { CarteiraApiService } from '@core/services/api/carteira-api.service';
 import { PainelDinheiroComponent } from './painel-dinheiro.component';
+import { PainelSessaoComponent } from './painel-sessao.component';
 import { PainelCondicoesComponent } from './painel-condicoes.component';
 import { PainelVidaComponent } from './painel-vida.component';
 import { FichaCondicao, ateQuando } from '@core/models/condicao.model';
@@ -101,6 +102,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
     VOLTAR_FECHA,
     FotoUsuarioComponent,
     PainelDinheiroComponent,
+    PainelSessaoComponent,
     PainelCondicoesComponent,
     PainelVidaComponent,
     NgTemplateOutlet,
@@ -292,6 +294,10 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
             (onClick)="atualizar()"
           />
           @if (!tela.celular() && pronto()) {
+            @if (acaoSessao(); as sessao) {
+              <p-button [label]="sessao.rotulo" [icon]="sessao.icone" severity="secondary" [text]="true"
+                (onClick)="sessao.executar()" />
+            }
             @if (acaoAplicar(); as aplicar) {
               <p-button [label]="aplicar.rotulo" [icon]="aplicar.icone" severity="secondary" [outlined]="true"
                 (onClick)="aplicar.executar()" />
@@ -792,6 +798,10 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
       <app-painel-vida [jogoId]="jogoId()!" (mudou)="lerLinha($event)" />
     }
 
+    @if (acaoSessao() && jogoId()) {
+      <app-painel-sessao [jogoId]="jogoId()!" />
+    }
+
     @if (tela.celular() && jogoId() && pronto()) {
       <app-barra-acoes [principal]="principalNaBarra()" [secundaria]="secundaria()" [mais]="maisAcoes()" />
     }
@@ -980,6 +990,7 @@ export class DashboardMestreComponent {
 
   // Condições temporárias: com a parte desligada somem as etiquetas e as ações
   private readonly partes = inject(PartesJogoService);
+  @ViewChild(PainelSessaoComponent) private painelSessao?: PainelSessaoComponent;
   @ViewChild(PainelCondicoesComponent) private painelCondicoes?: PainelCondicoesComponent;
   protected readonly condicoesLigadas = computed(() => {
     const jogoId = this.jogoId();
@@ -1025,6 +1036,18 @@ export class DashboardMestreComponent {
     };
   });
 
+  /** Só com o 20 em jogo e alguém que já renasceu: sem isso o Painel fica como sempre */
+  protected readonly acaoSessao = computed<AcaoBarra | null>(() => {
+    const jogoId = this.jogoId();
+    if (!jogoId || !this.partes.ligada('RENASCIMENTO', jogoId) || !this.partes.ligada('PROSPECCAO', jogoId)) return null;
+    const linhas = this.linhas();
+    if (!this.emJogo().some((f) => (linhas[f.id]?.resumo?.renascimento?.renascimentos ?? 0) > 0)) return null;
+    return {
+      id: 'sessao', rotulo: 'Encerrar sessão', icone: 'pi pi-flag',
+      executar: () => this.painelSessao?.abrir(),
+    };
+  });
+
   /** Com alguém escolhido, aplicar; sem, avançar a rodada; sem condições, fica o dinheiro */
   protected readonly secundaria = computed(() =>
     this.selecionados().size > 0
@@ -1033,13 +1056,16 @@ export class DashboardMestreComponent {
 
   protected readonly maisAcoes = computed(() => {
     const naBarra = this.secundaria()?.id;
-    return [this.acaoRodada(), this.acaoDinheiro()].filter((a): a is AcaoBarra => !!a && a.id !== naBarra);
+    // Encerrar a sessão nunca vai para a barra: fica por último no "Mais"
+    return [this.acaoRodada(), this.acaoDinheiro(), this.acaoSessao()]
+      .filter((a): a is AcaoBarra => !!a && a.id !== naBarra);
   });
 
   /** Com "Mais" ao lado, os três só cabem numa linha a 390 px com o texto curto */
   protected readonly principalNaBarra = computed<AcaoBarra>(() => {
     const xp = this.acaoXp();
-    const apertado = this.maisAcoes().length > 0 && this.secundaria()?.id !== 'dinheiro';
+    // Com o "Mais" que a sessão traz, "Dar XP ao grupo" ao lado do dinheiro quebra a linha a 360 px
+    const apertado = this.maisAcoes().length > 0 && (this.secundaria()?.id !== 'dinheiro' || !!this.acaoSessao());
     return apertado ? { ...xp, rotulo: 'Dar XP', descricao: xp.rotulo } : xp;
   });
 
