@@ -986,6 +986,18 @@ describe('ItensConfigComponent — partes desligadas no jogo', () => {
     expect(grupos()).toEqual(expect.arrayContaining(['Aptidões', 'Essência']));
   });
 
+  it('carga máxima só é oferecida com peso e carga ligados, e pede só o valor', async () => {
+    const { comp, tipos } = await montar([]);
+    expect(tipos()).toContain('BONUS_CARGA');
+    comp.novoEfeitoTipo.set('BONUS_CARGA');
+    expect(comp.podeAdicionarEfeito()).toBe(false);
+    comp.novoEfeitoValorFixo.set(20);
+    expect(comp.podeAdicionarEfeito()).toBe(true);
+    expect(comp.pedidoDoEfeito()).toMatchObject({ tipoEfeito: 'BONUS_CARGA', valorFixo: 20 });
+    TestBed.resetTestingModule();
+    expect((await montar(['PESO_CARGA'])).tipos()).not.toContain('BONUS_CARGA');
+  });
+
   it('desligadas, não oferece esses alvos', async () => {
     const { tipos, grupos } = await montar(['APTIDOES', 'ESSENCIA']);
     expect(tipos()).not.toContain('BONUS_APTIDAO');
@@ -1002,6 +1014,7 @@ describe('ItensConfigComponent — partes desligadas no jogo', () => {
     [{ tipoEfeito: 'FORMULA_CUSTOMIZADA', formula: 'nivel', alvoFormula: 'ESSENCIA' }, 'Essência: nivel · sem efeito: essência desligada'],
     [{ tipoEfeito: 'FORMULA_CUSTOMIZADA', formula: 'nivel', aptidaoAlvoId: 5 }, 'Escalar: nivel · sem efeito: aptidões desligadas'],
     [{ tipoEfeito: 'BONUS_VIDA', valorFixo: 1 }, '+1'],
+    [{ tipoEfeito: 'BONUS_CARGA', valorFixo: 20 }, '+20 kg de carga máxima'],
   ])('efeito já gravado diz por que não vale (%#)', async (efeito, texto) => {
     const { comp } = await montar(['APTIDOES', 'ESSENCIA']);
     expect(comp.descreverEfeito(efeito)).toBe(texto);

@@ -29,6 +29,12 @@ describe('comparar proposta', () => {
     });
   });
 
+  it('efeito de carga máxima sai com o rótulo da tela', () => {
+    const carga = { tipoEfeito: 'BONUS_CARGA', valorFixo: 20 };
+    const [efeitos] = comparar('ITEM', { efeitos: [] }, { efeitos: [carga] }).campos;
+    expect(efeitos.lista?.entra).toEqual(['Carga máxima (kg), valor fixo 20']);
+  });
+
   it('texto do Mestre igual a um código não é traduzido', () => {
     const [nome] = comparar('ITEM', { descricao: 'a' }, { descricao: 'ARMA' }).campos;
     expect(nome.depois).toBe('ARMA');

@@ -12,6 +12,7 @@ const SEGREDO = 'Uma vantagem que só o Mestre concede.';
 const DEPENDE: Partial<Record<ItemEfeitoResponse['tipoEfeito'], [Parte, string]>> = {
   BONUS_APTIDAO: ['APTIDOES', 'aptidões desligadas'],
   BONUS_ESSENCIA: ['ESSENCIA', 'essência desligada'],
+  BONUS_CARGA: ['PESO_CARGA', 'peso e carga desligados'],
 };
 
 /** Os efeitos vêm só com ids: o nome está nas listas do pacote */
@@ -39,6 +40,8 @@ function textoDoEfeito(e: ItemEfeitoResponse, contexto: ContextoDetalhe): string
       return valor && `${valor} Vida`;
     case 'BONUS_ESSENCIA':
       return valor && `${valor} Essência`;
+    case 'BONUS_CARGA':
+      return valor && `${valor} kg de carga máxima`;
     case 'FORMULA_CUSTOMIZADA':
       return alvo && e.formula ? `Soma ${e.formula} em ${alvo}` : null;
     case 'EFEITO_DADO':

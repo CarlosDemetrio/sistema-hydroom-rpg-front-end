@@ -85,6 +85,7 @@ const TEXTO_CURTO = 90;
       display: inline-block;
       width: 12px;
       height: 12px;
+      border: 1px solid var(--surface-border);
     }
 
     .linha {

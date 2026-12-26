@@ -440,7 +440,7 @@ describe('ItensConfigComponent — tela', () => {
     expect(barras(fixture)).toHaveLength(1);
     const barra: BarraStub = barras(fixture)[0].componentInstance;
     expect(barra.principal.rotulo).toBe('Novo Item');
-    expect(barra.mais.map((a) => a.rotulo)).toEqual(['Trazer itens do padrão']);
+    expect(barra.mais.map((a) => a.rotulo)).toEqual(['Trazer itens do padrão', 'Atualizar itens prontos']);
     barra.principal.executar();
     fixture.detectChanges();
     expect((fixture.componentInstance as any).dialogVisible()).toBe(true);
@@ -455,10 +455,10 @@ describe('ItensConfigComponent — tela', () => {
     const noVazio = screen.getByRole('button', { name: /Limpar filtros/ });
     expect(noVazio.closest('.rpg-empty-state')).toBeTruthy();
     const barra: BarraStub = barras(fixture)[0].componentInstance;
-    expect(barra.mais.map((a) => a.rotulo)).toEqual(['Trazer itens do padrão', 'Limpar filtros']);
-    barra.mais[1].executar();
+    expect(barra.mais.map((a) => a.rotulo)).toEqual(['Trazer itens do padrão', 'Atualizar itens prontos', 'Limpar filtros']);
+    barra.mais[2].executar();
     fixture.detectChanges();
-    expect(barra.mais.map((a) => a.rotulo)).toEqual(['Trazer itens do padrão']);
+    expect(barra.mais.map((a) => a.rotulo)).toEqual(['Trazer itens do padrão', 'Atualizar itens prontos']);
   });
 
   it.each([
@@ -483,6 +483,28 @@ describe('ItensConfigComponent — tela', () => {
   });
 });
 
+
+describe('ItensConfigComponent — efeito especial', () => {
+  beforeAll(() => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  });
+
+  const resumo = (id: number, nome: string, descricao: string) => ({
+    ...item, id, nome, descricao, raridadeNome: 'Raro', raridadeCor: '#0070dd', tipoNome: 'Arma', categoria: 'ARMA',
+  });
+
+  it('o item com efeito ganha a linha com o nome; o Comum, não', async () => {
+    const lista = [
+      resumo(1, 'Lâmina', 'Aço.\n\nEfeito especial · Fio faminto: ataque de novo.'),
+      resumo(2, 'Faca', 'Só uma faca.'),
+    ];
+    await abrir(vi.fn().mockReturnValue(of(lista)));
+
+    const linhas = [...document.querySelectorAll('.efeito-especial')];
+    expect(linhas.map((l) => l.textContent!.replace(/\s+/g, ' ').trim())).toEqual(['Efeito especial: Fio faminto']);
+    expect(linhas[0].querySelector('i')!.getAttribute('aria-hidden')).toBe('true');
+  });
+});
 
 describe('ItensConfigComponent — imagem', () => {
   const imagem = { url: '/img/7', urlMiniatura: '/img/7/mini' };

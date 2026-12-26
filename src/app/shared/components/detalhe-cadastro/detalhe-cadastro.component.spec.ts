@@ -50,6 +50,25 @@ describe('DetalheCadastroComponent', () => {
     definir({ imagem: imagem(2) });
     expect(img()!.getAttribute('src')).toBe('/img/2');
   });
+
+  it('efeito especial: nome e frase uma vez só, sem repetir o parágrafo no texto', () => {
+    const { el } = montar({
+      descricao: 'Forjada no norte.\n\nEfeito especial · Fio faminto: ataque de novo.\n\nContrapartida: perde vida.',
+    });
+    const texto = el.textContent!.replace(/\s+/g, ' ');
+    expect(el.querySelector('h3')!.textContent!.trim()).toBe('Fio faminto');
+    expect(texto.split('Fio faminto').length).toBe(2);
+    expect(texto.split('ataque de novo.').length).toBe(2);
+    expect(texto).toContain('Contrapartida: perde vida.');
+    expect(el.querySelector('p')!.textContent).toBe('Forjada no norte.');
+  });
+
+  it('só o efeito: mostra o destaque sem parágrafo de texto vazio', () => {
+    const { el } = montar({ descricao: 'Efeito especial · Fio faminto: ataque de novo.' });
+    expect(el.querySelectorAll('section p').length).toBe(1);
+    expect(el.querySelectorAll('p').length).toBe(1);
+    expect(el.style.display).toBe('');
+  });
 });
 
 describe('DetalheCadastroComponent: descrição longa (FE-203)', () => {

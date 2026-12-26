@@ -685,3 +685,35 @@ describe('FichaItemAdicionarDialogComponent: kits', () => {
     expect(textoDe(conteudo())).not.toContain('4,2 kg');
   });
 });
+
+describe('FichaItemAdicionarDialogComponent: efeito especial no catálogo', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+  });
+
+  it('a linha aparece no item com efeito e não no Comum', async () => {
+    window.matchMedia ??= (() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as any;
+    const comEfeito = { ...item(1, 'Lâmina'), descricao: 'Aço.\n\nEfeito especial · Fio faminto: ataque de novo.' };
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        {
+          provide: ConfigApiService,
+          useValue: {
+            listItens: () => of({ content: [comEfeito, item(2, 'Faca')], totalElements: 2 }),
+            listRaridadesItem: () => of(raridades),
+            listKits: () => of([]),
+            listMoedas: () => of([]),
+          },
+        },
+        { provide: FonteDetalheService, useValue: fonte },
+        { provide: FichaBusinessService, useValue: { irParaConfiguracaoDoJogo: vi.fn() } },
+      ],
+    });
+    await montar();
+
+    expect(textoDe(opcao('Lâmina'))).toContain('Efeito especial: Fio faminto');
+    expect(textoDe(opcao('Faca'))).not.toContain('Efeito especial');
+  });
+});

@@ -10,6 +10,7 @@ export type TipoItemEfeito =
   | 'BONUS_DERIVADO'
   | 'BONUS_VIDA'
   | 'BONUS_ESSENCIA'
+  | 'BONUS_CARGA'
   | 'FORMULA_CUSTOMIZADA'
   | 'EFEITO_DADO';
 
@@ -28,6 +29,7 @@ export const TIPO_EFEITO_LABELS: Record<TipoItemEfeito, string> = {
   BONUS_DERIVADO: 'Bônus em Bônus Derivado',
   BONUS_VIDA: 'Bônus de Vida',
   BONUS_ESSENCIA: 'Bônus de Essência',
+  BONUS_CARGA: 'Carga máxima (kg)',
   FORMULA_CUSTOMIZADA: 'Fórmula Customizada',
   EFEITO_DADO: 'Dado próprio do item',
 };
@@ -231,6 +233,33 @@ export interface ItemDoPadrao {
 export interface ItensDoPadraoResultado {
   criados: number;
   restaurados: number;
+  ignorados: number;
+  avisos: string[];
+}
+
+/** Item pronto que o catálogo mudou: GET /configuracoes/itens/padrao/atualizacao */
+export interface ItemAAtualizar {
+  id: number;
+  nome: string;
+  tipo: string;
+  raridade: string;
+  icone: string | null;
+  /** ALTERADO é o que o Mestre mexeu: nunca muda */
+  situacao: 'ATUALIZA' | 'ALTERADO';
+  entra: string[];
+  sai: string[];
+  descricao: string | null;
+  avisos: string[];
+}
+
+export interface AtualizacaoDeItens {
+  itens: ItemAAtualizar[];
+  /** Itens do padrão que o jogo ainda não tem */
+  novos: number;
+}
+
+export interface ItensAtualizadosResultado {
+  atualizados: number;
   ignorados: number;
   avisos: string[];
 }
