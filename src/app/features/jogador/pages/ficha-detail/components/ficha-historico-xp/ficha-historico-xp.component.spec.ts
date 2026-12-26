@@ -372,11 +372,13 @@ describe('FichaHistoricoXpComponent: informados', () => {
     fireEvent.click(screen.getByRole('button', { name: /Histórico de XP/ }));
     http.expectOne(URL_XP).flush({ xp: 0, nivel: 1, xpSemRegistro: 0, lancamentos: [] });
     http.expectOne('/api/v1/fichas/7/renascimentos').flush([
-      { id: 2, tipo: 'RENASCIMENTO', numero: 3, informado: true },
+      { id: 3, tipo: 'ASCENSAO', numero: 4, informado: true, renascimentos: 5, ascensoes: 4 },
+      { id: 2, tipo: 'RENASCIMENTO', numero: 3, informado: true, renascimentos: null, ascensoes: null },
       { id: 1, tipo: 'RENASCIMENTO', numero: 2, informado: true, desfeitoEm: '2026-12-26T10:00:00' },
     ]);
     view.fixture.detectChanges();
 
+    expect(document.body.textContent).toContain('5 renascimentos e 4 ascensões informados');
     expect(document.body.textContent).toContain('3 renascimentos informados');
     expect(document.body.textContent).not.toContain('2 renascimentos informados');
     expect(screen.queryByRole('button', { name: /Desfazer/ })).toBeNull();
