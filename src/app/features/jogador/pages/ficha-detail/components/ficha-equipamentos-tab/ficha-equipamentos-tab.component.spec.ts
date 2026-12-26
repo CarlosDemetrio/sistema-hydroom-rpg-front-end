@@ -176,13 +176,15 @@ describe('FichaEquipamentosTabComponent', () => {
     document.body.innerHTML = '';
   });
 
-  it('envio no ar, "Outro item" e nova escolha: a resposta deixa a janela e a escolha (FE-175)', async () => {
+  /** Janela e store reais: envia "Cantil", sai por "Outro item" e escolhe "Pederneira", com a resposta presa */
+  async function sairDoEnvio() {
     const doCatalogo = (id: number, nome: string) => ({
       id, nome, raridadeId: 1, raridadeNome: 'Comum', raridadeCor: '#9d9d9d',
       tipoId: 1, tipoNome: 'Aventura', categoria: 'AVENTURA', peso: 1,
     });
     const resposta = new Subject<FichaItemResponse>();
-    api = Object.assign(api, { adicionar: vi.fn(() => resposta) });
+    const adicionar = vi.fn(() => resposta);
+    Object.assign(api, { adicionar });
     TestBed.overrideProvider(ConfigApiService, { useValue: {
       listItens: () => of({ content: [doCatalogo(1, 'Cantil'), doCatalogo(2, 'Pederneira')], totalElements: 2 }),
       listRaridadesItem: () => of([{ id: 1, nome: 'Comum', podeJogadorAdicionar: true }]),
@@ -195,7 +197,6 @@ describe('FichaEquipamentosTabComponent', () => {
     } });
     TestBed.overrideProvider(FichaBusinessService, { useValue: {} });
     const t = await montar();
-    const janela = () => document.querySelector('.p-dialog-content');
     const escolher = async (nome: string) => {
       fireEvent.click([...document.querySelectorAll('[role="option"]')].find((o) => textoDe(o).includes(nome))!);
       await t.atualizar();
@@ -209,14 +210,44 @@ describe('FichaEquipamentosTabComponent', () => {
     fireEvent.click(botao('Outro item'));
     await t.atualizar();
     await escolher('Pederneira');
-    resposta.next(item({ id: 9, nome: 'Cantil' }));
+    expect(adicionar).toHaveBeenCalledTimes(1);
+    return { ...t, resposta, janela: () => document.querySelector('.p-dialog-content') };
+  }
+
+  it('envio no ar, "Outro item" e nova escolha: a resposta deixa a janela e a escolha (FE-175)', async () => {
+    const t = await sairDoEnvio();
+
+    t.resposta.next(item({ id: 9, nome: 'Cantil' }));
     await t.atualizar();
 
-    expect(api['adicionar' as keyof typeof api]).toHaveBeenCalledTimes(1);
     expect(toast.success).toHaveBeenCalledWith('Item adicionado à mochila.');
-    expect(janela()).not.toBeNull();
-    expect(textoDe(janela()!)).toContain('Pederneira');
+    expect(t.janela()).not.toBeNull();
+    expect(textoDe(t.janela()!)).toContain('Pederneira');
     expect(botao('Adicionar à mochila').disabled).toBe(false);
+  });
+
+  it('resposta perdida depois de sair: relê uma vez e trava o botão até a releitura voltar (FE-175)', async () => {
+    const aviso = vi.fn();
+    Object.assign(toast, { warning: aviso });
+    const t = await sairDoEnvio();
+    const releitura = new Subject<FichaInventarioResponse>();
+    api.listarInventario.mockClear().mockReturnValue(releitura);
+
+    t.resposta.error(new HttpErrorResponse({ status: 0 }));
+    await t.atualizar();
+
+    expect(api.listarInventario).toHaveBeenCalledTimes(1);
+    expect(botao('Adicionar à mochila').disabled).toBe(true);
+    expect(aviso).not.toHaveBeenCalled();
+
+    releitura.next(inventario());
+    releitura.complete();
+    await t.atualizar();
+
+    expect(api.listarInventario).toHaveBeenCalledTimes(1);
+    expect(botao('Adicionar à mochila').disabled).toBe(false);
+    expect(textoDe(t.janela()!)).toContain('Pederneira');
+    expect(aviso).toHaveBeenCalledExactlyOnceWith('A resposta não chegou. Confira a mochila antes de repetir.');
   });
 
   it('a ajuda da carga nomeia o atributo de carga das regras, não a sigla FOR', async () => {
