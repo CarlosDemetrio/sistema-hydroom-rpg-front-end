@@ -8,6 +8,7 @@ import {
   input,
   OnInit,
   output,
+  signal,
   viewChild,
 } from '@angular/core';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
@@ -46,6 +47,8 @@ import { FichaItemDetalheDrawerComponent } from './ficha-item-detalhe-drawer/fic
 import { FichaItemAdicionarDialogComponent, KitEscolhido } from './ficha-item-adicionar-dialog/ficha-item-adicionar-dialog.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { CarteiraComponent } from '../carteira/carteira.component';
+import { PassarItemDialogComponent } from './passar-item-dialog/passar-item-dialog.component';
+import { RegistroItensComponent } from './registro-itens/registro-itens.component';
 
 const SEM_ALVOS: AlvosAjuste = { atributos: [], aptidoes: [], bonus: [], essencia: false, ameaca: false };
 
@@ -81,6 +84,8 @@ const SEM_ALVOS: AlvosAjuste = { atributos: [], aptidoes: [], bonus: [], essenci
     FichaItemAcaoComponent,
     FichaItemDetalheDrawerComponent,
     FichaItemAdicionarDialogComponent,
+    PassarItemDialogComponent,
+    RegistroItensComponent,
   ],
   styles: `
     button[pButton] {
@@ -291,6 +296,13 @@ const SEM_ALVOS: AlvosAjuste = { atributos: [], aptidoes: [], bonus: [], essenci
           }
         </section>
       }
+
+      <app-registro-itens
+        [fichaId]="fichaId()"
+        [podeDesfazer]="podeAdicionar() && !rascunho() && !encerrada()"
+        [versao]="versao()"
+        (desfeito)="aoMudarEfeito()"
+      />
     }
 
     @if (ativa() && tela.celular() && podeAdicionar() && !store.loading() && !store.erro()) {
@@ -307,6 +319,8 @@ const SEM_ALVOS: AlvosAjuste = { atributos: [], aptidoes: [], bonus: [], essenci
       [rascunho]="rascunho()"
       [encerrada]="encerrada()"
       (usar)="onUsar($event)"
+      (gastar)="onGastar($event)"
+      (passar)="passando.set($event)"
       (repor)="onRepor($event)"
       (darEfeito)="efeito.abrir($event, null)"
       (editarEfeito)="efeito.abrir($event.itemId, $event.efeito)"
@@ -318,6 +332,15 @@ const SEM_ALVOS: AlvosAjuste = { atributos: [], aptidoes: [], bonus: [], essenci
     />
 
     <app-ficha-item-efeito-dialog #efeito [fichaId]="fichaId()" [alvos]="alvos()" (salvo)="aoMudarEfeito()" />
+
+    @if (itemPassando(); as item) {
+      <app-passar-item-dialog
+        [fichaId]="fichaId()"
+        [item]="item"
+        (fechou)="passando.set(null)"
+        (passou)="aoPassar($event)"
+      />
+    }
 
     <ng-template #avisoUso>
       @if (store.uso(); as uso) {
@@ -377,6 +400,11 @@ export class FichaEquipamentosTabComponent implements OnInit {
   /** Peso, capacidade ou bônus de item mudaram: quem mostra o resumo da ficha deve relê-lo */
   inventarioAlterado = output<void>();
 
+  protected readonly passando = signal<number | null>(null);
+  protected readonly itemPassando = computed(() =>
+    [...this.store.equipados(), ...this.store.inventario()].find((i) => i.id === this.passando()) ?? null);
+  /** Muda quando a mochila é relida: o registro aberto acompanha */
+  protected readonly versao = computed(() => [this.store.equipados(), this.store.inventario()]);
   private readonly carteira = viewChild(CarteiraComponent);
   protected store = inject(FichaEquipamentosStore);
   protected readonly tela = inject(TelaCelular);
@@ -463,6 +491,17 @@ export class FichaEquipamentosTabComponent implements OnInit {
 
   protected onRepor(event: { itemId: number; quantidade: number }): void {
     this.store.usar(this.fichaId(), event.itemId, event.quantidade, () => this.inventarioAlterado.emit());
+  }
+
+  protected onGastar(event: { itemId: number; quantidade: number }): void {
+    this.store.usar(this.fichaId(), event.itemId, -event.quantidade, () => this.inventarioAlterado.emit());
+  }
+
+  protected aoPassar(mensagem: string): void {
+    this.passando.set(null);
+    this.store.fecharDetalhe();
+    this.store.reler(this.fichaId());
+    this.gravado(mensagem);
   }
 
   protected onRepetirUso(): void {

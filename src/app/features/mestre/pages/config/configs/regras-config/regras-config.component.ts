@@ -68,7 +68,7 @@ const PAPEIS = [
 
 type Papel = (typeof PAPEIS)[number];
 type Papeis = Record<Papel['chave'], number | null>;
-type Chave = Parte | typeof AFETA | typeof EXCEDE | typeof RECUPERA | 'CUSTO' | 'DADO' | 'ENTRADA' | 'ENTREGA' | 'EVOLUCAO' | 'LIMITE' | Papel['chave'];
+type Chave = Parte | typeof AFETA | typeof EXCEDE | typeof RECUPERA | 'CUSTO' | 'DADO' | 'ENTRADA' | 'PASSAM' | 'ENTREGA' | 'EVOLUCAO' | 'LIMITE' | Papel['chave'];
 
 /** A mesma fórmula fixa nos dois modos, para comparar */
 const comQuatro = (modo: ModoCusto) =>
@@ -217,6 +217,19 @@ const comQuatro = (modo: ModoCusto) =>
                   </label>
                   <p-toggleswitch inputId="parte-RECUPERA" [ngModel]="valores().RECUPERA"
                     (ngModelChange)="trocarRecupera($event)" [disabled]="gravando().has('RECUPERA') || !!perguntando()" />
+                </li>
+              }
+              @if (grupo.nome === 'Na mesa' && valores().PASSAM !== undefined) {
+                <li class="flex align-items-center gap-3 border-bottom-1 surface-border">
+                  <div class="flex-1 min-w-0 py-2">
+                    <span class="flex align-items-center gap-1">
+                      <label for="parte-PASSAM" class="text-xl font-semibold cursor-pointer">Jogadores passam itens entre si</label>
+                      <app-ajuda chave="config.regras.jogadoresPassamItens" />
+                    </span>
+                    <span class="text-sm text-color-secondary">Desligado, só o Mestre passa item de uma ficha para outra.</span>
+                  </div>
+                  <p-toggleswitch inputId="parte-PASSAM" [ngModel]="valores().PASSAM"
+                    (ngModelChange)="trocarPassam($event)" [disabled]="gravando().has('PASSAM') || !!perguntando()" />
                 </li>
               }
             </ul>
@@ -425,6 +438,7 @@ export class RegrasConfigComponent {
       ...(r.subirNivelRecupera === undefined ? {} : { RECUPERA: r.subirNivelRecupera }),
       // Servidor antigo não manda o campo: a seção não aparece
       ...(r.entradaComAprovacao === undefined ? {} : { ENTRADA: r.entradaComAprovacao === true }),
+      ...(r.jogadoresPassamItens === undefined ? {} : { PASSAM: r.jogadoresPassamItens }),
     });
     this.modoCusto.set(r.modoCustoVantagem ?? null);
     this.dadoTeste.set(r.dadoTeste ?? null);
@@ -488,6 +502,10 @@ export class RegrasConfigComponent {
 
   protected trocarRecupera(ligar: boolean): void {
     if (this.comecar(RECUPERA, ligar)) this.gravar(RECUPERA, ligar, { subirNivelRecupera: ligar });
+  }
+
+  protected trocarPassam(ligar: boolean): void {
+    if (this.comecar('PASSAM', ligar)) this.gravar('PASSAM', ligar, { jogadoresPassamItens: ligar });
   }
 
   protected trocarEntrada(ligar: boolean): void {

@@ -193,6 +193,50 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
             </section>
           }
 
+          @if (podeGastar()) {
+            <div class="flex flex-column gap-2">
+              @if (i.quantidade > 1) {
+                <label for="gastar" class="font-semibold">Gastar quantidade</label>
+              }
+              <div class="flex flex-wrap gap-2 align-items-center">
+                @if (i.quantidade > 1) {
+                  <p-inputnumber
+                    inputId="gastar"
+                    styleClass="mochila-desgaste"
+                    [ngModel]="gasto()"
+                    (ngModelChange)="gasto.set($event)"
+                    (onInput)="gasto.set(numero($event.value))"
+                    [min]="1"
+                    [max]="i.quantidade"
+                    [useGrouping]="false"
+                    [showButtons]="true"
+                    buttonLayout="horizontal"
+                    incrementButtonIcon="pi pi-plus"
+                    decrementButtonIcon="pi pi-minus"
+                    inputmode="numeric"
+                    [inputStyle]="{ width: '4rem', 'text-align': 'center' }"
+                  />
+                }
+                <!-- Uma unidade de item guardado já tem o botão no rodapé -->
+                @if (i.quantidade > 1 || i.equipado) {
+                  <button pButton type="button" severity="secondary" [outlined]="true"
+                    [disabled]="ocupado() || !gasto()" (click)="onGastar(i.id, i.quantidade)">
+                    <span pButtonLabel>Gastar</span>
+                  </button>
+                }
+              </div>
+              <span class="text-sm text-color-secondary">Gastar não cura nem muda a ficha sozinho. Ao chegar a zero, o item sai da mochila.</span>
+            </div>
+          }
+
+          @if (podePassar()) {
+            <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="ocupado()"
+              (click)="onPassar(i.id)">
+              <i pButtonIcon class="pi pi-send" aria-hidden="true"></i>
+              <span pButtonLabel>Passar para...</span>
+            </button>
+          }
+
           @if (podeEditar() && !rascunho()) {
             <div class="flex flex-column gap-2">
               <label for="repor" class="font-semibold">Repor quantidade</label>
@@ -336,6 +380,8 @@ export class FichaItemDetalheDrawerComponent {
   encerrada = input(false);
 
   usar = output<number>();
+  gastar = output<{ itemId: number; quantidade: number }>();
+  passar = output<number>();
   repor = output<{ itemId: number; quantidade: number }>();
   darEfeito = output<number>();
   editarEfeito = output<{ itemId: number; efeito: ItemEfeitoProprio }>();
@@ -354,6 +400,27 @@ export class FichaItemDetalheDrawerComponent {
   protected readonly reposicao = linkedSignal<number | undefined, number | null>({
     source: computed(() => this.item()?.id), computation: () => 1,
   });
+
+  protected readonly gasto = linkedSignal<number | undefined, number | null>({
+    source: computed(() => this.item()?.id), computation: () => 1,
+  });
+  protected readonly podeGastar = computed(() => (this.podeEditar() || this.isMestre())
+    && !this.rascunho() && !this.encerrada() && (this.item()?.quantidade ?? 0) > 0);
+  /** O Mestre passa de qualquer ficha; o jogador, só da que está em jogo */
+  protected readonly podePassar = computed(() => (this.item()?.quantidade ?? 0) > 0
+    && (this.isMestre() || (this.podeEditar() && !this.rascunho() && !this.encerrada())));
+
+  protected onGastar(itemId: number, tem: number): void {
+    const quantidade = Math.min(this.gasto() ?? 0, tem);
+    if (quantidade < 1) return;
+    this.gastar.emit({ itemId, quantidade });
+    this.visivel.set(false);
+  }
+
+  protected onPassar(itemId: number): void {
+    this.passar.emit(itemId);
+    this.visivel.set(false);
+  }
 
   protected numero(valor: unknown): number | null {
     const n = Number(valor);
