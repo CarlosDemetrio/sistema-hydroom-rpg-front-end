@@ -61,6 +61,9 @@ interface Cenario {
   semEssencia?: boolean;
   celular?: boolean;
   mestre?: boolean;
+  /** O que o servidor exige, em cada leitura das aptidões */
+  requisitos?: () => unknown;
+  ehMestre?: boolean;
 }
 
 async function montar(cenario: Cenario = {}) {
@@ -107,7 +110,8 @@ async function montar(cenario: Cenario = {}) {
       }),
     ),
     getAptidoes: vi.fn(() =>
-      of([{ id: 5, aptidaoConfigId: 20, aptidaoNome: 'Atletismo', base: 1, sorte: 2, classe: 3, total: 6 }]),
+      of([{ id: 5, aptidaoConfigId: 20, aptidaoNome: 'Atletismo', base: 1, sorte: 2, classe: 3, total: 6,
+        requisitos: cenario.requisitos?.() }]),
     ),
     atualizarAtributos: vi.fn(() => (cenario.erroAoSalvar ? erro() : of([]))),
     atualizarAptidoes: vi.fn(() => of([])),
@@ -151,6 +155,7 @@ async function montar(cenario: Cenario = {}) {
   comp.distribuicaoSalva.subscribe(salva);
   setInput(comp, 'fichaId', 42);
   if (cenario.ajuste) setInput(comp, 'ajuste', true);
+  if (cenario.ehMestre) setInput(comp, 'ehMestre', true);
 
   const atualizar = async () => {
     fixture.detectChanges();
@@ -522,5 +527,49 @@ describe('Subir de nível: passos, efeito e recuperação', () => {
   it('nada para distribuir: ainda diz que encheu', async () => {
     await montar({ recupera: true, pontos: [0, 0, 0] });
     expect(screen.getByText('Vida e essência cheias')).toBeTruthy();
+  });
+});
+
+describe('LevelUpDialogComponent com exigência', () => {
+  const falta = (atendido: boolean) => [
+    { alternativas: [{ texto: 'Agilidade 10', tem: 7, atendido, aptidaoConfigId: null, minimo: null }] },
+  ];
+
+  it('quem não cumpre não aumenta, e vê o motivo', async () => {
+    await montar({ semTipos: true, pontos: [0, 3, 0], requisitos: () => falta(false) });
+
+    expect(botao('Aumentar Atletismo').disabled).toBe(true);
+    expect(screen.getByText(/Requer Agilidade 10 \(tem 7\)\./)).toBeTruthy();
+  });
+
+  it('o que gravar os atributos liberou já aparece no passo seguinte', async () => {
+    let cumpre = false;
+    const t = await montar({ semTipos: true, pontos: [3, 3, 0], requisitos: () => falta(cumpre) });
+    cumpre = true;
+
+    await t.clicar('Aumentar Atributo 1');
+    await t.clicar('Salvar e avançar');
+
+    expect(botao('Aumentar Atletismo').disabled).toBe(false);
+  });
+
+  it('aumentada antes de a condição sumir, não envia e diz o que fazer', async () => {
+    let cumpre = true;
+    const t = await montar({ semTipos: true, pontos: [0, 3, 0], requisitos: () => falta(cumpre) });
+    await t.clicar('Aumentar Atletismo');
+    cumpre = false;
+    (t.fixture.componentInstance as unknown as { aoComprar(n: number): void }).aoComprar(0);
+    await t.atualizar();
+
+    await t.clicar('Concluir');
+
+    expect(t.fichasApi.atualizarAptidoes).not.toHaveBeenCalled();
+    expect(screen.getByText(/Atletismo: requer Agilidade 10 \(tem 7\)\. Tire os pontos/)).toBeTruthy();
+  });
+
+  it('o Mestre passa', async () => {
+    await montar({ semTipos: true, pontos: [0, 3, 0], requisitos: () => falta(false), ehMestre: true });
+
+    expect(botao('Aumentar Atletismo').disabled).toBe(false);
   });
 });

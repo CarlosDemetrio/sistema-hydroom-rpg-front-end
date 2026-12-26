@@ -291,3 +291,31 @@ describe('DistribuidorPontosComponent', () => {
     });
   });
 });
+
+describe('DistribuidorPontosComponent com teto do item', () => {
+  const travado = item(2, { teto: 0, avisos: ['Requer Agilidade 10 (tem 7).'] });
+
+  it('não sobe por botão nem digitação, e mostra o aviso', async () => {
+    const t = await montar([item(1), travado]);
+
+    expect(botao('Aumentar Item 2').disabled).toBe(true);
+    expect(botao('Aumentar Item 2').getAttribute('aria-describedby')).toBeTruthy();
+    expect(screen.getByText('Requer Agilidade 10 (tem 7).')).toBeTruthy();
+    await t.digitar('Item 2', '5');
+    expect(t.valores()).toEqual([0, 0]);
+  });
+
+  it('"Dividir" dá o saldo aos outros', async () => {
+    const t = await montar([item(1), travado, item(3)], { total: 6 });
+
+    await t.tocar('Dividir o que sobra por igual');
+
+    expect(t.valores()).toEqual([3, 0, 3]);
+  });
+
+  it('quando só sobram os travados, diz por quê', async () => {
+    await montar([item(1, { valor: 2 }), travado], { teto: 2 });
+
+    expect(screen.getByText('As que faltam têm exigência não cumprida.')).toBeTruthy();
+  });
+});

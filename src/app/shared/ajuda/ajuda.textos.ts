@@ -470,7 +470,7 @@ export const AJUDA = {
   },
   'criacao.aptidoes': {
     titulo: 'Aptidões',
-    texto: 'São as perícias para testes específicos. Têm pontos próprios, separados dos atributos.',
+    texto: 'São as perícias para testes específicos. Têm pontos próprios, separados dos atributos. Algumas pedem algo antes, escrito embaixo do nome.',
     exemplo: '3 pontos: 2 em Furtividade e 1 em Atletismo.',
   },
   'criacao.desvantagens': {

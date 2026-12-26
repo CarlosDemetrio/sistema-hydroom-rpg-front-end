@@ -72,6 +72,7 @@ import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { PARTES } from '@core/services/regras/partes.catalogo';
 import { ContextService } from '@core/services/context.service';
 import { VersaoNovaService } from '@core/services/versao-nova.service';
+import { faltando, travaDe } from '@shared/requisitos/requisitos';
 import { VoltarDaTelaDirective } from '@shared/components/instalar/voltar-da-tela';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ConfigStore } from '@core/stores/config.store';
@@ -522,6 +523,7 @@ const TOQUE_DUPLO_MS = 400;
                     [isMestre]="ehMestre()"
                     [semNiveis]="semNiveis()"
                     [semLimite]="semLimite()"
+                    [salvos]="aptidoesGravadas()"
                     (aptidoesChanged)="aptidoes.itens.set($event)"
                   />
                 }
@@ -1206,8 +1208,33 @@ export class FichaWizardComponent implements OnInit {
         .map((l) => l.nome);
       return faltam.length ? `Falta cadastrar: ${juntar(faltam)}.` : undefined;
     }
+    if (passo === 'aptidoes' || passo === 'revisao') return this.exigenciaNaoCumprida();
     return undefined;
   });
+
+  /** Base gravada por aptidão */
+  readonly aptidoesGravadas = computed<ReadonlyMap<number, number>>(
+    () => new Map(this.aptidoes.salvos().map((a) => [a.aptidaoConfigId, a.base])),
+  );
+
+  private readonly basesDeAptidao = computed<ReadonlyMap<number, number>>(
+    () => new Map(this.aptidoes.itens().map((a) => [a.aptidaoConfigId, a.base])),
+  );
+
+  /** Só o jogador, e só no que ele aumentou */
+  private exigenciaNaoCumprida(): string | undefined {
+    if (this.ehMestre() || !this.comAptidoes()) return undefined;
+    const gravadas = this.aptidoesGravadas();
+    const bases = this.basesDeAptidao();
+    for (const a of this.aptidoes.itens()) {
+      if (a.base <= (gravadas.get(a.aptidaoConfigId) ?? 0)) continue;
+      const [frase] = faltando(a.requisitos, bases);
+      if (frase) {
+        return `${a.aptidaoNome}: ${frase.charAt(0).toLowerCase()}${frase.slice(1)}. Tire os pontos ou cumpra a exigência.`;
+      }
+    }
+    return undefined;
+  }
 
   private readonly tocouSemPoder = signal(false);
   readonly faltando = computed(() => (this.tocouSemPoder() ? this.falta() : undefined));
@@ -1262,7 +1289,8 @@ export class FichaWizardComponent implements OnInit {
       acoes.push(...this.atalhos(this.atributos, this.semNiveis() ? null : this.limitadorAtributo()));
     }
     if (this.chave() === 'aptidoes' && this.aptidoes.estado() === 'ok') {
-      acoes.push(...this.atalhos(this.aptidoes, null));
+      acoes.push(...this.atalhos(this.aptidoes, null, (a) =>
+        travaDe(a, this.aptidoesGravadas().get(a.aptidaoConfigId) ?? 0, this.basesDeAptidao(), this.ehMestre()).teto));
     }
     // Gravando, os pontos não mudam
     if (this.ocupado()) acoes.forEach((a) => (a.desabilitada = 'Salvando…'));
@@ -1386,6 +1414,15 @@ export class FichaWizardComponent implements OnInit {
         if (this.aptidoes.estado() === 'ok' && !this.aptidoes.itens().length) this.aptidoes.esquecer();
         const id = this.fichaId();
         if (id !== null && this.chave() === 'revisao') this.carregarAptidoes(id);
+      });
+    });
+
+    // O Mestre mexeu nas aptidões: a exigência pode ser outra
+    effect(() => {
+      this.regras.aptidoes();
+      untracked(() => {
+        const id = this.fichaId();
+        if (id !== null && this.aptidoes.estado() === 'ok') this.relerRequisitos(id);
       });
     });
 
@@ -1954,6 +1991,7 @@ export class FichaWizardComponent implements OnInit {
 
   private carregarAptidoes(id: number): void {
     const estado = this.aptidoes.estado();
+    if (estado === 'ok') this.relerRequisitos(id);
     if (estado === 'ok' || estado === 'carregando') return;
     this.aptidoes.estado.set('carregando');
     forkJoin({
@@ -1967,6 +2005,26 @@ export class FichaWizardComponent implements OnInit {
           this.recuperarPontos('aptidoes', this.aptidoes, (a) => a.aptidaoConfigId);
         },
         error: () => this.aptidoes.estado.set('erro'),
+      });
+  }
+
+  /**
+   * Atributo, vantagem e nível mudam o que falta. Só a exigência é trocada: a base é o que a
+   * pessoa está distribuindo. Falha fica calada: o servidor recusa o que não puder.
+   */
+  private relerRequisitos(id: number): void {
+    this.fichasApi
+      .getAptidoes(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (lista) => {
+          if (this.fichaId() !== id) return;
+          const novos = new Map(lista.map((a) => [a.aptidaoConfigId, a.requisitos]));
+          this.aptidoes.itens.update((itens) =>
+            itens.map((i) => (novos.has(i.aptidaoConfigId) ? { ...i, requisitos: novos.get(i.aptidaoConfigId) } : i)),
+          );
+        },
+        error: () => undefined,
       });
   }
 
@@ -2627,12 +2685,16 @@ export class FichaWizardComponent implements OnInit {
   private atalhos<T extends { base: number; nivel?: number }>(
     pontos: ReturnType<typeof criarDistribuicao<T>>,
     teto: number | null,
+    tetoDoItem: (item: T) => number | undefined = () => undefined,
   ): AcaoBarra[] {
     const acoes: AcaoBarra[] = [];
     if (!pontos.itens().length) return acoes;
     const semLimite = this.semLimite();
     const limite = semLimite ? null : teto;
-    const cabe = (i: T) => limite === null || i.base + (i.nivel ?? 0) < limite;
+    const noLimite = (i: T) => limite !== null && i.base + (i.nivel ?? 0) >= limite;
+    // Calculado uma vez, como no botão da lista
+    const travas = new Map(pontos.itens().map((i, n) => [n, tetoDoItem(i)]));
+    const cabe = (i: T, n: number) => !noLimite(i) && i.base < (travas.get(n) ?? Number.MAX_SAFE_INTEGER);
 
     acoes.push({
       id: 'dividir',
@@ -2643,13 +2705,15 @@ export class FichaWizardComponent implements OnInit {
           ? 'Não há pontos sobrando para dividir.'
           : pontos.itens().some(cabe)
             ? undefined
-            : 'Todos já estão no limite.',
+            : pontos.itens().every(noLimite)
+              ? 'Todos já estão no limite.'
+              : 'As que faltam têm exigência não cumprida.',
       executar: () => {
         const lista = pontos.itens().map((i) => ({ ...i }));
         let sobra = pontos.restantes();
         while (sobra > 0 && lista.some(cabe)) {
-          for (const item of lista) {
-            if (sobra > 0 && cabe(item)) {
+          for (const [n, item] of lista.entries()) {
+            if (sobra > 0 && cabe(item, n)) {
               item.base++;
               sobra--;
             }
@@ -2706,5 +2770,6 @@ function paraAptidao(a: FichaAptidaoResponse): FichaAptidaoEditavel {
     base: a.base,
     sorte: a.sorte,
     classe: a.classe,
+    requisitos: a.requisitos,
   };
 }

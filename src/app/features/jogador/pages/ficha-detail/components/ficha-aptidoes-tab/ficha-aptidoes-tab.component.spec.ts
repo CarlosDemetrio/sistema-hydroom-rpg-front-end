@@ -212,3 +212,23 @@ describe('FichaAptidoesTabComponent', () => {
     expect(botao.textContent!.trim()).toBe('Sorte');
   });
 });
+
+describe('FichaAptidoesTabComponent com exigência', () => {
+  const requisitos = [{ alternativas: [{ texto: 'Agilidade 10', tem: 7, atendido: false, aptidaoConfigId: null, minimo: null }] }];
+
+  it('com pontos, diz que eles ficam', async () => {
+    const { texto } = await montar([{ ...aptidao(1, 'Prestidigitação'), requisitos }]);
+    expect(texto()).toContain('Requer Agilidade 10 (tem 7). Os pontos ficam, mas não dá para pôr mais.');
+  });
+
+  it('sem pontos, só o que falta', async () => {
+    const { texto } = await montar([{ ...aptidao(1, 'Prestidigitação'), base: 0, requisitos }]);
+    expect(texto()).toContain('Requer Agilidade 10 (tem 7).');
+    expect(texto()).not.toContain('Os pontos ficam');
+  });
+
+  it('sem exigência não há linha a mais', async () => {
+    const { container } = await montar([aptidao(1, 'Atletismo')]);
+    expect(container.querySelector('.pi-lock')).toBeNull();
+  });
+});

@@ -2068,3 +2068,72 @@ describe('aviso de pontos da troca (FE-145)', () => {
     expect({ aviso: t.c.pontosDaTroca(), toast: t.toast.warning.mock.calls }).toEqual({ aviso: null, toast: [] });
   });
 });
+
+describe('Criação: exigência para pôr pontos em aptidão', () => {
+  beforeEach(() => sessionStorage.clear());
+
+  const linha = (id: number, extra: object = {}) => ({
+    id: 90 + id, aptidaoConfigId: id, aptidaoNome: id === 9 ? 'Atletismo' : 'Prestidigitação',
+    base: 0, sorte: 0, classe: 0, ...extra,
+  });
+  const requisitos = [{ alternativas: [{ texto: 'Atletismo 2', tem: 0, atendido: false, aptidaoConfigId: 9, minimo: 2 }] }];
+  const lista = () => of([linha(9), linha(8, { requisitos })]);
+  const noPassoDeAptidoes = (o: Opcoes = {}) => {
+    const tela = montar({ id: '7', api: { getAptidoes: vi.fn(lista) }, ...o });
+    tela.c.irPara(3);
+    TestBed.tick();
+    return tela;
+  };
+  const por = (c: FichaWizardComponent, atletismo: number, prestidigitacao: number) =>
+    c.aptidoes.itens.update((l) =>
+      l.map((a) => ({ ...a, base: a.aptidaoConfigId === 9 ? atletismo : prestidigitacao })),
+    );
+
+  it('baixar a aptidão de que outra depende trava o avanço com a frase', () => {
+    const { c } = noPassoDeAptidoes();
+    por(c, 1, 1);
+
+    c.avancar();
+
+    expect(c.passo()).toBe(3);
+    expect(c.faltando()).toBe(
+      'Prestidigitação: requer Atletismo 2 (tem 1). Tire os pontos ou cumpra a exigência.',
+    );
+  });
+
+  it('o Mestre passa', () => {
+    const { c } = noPassoDeAptidoes({ mestre: true, id: '7', api: { getAptidoes: vi.fn(lista) } });
+    por(c, 0, 1);
+
+    c.avancar();
+
+    expect(c.passo()).not.toBe(3);
+  });
+
+  it('"Dividir" da barra do celular pula a travada', () => {
+    const { c } = noPassoDeAptidoes();
+
+    c.mais().find((a) => a.id === 'dividir')!.executar!();
+
+    const bases = Object.fromEntries(c.aptidoes.itens().map((a) => [a.aptidaoConfigId, a.base]));
+    expect(bases[8]).toBe(0);
+    expect(bases[9]).toBeGreaterThan(0);
+  });
+
+  it('voltar ao passo relê só a exigência: os pontos não salvos ficam', () => {
+    let exigido: unknown = requisitos;
+    const getAptidoes = vi.fn(() => of([linha(9), linha(8, { requisitos: exigido })]));
+    const { c } = noPassoDeAptidoes({ id: '7', api: { getAptidoes } });
+    por(c, 1, 0);
+    exigido = undefined;
+
+    c.irPara(4);
+    TestBed.tick();
+    c.irPara(3);
+    TestBed.tick();
+
+    const [atletismo, prestidigitacao] = c.aptidoes.itens();
+    expect(prestidigitacao.requisitos).toBeUndefined();
+    expect(atletismo.base).toBe(1);
+  });
+});
