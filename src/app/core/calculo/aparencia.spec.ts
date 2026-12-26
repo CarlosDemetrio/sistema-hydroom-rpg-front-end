@@ -1,5 +1,11 @@
 import { Aparencia } from '@core/models/aparencia.model';
-import { APARENCIA_VAZIA, faixaEmTexto, resumoDaAparencia, violacoes } from './aparencia';
+import {
+  APARENCIA_VAZIA,
+  faixaEmTexto,
+  resumoDaAparencia,
+  sugerirAparencia,
+  violacoes,
+} from './aparencia';
 
 const ikaruz = {
   nome: 'Ikarúz',
@@ -62,5 +68,44 @@ describe('violações da aparência (espelho do AvaliadorAparencia)', () => {
     ).toBe('1,72 m · 25 anos · 70 kg · olhos verdes · cabelo preto · pele clara');
     expect(resumoDaAparencia(com({ idade: 1 }))).toBe('1 ano');
     expect(resumoDaAparencia(APARENCIA_VAZIA)).toBe('');
+  });
+});
+
+describe('sugerirAparencia (FE-122)', () => {
+  const sugerir = (parte: Partial<Aparencia>, sorteio: number, raca: object | null = ikaruz) =>
+    sugerirAparencia(raca as never, com(parte), () => sorteio);
+
+  it.each([
+    [0, { altura: 100, idade: 18, olhos: 'azul-celeste', cabelo: 'branco' }],
+    [0.999, { altura: 140, idade: 150, olhos: 'âmbar', cabelo: 'prateado' }],
+  ])('sorteio em %d fica dentro da faixa e não acusa violação', (sorteio, esperado) => {
+    const novo = sugerir({}, sorteio);
+
+    expect(novo).toMatchObject(esperado);
+    expect(violacoes(ikaruz as never, novo)).toEqual([]);
+    // peso, pele e origem são opcionais
+    expect(novo).toMatchObject({ peso: null, pele: null, origem: null, foraDaRacaLiberado: false });
+  });
+
+  it('só com mínimo (ou só máximo) não preenche o número', () => {
+    const novo = sugerir({}, 0, { nome: 'Meia', alturaMin: 100, idadeMax: 50 });
+
+    expect(novo).toEqual(APARENCIA_VAZIA);
+  });
+
+  it('o que está preenchido não muda, mesmo fora da raça, nem a exceção', () => {
+    const atual = { altura: 300, olhos: 'verdes', cabelo: '  ', foraDaRacaLiberado: true };
+
+    expect(sugerir(atual, 0)).toMatchObject({
+      altura: 300,
+      olhos: 'verdes',
+      cabelo: 'branco',
+      idade: 18,
+      foraDaRacaLiberado: true,
+    });
+  });
+
+  it('sem raça, nada muda', () => {
+    expect(sugerir({}, 0, null)).toEqual(APARENCIA_VAZIA);
   });
 });

@@ -158,6 +158,16 @@ describe('StepAtributosComponent', () => {
     expect(t.texto()).toContain('Raça +24 · Conta em Bloqueio e Defesa');
   });
 
+  it('atributo reduzido por peso diz o motivo sem precisar tocar (FE-145)', async () => {
+    const c = calculo();
+    c.atributos[0].origens = [
+      { origem: 'CONDICAO', nome: 'Excesso de peso', valor: -2, insolitus: false, formula: null, atributos: null },
+    ];
+    const t = await montar({ atributos: [atributo(1, { atributoAbreviacao: 'VIG' })], calculo: c, formulas });
+
+    expect(t.texto()).toContain('Excesso de peso −2');
+  });
+
   it('mostra quanto cada bônus mudou desde que entrou no passo', async () => {
     const t = await montar({ atributos: [atributo(1, { atributoAbreviacao: 'VIG' })], calculo: calculo(8), formulas });
 

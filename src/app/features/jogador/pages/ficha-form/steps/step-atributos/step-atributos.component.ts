@@ -61,6 +61,8 @@ function resumoDoQueVeio(a: FichaAtributoEditavel, origens: OrigemValor[] | unde
         origens.filter((o) => o.origem === tipo).reduce((s, o) => s + o.valor, 0),
       ])
     : [['Nível', a.nivel ?? 0], ['Outros', a.outros]];
+  // Condição diz o próprio nome: "Excesso de peso −2"
+  for (const o of origens ?? []) if (o.origem === 'CONDICAO') partes.push([o.nome, o.valor]);
   return partes
     .filter(([, valor]) => valor !== 0)
     .map(([nome, valor]) => `${nome} ${comSinal(valor)}`)

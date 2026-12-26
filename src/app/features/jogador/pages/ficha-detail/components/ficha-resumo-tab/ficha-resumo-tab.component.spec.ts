@@ -6,6 +6,7 @@ import { fireEvent, render, screen } from '@testing-library/angular';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
 
+import { RegrasJogoService } from '@core/services/regras/regras-jogo.service';
 import { FichaResumoTabComponent } from './ficha-resumo-tab.component';
 import { AjudaComponent } from '@shared/ajuda';
 import { ContaComDadoComponent } from '@shared/components/parcelas/conta-com-dado.component';
@@ -71,6 +72,8 @@ class AjustesStub {
   @Input() alvos?: unknown;
   @Input() encerrada?: boolean;
   @Input() recarregar?: number;
+  @Input() gloria?: unknown;
+  @Input() etapa?: unknown;
 }
 
 @Component({ selector: 'app-ficha-titulos', template: '' })
@@ -110,6 +113,7 @@ async function montar(o: Opcoes = {}) {
     providers: [
       provideRouter([]),
       { provide: ConfigLoaderService, useValue: { carregar } },
+      { provide: RegrasJogoService, useValue: { regrasDeCalculo: () => ({ formulasBonus: { 3: '(VIG + SAB) / 5' } }) } },
       { provide: FichaBusinessService, useValue: { irParaConfiguracaoDoJogo: vi.fn() } },
       {
         provide: ConfigStore,
@@ -262,6 +266,15 @@ describe('FichaResumoTabComponent', () => {
     expect(screen.getByText('−1').style.color).toBe('var(--app-perda)');
     expect(screen.getByText('+6').style.color).toBe('');
   });
+
+  it('diz a etapa de quem renasceu; quem nunca renasceu não vê nada', async () => {
+    const renascimento = { renascimentos: 5, ascensoes: 1, limiteRenascimentos: 5, limiteAscensoes: 5, dadoProspeccao: null, dadoAscensao: { id: 1, nome: 'd4', faces: 4 } };
+    const com = await montar({ resumo: resumo({ renascimento }) });
+    expect(com.texto()).toContain('5 renascimentos e 1 ascensão · rola 1 d4 junto do d20');
+    TestBed.resetTestingModule();
+    const sem = await montar({ resumo: resumo() });
+    expect(sem.texto()).not.toContain('renascimento');
+  });
 });
 
 describe('de onde vêm os bônus e a vida (FE-111)', () => {
@@ -282,6 +295,16 @@ describe('de onde vêm os bônus e a vida (FE-111)', () => {
     expect(document.body.textContent).toContain('(FOR + AGI) / 2 = (6 + 4) / 2');
     expect(document.body.textContent).toContain('Equipamento: Anel');
     expect(screen.queryByRole('button', { name: /^Defesa/ })).toBeNull();
+  });
+
+  it('bônus zerado abre a fórmula do jogo com os valores (FE-145)', async () => {
+    const zerado = { atributos: [], bonus: [{ id: 3, configId: 3, nome: 'Defesa', total: 0, origens: [] }] };
+    const r = await montar({ resumo: resumo({ origens: zerado, bonusTotais: { Defesa: 0 }, atributosTotais: { VIG: 1, SAB: 0 } }) });
+
+    fireEvent.click(screen.getByRole('button', { name: /^Defesa/ }));
+    r.fixture.detectChanges();
+
+    expect(document.body.textContent).toContain('(VIG + SAB) / 5 = (1 + 0) / 5');
   });
 
   it('índole tem rótulo na linha de identificação', async () => {

@@ -16,6 +16,19 @@ export interface ProspeccaoSaldo {
   dadoNome: string;
   numeroFaces: number;
   quantidade: number;
+  /** Parte da quantidade que veio do 20 nesta sessão */
+  daSessao?: number;
+  ganhasNaSessao?: number;
+  /** Só no dado da etapa atual, com o 20 valendo */
+  maximoNaSessao?: number | null;
+}
+
+/** Um 20 registrado na sessão atual */
+export interface ProspeccaoGanho {
+  id: number;
+  dadoNome: string;
+  criadoEm: string;
+  desfeito: boolean;
 }
 
 /** Leituras em segundo plano: quem mostra o erro é a própria seção, sem aviso a cada tentativa */
@@ -94,6 +107,23 @@ export class ProspeccaoApiService {
   listarUsos(fichaId: number): Observable<ProspeccaoUsoResponse[]> {
     return this.http.get<ProspeccaoUsoResponse[]>(
       `${this.baseUrl}/${fichaId}/prospeccao/usos`,
+      silencioso(),
+    );
+  }
+
+  /** POST .../prospeccao/vinte: repetir a chave não soma de novo. O erro é de quem chama. */
+  vinte(fichaId: number, chave: string): Observable<ProspeccaoSaldo[]> {
+    return this.http.post<ProspeccaoSaldo[]>(`${this.baseUrl}/${fichaId}/prospeccao/vinte`, { chave }, silencioso());
+  }
+
+  /** GET .../prospeccao/ganhos — os 20 da sessão atual */
+  ganhos(fichaId: number): Observable<ProspeccaoGanho[]> {
+    return this.http.get<ProspeccaoGanho[]>(`${this.baseUrl}/${fichaId}/prospeccao/ganhos`, silencioso());
+  }
+
+  desfazerGanho(fichaId: number, ganhoId: number): Observable<ProspeccaoSaldo[]> {
+    return this.http.delete<ProspeccaoSaldo[]>(
+      `${this.baseUrl}/${fichaId}/prospeccao/ganhos/${ganhoId}`,
       silencioso(),
     );
   }

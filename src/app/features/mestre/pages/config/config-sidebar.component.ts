@@ -6,6 +6,7 @@ import { IconFieldModule } from 'primeng/iconfield';
 import { InputIconModule } from 'primeng/inputicon';
 import { InputTextModule } from 'primeng/inputtext';
 import { filter } from 'rxjs';
+import { IaApiService } from '@core/services/api/ia-api.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { PARTES } from '@core/services/regras/partes.catalogo';
 import { ContagensConfig } from './config-contagens.service';
@@ -51,7 +52,7 @@ function lerFechados(): string[] {
       @if (busca().trim()) {
         @for (item of achadas(); track item.rota) {
           @if (ligada(item)) {
-            <a [routerLink]="'/mestre/config/' + item.rota" routerLinkActive="item-ativo" ariaCurrentWhenActive="page"
+            <a [routerLink]="endereco(item)" routerLinkActive="item-ativo" ariaCurrentWhenActive="page"
               (click)="busca.set('')"
               class="item-menu flex align-items-center gap-3 px-3 border-round text-color no-underline">
               <i [class]="item.icon + ' flex-shrink-0'" aria-hidden="true"></i>
@@ -83,7 +84,7 @@ function lerFechados(): string[] {
               @for (item of grupo.itens; track item.rota) {
                 @let total = contagens()[item.rota];
                 @let falta = item.obrigatorio && total === 0;
-                <a [routerLink]="'/mestre/config/' + item.rota" routerLinkActive="item-ativo" ariaCurrentWhenActive="page"
+                <a [routerLink]="endereco(item)" routerLinkActive="item-ativo" ariaCurrentWhenActive="page"
                   class="item-menu flex align-items-center gap-3 px-3 py-1 border-round text-color no-underline">
                   <i [class]="item.icon + ' flex-shrink-0'" aria-hidden="true"></i>
                   <span class="flex-1 min-w-0">
@@ -158,19 +159,29 @@ function lerFechados(): string[] {
 export class ConfigSidebarComponent {
   private readonly router = inject(Router);
   private readonly partes = inject(PartesJogoService);
+  private readonly ia = inject(IaApiService);
 
   protected readonly contagens = inject(ContagensConfig).porTela;
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   protected readonly busca = signal('');
-  protected readonly achadas = computed(() => acharTelas(this.busca().trim()));
+  protected readonly achadas = computed(() => acharTelas(this.busca().trim()).filter(i => this.oferecida(i)));
   private readonly fechados = signal(lerFechados());
   private readonly telaAtual = signal(this.rotaAberta());
 
   protected readonly visiveis = computed(() => GRUPOS_CONFIG
-    .map(g => ({ ...g, itens: g.itens.filter(i => this.ligada(i)) }))
+    .map(g => ({ ...g, itens: g.itens.filter(i => this.oferecida(i) && this.ligada(i)) }))
     .filter(g => g.itens.length));
+
+  /** Conexão de IA é o administrador quem liga: desligada, a tela nem aparece na busca. */
+  private oferecida(item: ItemConfig): boolean {
+    return !item.ia || this.ia.ligada();
+  }
+
+  protected endereco(item: ItemConfig): string {
+    return item.endereco ?? `/mestre/config/${item.rota}`;
+  }
 
   protected ligada(item: ItemConfig): boolean {
     return !item.parte || this.partes.ligada(item.parte);
@@ -194,7 +205,7 @@ export class ConfigSidebarComponent {
     const primeira = this.busca().trim() ? this.achadas()[0] : undefined;
     if (!primeira) return;
     this.busca.set('');
-    this.router.navigateByUrl(`/mestre/config/${this.ligada(primeira) ? primeira.rota : 'regras'}`);
+    this.router.navigateByUrl(this.ligada(primeira) ? this.endereco(primeira) : '/mestre/config/regras');
   }
 
   private rotaAberta(): string {

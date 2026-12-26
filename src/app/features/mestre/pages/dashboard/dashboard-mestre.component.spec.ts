@@ -126,6 +126,7 @@ function observador() {
 }
 
 interface Opcoes {
+  devolve?: boolean;
   moedas?: { id: number; nome: string; cor: string; ordemExibicao: number }[];
   fichas?: Ficha[];
   npcs?: Ficha[];
@@ -134,6 +135,7 @@ interface Opcoes {
   combate?: Partial<FichaEstadoCombate>;
   ativas?: { fichaId: number; condicoes: object[] }[];
   semCondicoes?: boolean;
+  recupera?: boolean;
 }
 
 async function montar(opcoes: Opcoes = {}) {
@@ -185,7 +187,7 @@ async function montar(opcoes: Opcoes = {}) {
   };
   const prospeccaoApi = {
     listarPendentesJogo: vi.fn(() =>
-      of([{ usoId: 7, fichaId: 1, personagemNome: 'Aria', dadoNome: '1 d6' }]),
+      of([{ usoId: 7, fichaId: 1, personagemNome: 'Aria', dadoNome: '1 d6', devolve: opcoes.devolve }]),
     ),
     confirmar: vi.fn(() => of({})),
     reverter: vi.fn(() => of({})),
@@ -206,7 +208,7 @@ async function montar(opcoes: Opcoes = {}) {
       { provide: TelaCelular, useValue: { celular: signal(!!opcoes.celular), deitado: signal(false) } },
       { provide: FichasApiService, useValue: fichasApi },
       { provide: FilaSessaoService, useValue: filas },
-      { provide: PartesJogoService, useValue: { ligada: () => !opcoes.semCondicoes, reler: vi.fn(), dadoDosTestes: () => 20 } },
+      { provide: PartesJogoService, useValue: { ligada: () => !opcoes.semCondicoes, reler: vi.fn(), subirRecupera: () => !!opcoes.recupera, dadoDosTestes: () => 20 } },
       { provide: JogosApiService, useValue: jogosApi },
       { provide: ProspeccaoApiService, useValue: prospeccaoApi },
       { provide: CarteiraApiService, useValue: {
@@ -783,6 +785,11 @@ describe('DashboardMestreComponent', () => {
     expect(screen.queryByText('Ana quer entrar')).toBeNull();
   });
 
+  it('dado de sessão encerrada: o Painel avisa que ele não volta', async () => {
+    await montar({ devolve: false });
+    expect(screen.getByText('A sessão desse dado já acabou: ele não volta.')).toBeTruthy();
+  });
+
   it('confirma e devolve o uso de prospecção sem abrir a ficha', async () => {
     const t = await montar();
 
@@ -1061,6 +1068,14 @@ describe('Painel do Mestre: dano e cura', () => {
 
     expect(t.fichaItens.agir).toHaveBeenCalledExactlyOnceWith(1, expect.objectContaining({ tipo: 'VIDA', valor: -5 }));
     expect(t.fichasApi.getFichaResumo.mock.calls).toEqual([[1]]);
+  });
+});
+describe('Dar XP: aviso de que subir enche', () => {
+  const FRASE = 'Quem subir de nível recupera vida e essência.';
+  it.each([true, false])('regra ligada = %s', async (recupera) => {
+    const t = await montar({ recupera });
+    await t.tocar('Dar XP a Aria');
+    expect(document.body.textContent!.includes(FRASE)).toBe(recupera);
   });
 });
 

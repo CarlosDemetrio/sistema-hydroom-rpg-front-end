@@ -20,6 +20,9 @@ import { ConfigStore } from '@core/stores/config.store';
 import { AjudaComponent } from '@shared/ajuda';
 import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
 import { contaDoNumero } from '@shared/components/parcelas/parcelas';
+import { regraDoBonus } from '../regra-do-bonus';
+import { RegrasJogoService } from '@core/services/regras/regras-jogo.service';
+import { fraseDaEtapa } from '../../frase-etapa';
 
 const numero = (n: number) => menos(n.toLocaleString('pt-BR'));
 const comSinal = (n: number) => (n >= 0 ? `+${numero(n)}` : numero(n));
@@ -71,6 +74,9 @@ import { menos } from '@shared/sinal-de-menos';
           <span class="font-semibold">Nível {{ resumo().nivel }} · {{ xp() }} XP</span>
           <app-ajuda chave="ficha.nivel" [valores]="valoresXp()" />
         </div>
+        @if (etapaEmTexto(); as frase) {
+          <p class="m-0">{{ frase }}</p>
+        }
 
         @if (progresso(); as p) {
           <p-progressbar
@@ -178,6 +184,8 @@ import { menos } from '@shared/sinal-de-menos';
           [alvos]="alvos()"
           [encerrada]="ficha()!.status === 'MORTA' || ficha()!.status === 'ABANDONADA'"
           [recarregar]="recarregar()"
+          [gloria]="resumo().gloria ?? null"
+          [etapa]="resumo().renascimento ?? null"
           (ajustesAlterados)="ajustesAlterados.emit()"
         />
       }
@@ -329,6 +337,7 @@ import { menos } from '@shared/sinal-de-menos';
 export class FichaResumoTabComponent {
   protected readonly menos = menos;
   private readonly configuracao = inject(FichaBusinessService);
+  private readonly injector = inject(Injector);
   /** A configuração abre no jogo do topo, que pode não ser o da ficha */
   protected irParaOJogoDaFicha(): void {
     const jogo = this.ficha()?.jogoId;
@@ -374,6 +383,8 @@ export class FichaResumoTabComponent {
     if (this.niveis().length) return this.niveis();
     return this.regrasDaFicha() ? this.store.niveis() : [];
   });
+
+  protected readonly etapaEmTexto = computed(() => fraseDaEtapa(this.resumo().renascimento));
 
   protected progresso = computed<Progresso | null>(() => {
     const { nivel, xp } = this.resumo();
@@ -448,9 +459,10 @@ export class FichaResumoTabComponent {
   protected readonly aberto = signal<string | null>(null);
   protected readonly contaAberta = computed(() => {
     const bonus = this.contas().get(this.aberto() ?? '');
-    return bonus ? contaDoNumero(bonus) : null;
+    return bonus
+      ? contaDoNumero(bonus, () => regraDoBonus(this.injector.get(RegrasJogoService), this.ficha()?.jogoId, bonus.configId, this.resumo()))
+      : null;
   });
-  private readonly injector = inject(Injector);
   protected readonly daFicha = computed(() => {
     const resumo = this.resumo();
     const jogoId = this.ficha()?.jogoId;

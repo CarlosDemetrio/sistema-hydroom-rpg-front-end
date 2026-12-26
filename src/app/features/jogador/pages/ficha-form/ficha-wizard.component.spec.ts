@@ -14,6 +14,8 @@ import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { signal } from '@angular/core';
 import { PartesJogoService, type Parte } from '@core/services/regras/partes-jogo.service';
 
+import { ConfigApiService } from '@core/services/api/config-api.service';
+import { ConfirmationService } from 'primeng/api';
 import { FichaWizardComponent } from './ficha-wizard.component';
 import { itemDoKit, kitDeGuerreiro, SEM_KIT } from './kit-inicial.testing';
 import { normalizarAparencia } from '@core/calculo/aparencia';
@@ -127,6 +129,7 @@ interface Opcoes {
 
 function montar(o: Opcoes = {}) {
   const navegar = vi.fn();
+  const confirmacao = { confirm: vi.fn() };
   const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
   const ficha = { ...fichaBase, ...o.ficha };
   const desligadas = signal<Parte[]>(o.desligadas ?? []);
@@ -179,6 +182,7 @@ function montar(o: Opcoes = {}) {
       },
       { provide: ContextService, useValue: { ehMestreAtivo: () => !!o.mestre } },
       { provide: ToastService, useValue: toast },
+      { provide: ConfirmationService, useValue: confirmacao },
       ...(o.canal
         ? [
             provideHttpClient(),
@@ -203,7 +207,7 @@ function montar(o: Opcoes = {}) {
   const c = TestBed.runInInjectionContext(() => new FichaWizardComponent());
   c.ngOnInit();
   TestBed.tick();
-  return { c, api, navegar, toast, historico, partes, desligadas };
+  return { c, api, navegar, toast, confirmacao, historico, partes, desligadas };
 }
 
 const preenchido = {
@@ -811,20 +815,16 @@ describe('Casca da criação de personagem', () => {
       expect(updateFicha).toHaveBeenCalledOnce();
     });
 
-    it('pontos a mais: Concluir segue ligado, diz quanto retirar e não conclui', () => {
+    it('pontos a mais: a Revisão já avisa e Concluir fica desligado até resolver (FE-145)', () => {
       const getFichaResumo = () =>
-        of({ nivel: 1, pontosAtributoDisponiveis: -8, pontosAptidaoDisponiveis: 1, pontosVantagemDisponiveis: 4 });
+        of({ nivel: 1, pontosAtributoDisponiveis: -1, pontosAptidaoDisponiveis: 1, pontosVantagemDisponiveis: 4 });
       const { c, api } = montar({ id: '7', api: { getFichaResumo } });
-      expect(c.principal().desabilitada).toBeUndefined();
 
       c.irPara(5);
-      expect(c.principal().desabilitada).toBeUndefined();
-      // Toque de gente, um tempo depois de o passo abrir
-      vi.setSystemTime(Date.now() + 1000);
-      c.principal().executar();
-      vi.useRealTimers();
 
-      expect(c.faltando()).toBe('Atributos: 8 pontos a mais. Retire 8.');
+      expect(c.excessos()).toEqual([{ texto: 'Atributos: 1 ponto a mais. Retire 1.', nome: 'Atributos', passo: 2 }]);
+      expect(c.principal().desabilitada).toBe('Atributos: 1 ponto a mais. Retire 1.');
+      c.concluir();
       expect(api.completar).not.toHaveBeenCalled();
     });
   });
@@ -1846,5 +1846,225 @@ describe('defeitos do caminho do jogador (FE-111)', () => {
 
     expect(c.totalConhecido()).toBe(true);
     expect(c.passos().length).toBe(6);
+  });
+});
+
+describe('troca de raça ou classe diz os pontos que mudam (FE-145)', () => {
+  beforeEach(() => sessionStorage.clear());
+
+  const pontos = (pontosAtributo: number, pontosVantagem = 0) => [{ nivel: 1, pontosAtributo, pontosVantagem }];
+  const configs = {
+    listRacaPontosConfig: (id: number) => of(id === 1 ? pontos(0, 1) : pontos(0)),
+    listClassePontosConfig: (id: number) => of(id === 1 ? pontos(1) : pontos(0)),
+    listEquipamentosIniciais: () => of([]),
+    getDinheiroInicial: () => of([]),
+  };
+  const trocar = (disponiveis: number) => {
+    TestBed.overrideProvider(ConfigApiService, { useValue: configs });
+    const getFichaResumo = () =>
+      of({ nivel: 1, pontosAtributoDisponiveis: disponiveis, pontosAptidaoDisponiveis: 1, pontosVantagemDisponiveis: 7 });
+    const t = montar({ id: '7', query: { passo: '1' }, api: { getFichaResumo } });
+    t.c.aoMudarPasso1({ ...t.c.formPasso1(), racaId: 2, classeId: 2 });
+    return t;
+  };
+
+  it('mostra só o que mudou, de quanto para quanto', () => {
+    const { c } = trocar(1);
+
+    expect(c.pontosDaTroca()?.linhas).toEqual([
+      'Pontos de atributo: 4 → 3',
+      'Pontos de vantagem: 7 → 6',
+    ]);
+    expect(c.pontosDaTroca()?.retirar).toEqual([]);
+  });
+
+  it('gastou mais do que o novo limite: diz quantos retirar e em que passo', () => {
+    const { c } = trocar(0);
+
+    expect(c.pontosDaTroca()?.retirar).toEqual([{ texto: 'Retire 1 ponto de atributo.', nome: 'Atributos', passo: 2 }]);
+  });
+
+  it('gravada a troca, o aviso some', () => {
+    const { c, api } = trocar(0);
+    expect(c.pontosDaTroca()).not.toBeNull();
+
+    c.avancar();
+
+    expect(api.updateFicha).toHaveBeenCalled();
+    expect(c.pontosDaTroca()).toBeNull();
+  });
+});
+
+describe('uso no celular (FE-145 B)', () => {
+  beforeEach(() => sessionStorage.clear());
+
+  it('"Trocar mesmo assim?" é a confirmação do padrão, e as duas respostas valem', () => {
+    const anel = itemDoKit(3, 'Anel', { origem: 'RACA', origemNome: 'Humano', fichaItemId: 3, equipado: true });
+    const { c, confirmacao } = montar({ id: '7', query: { passo: '1' } });
+    c['receberKit']({ ...SEM_KIT, temKit: true, fixos: [anel] });
+
+    c.aoMudarPasso1({ ...c.formPasso1(), racaId: 2 });
+
+    expect(confirmacao.confirm).toHaveBeenCalledOnce();
+    const pergunta = confirmacao.confirm.mock.calls[0][0];
+    expect(pergunta.header).toBe('Trocar mesmo assim?');
+    expect(pergunta.message).toContain('Sai: Anel.');
+    pergunta.reject();
+    expect(c.formPasso1().racaId).toBe(1);
+  });
+
+  it('"Voltar e escolher" vai ao passo e foca o grupo que falta', () => {
+    vi.useFakeTimers();
+    const { c } = montar({ id: '7', api: { getKitInicial: vi.fn(() => of(kitDeGuerreiro())) } });
+    const grupo = document.body.appendChild(document.createElement('section'));
+    grupo.setAttribute('data-grupo-pendente', '');
+    const opcao = grupo.appendChild(document.createElement('input'));
+    grupo.scrollIntoView = vi.fn();
+
+    c.irParaEscolha();
+    vi.advanceTimersByTime(400);
+
+    expect(c.chave()).toBe('equipamentos');
+    expect(grupo.scrollIntoView).toHaveBeenCalled();
+    expect(document.activeElement).toBe(opcao);
+    grupo.remove();
+    vi.useRealTimers();
+  });
+
+  it('no passo antes da Revisão, o menu já a libera', () => {
+    const { c } = montar();
+    c.formPasso1.set({ ...preenchido, aparencia: aparenciaCompleta });
+    c.avancar();
+    c.avancar();
+    c.avancar();
+    expect(c.chave()).toBe('vantagens');
+
+    expect(c.passos().at(-1)!.liberado).toBe(true);
+  });
+});
+
+describe('passo 1 curto (FE-122)', () => {
+  beforeEach(() => sessionStorage.clear());
+
+  it('rascunho recuperado com peso preenchido volta com o peso', () => {
+    const primeiro = montar();
+    primeiro.c.formPasso1.update((f) => ({
+      ...f,
+      aparencia: { ...normalizarAparencia(semAparencia), peso: 70 },
+    }));
+    TestBed.tick();
+
+    TestBed.resetTestingModule();
+
+    expect(montar().c.formPasso1().aparencia!.peso).toBe(70);
+  });
+
+  it('Próximo com a altura faltando leva a ela', () => {
+    vi.useFakeTimers();
+    const { c } = montar({
+      id: '7',
+      query: { passo: '1' },
+      api: { getAparencia: vi.fn(() => of({ ...aparenciaCompleta, altura: null })) },
+    });
+    const foco = vi.fn();
+    const procurar = vi.fn(() => ({ focus: foco }));
+    Object.assign(c, { elemento: { nativeElement: { querySelector: procurar } } });
+
+    c.avancar();
+    vi.advanceTimersByTime(350);
+    vi.useRealTimers();
+
+    expect(procurar).toHaveBeenCalledWith('#aparencia-altura');
+    expect(foco).toHaveBeenCalled();
+  });
+});
+
+describe('passo atual no topo (FE-123)', () => {
+  beforeEach(() => sessionStorage.clear());
+
+  const naFaixa = (o: Opcoes) => {
+    TestBed.overrideComponent(FichaWizardComponent, {
+      set: { imports: [NgTemplateOutlet], schemas: [NO_ERRORS_SCHEMA] },
+    });
+    montar(o);
+    const fixture = TestBed.createComponent(FichaWizardComponent);
+    fixture.detectChanges();
+    return (fixture.nativeElement as HTMLElement).querySelector('app-faixa')!.textContent!;
+  };
+
+  it('no celular o passo está na faixa e o nome do jogo não', () => {
+    const faixa = naFaixa({ id: '7', celular: true });
+
+    expect(faixa).toContain('Passo 2 de 5: Atributos');
+    expect(faixa).not.toContain('Klayrah');
+  });
+
+  it('no computador a faixa segue com o nome do jogo', () => {
+    const faixa = naFaixa({ id: '7' });
+
+    expect(faixa).toContain('Klayrah');
+    expect(faixa).not.toContain('Passo ');
+  });
+
+  it('no celular, ficha que não abriu mostra só o título', () => {
+    const faixa = naFaixa({ id: '7', celular: true, api: { getFicha: () => throwError(() => ({ status: 500 })) } });
+
+    expect(faixa).not.toContain('Passo ');
+    expect(faixa).not.toContain('Klayrah');
+  });
+
+  it('menu de passos travado durante a gravação', () => {
+    const { c } = montar({ id: '7', celular: true, api: { atualizarAtributos: () => new Subject() } });
+    c.atributos.itens.update((l) => l.map((a, i) => (i === 0 ? { ...a, base: 4 } : a)));
+
+    c.avancar();
+
+    expect(c.menuDePassos().every((i) => i.disabled)).toBe(true);
+  });
+});
+
+describe('equipar tudo de uma vez (FE-123)', () => {
+  beforeEach(() => sessionStorage.clear());
+
+  it('faz um pedido só e não marca opção não escolhida', () => {
+    const kit = {
+      ...SEM_KIT,
+      temKit: true,
+      fixos: [itemDoKit(1, 'Couro'), itemDoKit(2, 'Elmo')],
+      grupos: [
+        {
+          origem: 'CLASSE' as const, origemNome: 'Guerreiro', grupo: 1, escolhidoId: 3,
+          opcoes: [itemDoKit(3, 'Espada'), itemDoKit(4, 'Machado', { fichaItemId: null })],
+        },
+      ],
+    };
+    const { c, api } = montar({ id: '7', api: { getKitInicial: vi.fn(() => of(kit)) } });
+    api.salvarKitInicial.mockClear();
+
+    c.equiparTudoNoKit();
+
+    expect(api.salvarKitInicial).toHaveBeenCalledTimes(1);
+    const dto = (api.salvarKitInicial.mock.calls[0] as unknown[])[1] as { equipados: { equipamentoId: number }[] };
+    expect(dto.equipados.map((i) => i.equipamentoId)).toEqual([1, 2, 3]);
+  });
+});
+
+describe('aviso de pontos da troca (FE-145)', () => {
+  beforeEach(() => sessionStorage.clear());
+  const pts = (n: number) => [{ nivel: 1, pontosAtributo: n, pontosVantagem: 0 }];
+
+  it('previa que responde depois de gravar nao traz o aviso de volta', () => {
+    const lenta = new Subject<unknown>();
+    TestBed.overrideProvider(ConfigApiService, { useValue: {
+      listRacaPontosConfig: () => of(pts(0)), listClassePontosConfig: (id: number) => of(id === 1 ? pts(1) : pts(0)),
+      listEquipamentosIniciais: () => of([]), getDinheiroInicial: () => of([]),
+    } });
+    const t = montar({ id: '7', query: { passo: '1' }, api: { getFichaResumo: () => lenta } });
+    t.c.aoMudarPasso1({ ...t.c.formPasso1(), racaId: 2, classeId: 2 });
+    t.c.avancar();
+    expect(t.api.updateFicha).toHaveBeenCalled();
+    t.toast.warning.mockClear();
+    lenta.next({ nivel: 1, pontosAtributoDisponiveis: 0, pontosAptidaoDisponiveis: 0, pontosVantagemDisponiveis: 0 }); lenta.complete();
+    expect({ aviso: t.c.pontosDaTroca(), toast: t.toast.warning.mock.calls }).toEqual({ aviso: null, toast: [] });
   });
 });

@@ -63,6 +63,8 @@ const CHAVES_DO_AJUDA_MD = [
   'config.regras.carga.penalidade',
   'config.regras.danoAfetaVida',
   'config.regras.danoMembro',
+  'config.regras.entradaComAprovacao',
+  'config.regras.escada',
   'config.regras.modoCusto',
   'config.regras.tela',
   'config.sigla',
