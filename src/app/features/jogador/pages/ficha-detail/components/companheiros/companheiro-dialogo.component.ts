@@ -1,16 +1,20 @@
 import { HttpContext } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, Injector, Input, OnInit, output, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { FormControl, FormGroup, FormRecord, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormControl, FormGroup, FormRecord, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Observable } from 'rxjs';
+import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
+import { SelectModule } from 'primeng/select';
 import { TextareaModule } from 'primeng/textarea';
 
+import { CompanheiroModeloConfig } from '@core/models/companheiro-modelo-config.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
@@ -45,9 +49,10 @@ const preenchido = (controle: { value: string }) => (controle.value.trim() ? nul
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    VOLTAR_FECHA, ReactiveFormsModule, ButtonModule, DialogModule, InputNumberModule, InputTextModule,
-    MessageModule, TextareaModule,
+    VOLTAR_FECHA, FormsModule, ReactiveFormsModule, ButtonModule, ConfirmDialogModule, DialogModule,
+    InputNumberModule, InputTextModule, MessageModule, SelectModule, TextareaModule,
   ],
+  providers: [ConfirmationService],
   template: `
     <p-dialog
       [header]="ficha ? 'Editar companheiro' : 'Novo companheiro'"
@@ -78,6 +83,15 @@ const preenchido = (controle: { value: string }) => (controle.value.trim() ? nul
         @if (maximo(); as limite) {
           <p class="m-0" role="status">{{ donoNome }} já tem o máximo de companheiros ({{ limite }}).</p>
         } @else {
+        @if (opcoes().length) {
+          <div class="flex flex-column gap-2">
+            <label for="companheiro-modelo" class="font-semibold">A partir de</label>
+            <p-select inputId="companheiro-modelo" [options]="opcoes()" optionLabel="nome" optionValue="id"
+                      [ngModel]="modeloId()" [ngModelOptions]="{ standalone: true }"
+                      (ngModelChange)="escolherModelo($event)" placeholder="Do zero" appendTo="body" [fluid]="true" />
+          </div>
+        }
+
         <div class="flex flex-column gap-2">
           <label for="companheiro-nome" class="font-semibold">Nome *</label>
           <input pInputText id="companheiro-nome" formControlName="nome" maxlength="100" autocomplete="off" class="w-full" (keydown.enter)="$event.preventDefault(); enviar()"
@@ -120,7 +134,11 @@ const preenchido = (controle: { value: string }) => (controle.value.trim() ? nul
                 <div class="col-6 flex flex-column gap-2">
                   <label [for]="'companheiro-attr-' + a.id">{{ a.nome }} ({{ a.sigla }})</label>
                   <p-inputnumber [inputId]="'companheiro-attr-' + a.id" [formControlName]="'' + a.id"
-                                 [min]="0" [max]="999" [useGrouping]="false" styleClass="w-full" inputStyleClass="w-full" />
+                                 [min]="0" [max]="999" [useGrouping]="false" styleClass="w-full" inputStyleClass="w-full"
+                                 (onInput)="aoDigitar(a.id, $event.value)" />
+                  @if (abaixoDoModelo(a.id); as da) {
+                    <small class="text-color-secondary">No nível {{ nivel }} o modelo já dá {{ da }}.</small>
+                  }
                 </div>
               }
             </div>
@@ -162,11 +180,14 @@ const preenchido = (controle: { value: string }) => (controle.value.trim() ? nul
         }
       </ng-template>
     </p-dialog>
+
+    <p-confirmDialog />
   `,
   styles: [`
     :host ::ng-deep p-inputnumber,
     :host ::ng-deep .p-inputnumber { width: 100%; }
-    input, :host ::ng-deep p-inputnumber input { min-height: 44px; }
+    input, :host ::ng-deep p-inputnumber input, :host ::ng-deep p-select { min-height: 44px; }
+    :host ::ng-deep p-select .p-select-label { align-self: center; }
   `],
 })
 export class CompanheiroDialogoComponent implements OnInit {
@@ -177,6 +198,7 @@ export class CompanheiroDialogoComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly injector = inject(Injector);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly confirmacao = inject(ConfirmationService);
 
   @Input() jogoId!: number;
   @Input() donoId!: number;
@@ -200,6 +222,11 @@ export class CompanheiroDialogoComponent implements OnInit {
     atributos: this.atributos,
     aptidoes: this.aptidoes,
   });
+
+  /** Só na criação e do Mestre: "Do zero" não tem id */
+  private modelos: CompanheiroModeloConfig[] = [];
+  protected opcoes = signal<{ id: number | null; nome: string }[]>([]);
+  protected modeloId = signal<number | null>(null);
 
   /** Preenchido quando o dono já está no limite: não há o que preencher */
   protected maximo = signal<number | null>(null);
@@ -232,6 +259,7 @@ export class CompanheiroDialogoComponent implements OnInit {
       });
     }
     if (!this.ficha) this.conferirLimite();
+    if (!this.ficha && this.mestre) this.carregarModelos();
     if (this.mestre) this.carregarAtributos();
     this.comAptidoes = !!this.ficha && this.mestre && this.partes.ligada('APTIDOES', this.jogoId);
     if (this.comAptidoes) this.carregarAptidoes();
@@ -251,6 +279,83 @@ export class CompanheiroDialogoComponent implements OnInit {
         },
         error: () => undefined,
       });
+  }
+
+  /** Sem os modelos, o diálogo segue "Do zero": a leitura que falha não avisa */
+  private carregarModelos(): void {
+    this.configApi
+      .listCompanheiroModelos(this.jogoId, semToast())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (modelos) => {
+          if (!modelos.length) return;
+          this.modelos = modelos;
+          this.opcoes.set([{ id: null, nome: 'Do zero' }, ...modelos]);
+        },
+        error: () => undefined,
+      });
+  }
+
+  private get modelo(): CompanheiroModeloConfig | undefined {
+    return this.modelos.find((m) => m.id === this.modeloId());
+  }
+
+  protected escolherModelo(id: number | null): void {
+    const atual = this.modeloId();
+    if (id === atual) return;
+    if (!this.mudados().length) {
+      this.usarModelo(id);
+      return;
+    }
+    // O select já mostra o novo; volta ao atual até a pessoa decidir
+    this.modeloId.set(id);
+    this.confirmacao.confirm({
+      header: 'Trocar de modelo?',
+      message: 'Ao trocar, os números que você mudou se perdem.',
+      acceptButtonProps: { label: 'Trocar' },
+      rejectButtonProps: { label: 'Manter os meus', severity: 'secondary', outlined: true },
+      accept: () => {
+        this.modeloId.set(atual);
+        this.usarModelo(id);
+      },
+      reject: () => this.modeloId.set(atual),
+    });
+  }
+
+  /** O nome fica; o tipo e os atributos passam a ser os do modelo */
+  private usarModelo(id: number | null): void {
+    const anterior = this.modelo?.nome;
+    this.modeloId.set(id);
+    const tipo = this.form.controls.tipo;
+    const novo = this.modelo?.nome;
+    if (novo) tipo.setValue(novo);
+    else if (tipo.value === anterior) tipo.setValue('');
+    this.preencherAtributos();
+  }
+
+  private preencherAtributos(): void {
+    for (const { id } of this.lista()) {
+      const total = (this.modelo?.valoresAtributo.find((v) => v.atributoId === id)?.valorBase ?? 0) + this.crescimento(id);
+      this.antes[id] = total;
+      this.atributos.controls[id].setValue(total);
+    }
+  }
+
+  /** O que o modelo soma até o nível do dono; o servidor guarda isso à parte da base */
+  private crescimento(atributoId: number): number {
+    const porNivel = this.modelo?.valoresAtributo.find((v) => v.atributoId === atributoId)?.porNivel ?? 0;
+    return porNivel * (this.nivel - 1);
+  }
+
+  protected abaixoDoModelo(atributoId: number): number | null {
+    const crescimento = this.crescimento(atributoId);
+    const digitado = this.atributos.controls[atributoId]?.value ?? 0;
+    return digitado < crescimento ? crescimento : null;
+  }
+
+  /** O p-inputnumber só entrega o valor ao sair do campo */
+  protected aoDigitar(atributoId: number, valor: string | number | null | undefined): void {
+    this.atributos.controls[atributoId]?.setValue(typeof valor === 'number' ? valor : null, { emitModelToViewChange: false });
   }
 
   protected carregarAptidoes(): void {
@@ -289,6 +394,8 @@ export class CompanheiroDialogoComponent implements OnInit {
           this.atributos.addControl(String(a.id), new FormControl<number | null>(a.base));
         }
         this.lista.set(lista);
+        // O modelo pode ter sido escolhido antes de os atributos chegarem
+        if (this.modelo) this.preencherAtributos();
       },
       error: () => this.falhaAtributos.set(true),
     });
@@ -346,11 +453,17 @@ export class CompanheiroDialogoComponent implements OnInit {
 
   private criar(): void {
     const { nome, tipo, descricao } = this.textos();
-    const atributos = this.mudados();
+    // A tela mostra o total; o servidor recebe a base e soma o crescimento do modelo
+    const atributos = this.mudados().map((a) => ({
+      ...a,
+      base: Math.max(0, a.base - this.crescimento(a.atributoConfigId)),
+    }));
+    const modelo = this.modelo;
     this.api
       .criarCompanheiro(this.donoId, {
         nome,
-        tipo,
+        ...(modelo && { modeloId: modelo.id }),
+        ...(tipo !== modelo?.nome && { tipo }),
         ...(descricao && { descricao }),
         ...(atributos.length && { atributos }),
       }, semToast())

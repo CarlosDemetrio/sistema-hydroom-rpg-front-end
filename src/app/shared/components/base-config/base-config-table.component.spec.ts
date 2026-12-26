@@ -101,6 +101,8 @@ interface RenderOptions {
   loading?: boolean;
   columns?: ConfigTableColumn[];
   canReorder?: boolean;
+  mensagemVazio?: string;
+  apoioVazio?: string;
 }
 
 async function renderTabela(overrides: RenderOptions = {}) {
@@ -137,6 +139,8 @@ async function renderTabela(overrides: RenderOptions = {}) {
   setSignalInput(comp, 'loading',    loading);
   setSignalInput(comp, 'columns',    columns);
   setSignalInput(comp, 'canReorder', canReorder);
+  if (overrides.mensagemVazio) setSignalInput(comp, 'mensagemVazio', overrides.mensagemVazio);
+  if (overrides.apoioVazio) setSignalInput(comp, 'apoioVazio', overrides.apoioVazio);
 
   // Subscreve nos outputs via componentInstance (funciona em JIT)
   comp.onCreate.subscribe(onCreateSpy);
@@ -215,6 +219,17 @@ describe('BaseConfigTableComponent', () => {
       const el: HTMLElement = fixture.nativeElement;
 
       expect(el.textContent?.toLowerCase()).toContain('nenhum');
+    });
+
+    it('(FE-144) a tela pode dizer o vazio com as próprias palavras', async () => {
+      const { fixture } = await renderTabela({
+        items: [], mensagemVazio: 'Nenhum modelo ainda', apoioVazio: 'Cadastre um animal.',
+      });
+      const el: HTMLElement = fixture.nativeElement;
+
+      expect(el.textContent).toContain('Nenhum modelo ainda');
+      expect(el.textContent).toContain('Cadastre um animal.');
+      expect(el.textContent).not.toContain('Nenhum registro cadastrado');
     });
 
     it('deve exibir o label correto do CTA no empty state', async () => {

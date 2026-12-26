@@ -34,9 +34,10 @@ import { PresencasConfigComponent } from './configs/presencas-config/presencas-c
 import { CondicoesConfigComponent } from './configs/condicoes-config/condicoes-config.component';
 import { MoedasConfigComponent } from './configs/moedas-config/moedas-config.component';
 import { NpcDificuldadesConfigComponent } from './configs/npc-dificuldades-config/npc-dificuldades-config.component';
+import { CompanheiroModelosConfigComponent } from './configs/companheiro-modelos-config/companheiro-modelos-config.component';
 import { RaridadesItemConfigComponent } from './configs/raridades-item-config/raridades-item-config.component';
 import { TiposItemConfigComponent } from './configs/tipos-item-config/tipos-item-config.component';
-import { AtributoConfigService, AptidaoConfigService, TipoAptidaoConfigService, BonusConfigService, NivelConfigService, PontosVantagemConfigService, CategoriaVantagemConfigService, MembroCorpoConfigService, ProspeccaoConfigService, GeneroConfigService, IndoleConfigService, PresencaConfigService, NpcDificuldadeConfigService } from '@core/services/business/config';
+import { AtributoConfigService, AptidaoConfigService, TipoAptidaoConfigService, BonusConfigService, NivelConfigService, PontosVantagemConfigService, CategoriaVantagemConfigService, MembroCorpoConfigService, ProspeccaoConfigService, GeneroConfigService, IndoleConfigService, PresencaConfigService, NpcDificuldadeConfigService, CompanheiroModeloConfigService } from '@core/services/business/config';
 import { CondicaoConfigService } from '@core/services/business/config/condicao-config.service';
 import { MoedaConfigService } from '@core/services/business/config/moeda-config.service';
 import { RaridadeItemConfigService } from '@core/services/business/config/raridade-item-config.service';
@@ -110,6 +111,7 @@ describe('detalhe nas listas de configuração', () => {
     ['condicao', CondicoesConfigComponent, CondicaoConfigService, { nome: 'Caído', cor: '#00ff00', duracaoTipo: 'ATE_RETIRAR', efeitos: [] }, 'Caído'],
     ['moeda', MoedasConfigComponent, MoedaConfigService, { nome: 'Ouro', cor: '#ffd700', valorBase: 1, relacao: null }, 'Ouro'],
     ['npcDificuldade', NpcDificuldadesConfigComponent, NpcDificuldadeConfigService, { nome: 'Chefe', foco: 'FISICO', valoresAtributo: [] }, 'Chefe'],
+    ['companheiroModelo', CompanheiroModelosConfigComponent, CompanheiroModeloConfigService, { nome: 'Lobo', valoresAtributo: [] }, 'Lobo'],
     ['raridade', RaridadesItemConfigComponent, RaridadeItemConfigService, { nome: 'Raro', cor: '#0000ff' }, 'Raro'],
     ['tipoItem', TiposItemConfigComponent, TipoItemConfigService, { nome: 'Espada', categoria: 'ARMA' }, 'Espada'],
   ])('%s: tocar no nome abre e Editar abre o diálogo daquele registro', async (_tipo, tela, servico, registro, titulo) => {

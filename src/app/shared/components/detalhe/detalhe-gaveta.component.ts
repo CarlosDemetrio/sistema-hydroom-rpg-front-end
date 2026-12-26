@@ -27,6 +27,7 @@ import { detalheMembro } from './detalhe-membro';
 import { detalheCondicao } from './detalhe-condicao';
 import { detalheMoeda } from './detalhe-moeda';
 import { detalheNpcDificuldade } from './detalhe-npc-dificuldade';
+import { detalheCompanheiroModelo } from './detalhe-companheiro-modelo';
 import { detalheRaridade } from './detalhe-raridade';
 import { detalheTipoItem } from './detalhe-tipo-item';
 import { detalheAptidao } from './detalhe-aptidao';
@@ -55,6 +56,7 @@ const MONTADORES: Partial<Record<TipoDetalhe, Montador>> = {
   categoria: (r, c) => detalheCategoria(r, c),
   condicao: (r, c) => detalheCondicao(r, c),
   npcDificuldade: (r, c) => detalheNpcDificuldade(r, c),
+  companheiroModelo: (r, c) => detalheCompanheiroModelo(r, c),
   pontosVantagem: (r) => detalhePontosVantagem(r),
   membro: (r) => detalheMembro(r),
   moeda: (r) => detalheMoeda(r),

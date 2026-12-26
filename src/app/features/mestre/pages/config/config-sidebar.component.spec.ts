@@ -20,7 +20,7 @@ const LISTAS = [
   'listAtributos', 'listTiposAptidao', 'listAptidoes', 'listBonus', 'listMembrosCorpo', 'listGeneros',
   'listIndoles', 'listPresencas', 'listClasses', 'listRacas', 'listNiveis', 'listPontosVantagem',
   'listCategoriasVantagem', 'listVantagens', 'listDadosProspeccao', 'listHabilidades',
-  'listCondicoes', 'listNpcDificuldades',
+  'listCondicoes', 'listNpcDificuldades', 'listCompanheiroModelos',
   'listRaridadesItem', 'listTiposItem', 'listMoedas',
 ] as const;
 
@@ -48,7 +48,7 @@ describe('ConfigSidebarComponent', () => {
 
   const link = (nome: string) => screen.getByRole('link', { name: new RegExp(`^${nome}`) });
 
-  it('separa as 23 telas em cinco grupos, o que se mexe mais primeiro', async () => {
+  it('separa as 24 telas em cinco grupos, o que se mexe mais primeiro', async () => {
     await abrir();
 
     const grupos = screen.getAllByRole('group').map(g => [
@@ -57,7 +57,7 @@ describe('ConfigSidebarComponent', () => {
     ]);
     expect(grupos).toEqual([
       ['Jogo', ['regras']],
-      ['Personagem', ['racas', 'classes', 'atributos', 'aptidoes', 'tipos-aptidao', 'generos', 'indoles', 'presencas']],
+      ['Personagem', ['racas', 'classes', 'atributos', 'aptidoes', 'tipos-aptidao', 'generos', 'indoles', 'presencas', 'companheiro-modelos']],
       ['Evolução', ['vantagens', 'categorias-vantagem', 'pontos-vantagem', 'niveis']],
       ['Na mesa', ['bonus', 'habilidades', 'condicoes', 'membros-corpo', 'prospeccao', 'npc-dificuldades']],
       ['Itens e dinheiro', ['itens', 'tipos-item', 'raridades-item', 'moedas']],
@@ -88,6 +88,19 @@ describe('ConfigSidebarComponent', () => {
     const aviso = screen.getByRole('link', { name: 'Desligadas: Habilidades, Peso e carga' });
     expect(aviso.getAttribute('href')).toBe('/mestre/config/regras');
     expect(screen.getAllByRole('link').at(-1)).toBe(aviso);
+    localStorage.clear();
+  });
+
+  it('(FE-144) "Modelos de companheiro" vem depois de Presenças e some com a parte desligada', async () => {
+    const rotas = () => screen.getAllByRole('link').map((a) => a.getAttribute('href')?.replace('/mestre/config/', ''));
+    await abrir();
+    expect(rotas()[rotas().indexOf('presencas') + 1]).toBe('companheiro-modelos');
+
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+    localStorage.setItem('regras:7', JSON.stringify({ desligadas: ['COMPANHEIROS'], afetaVida: true }));
+    await abrir();
+    expect(rotas()).not.toContain('companheiro-modelos');
     localStorage.clear();
   });
 

@@ -51,7 +51,9 @@ export interface UpdateFichaDto {
 
 export interface CriarCompanheiroDto {
   nome: string;
-  tipo: string;
+  /** Com `modeloId`, só vai quando difere do nome do modelo */
+  tipo?: string;
+  modeloId?: number;
   descricao?: string;
   atributos?: { atributoConfigId: number; base: number }[];
 }
