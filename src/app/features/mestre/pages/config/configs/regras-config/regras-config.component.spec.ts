@@ -407,7 +407,7 @@ describe('RegrasConfigComponent: subir de nível recupera', () => {
       providers: [
         { provide: PartesJogoService, useValue: partes },
         { provide: CurrentGameService, useValue: { currentGameId: signal(7) } },
-        { provide: ToastService, useValue: { error: vi.fn() } },
+        { provide: ToastService, useValue: { error: vi.fn(), success: vi.fn() } },
         { provide: ConfigApiService, useValue: { listAtributos: () => of([{ id: 1, nome: 'Vigor' }, { id: 2, nome: 'Sabedoria' }]) } },
       ],
     });
