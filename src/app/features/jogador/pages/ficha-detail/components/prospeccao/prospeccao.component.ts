@@ -22,7 +22,7 @@ import { TagModule } from 'primeng/tag';
 import { Observable, Subscription, catchError, forkJoin, map, of, switchMap } from 'rxjs';
 
 import { DadoProspeccaoConfig } from '@core/models/config.models';
-import { FichaResumo, ProspeccaoUsoResponse, ProspeccaoUsoStatus } from '@core/models/ficha.model';
+import { FichaResumo, FichaStatus, ProspeccaoUsoResponse, ProspeccaoUsoStatus } from '@core/models/ficha.model';
 import { EscadaApiService } from '@core/services/api/escada-api.service';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
@@ -129,7 +129,7 @@ const ESTADOS: Record<ProspeccaoUsoStatus, { rotulo: string; cor: 'warn' | 'succ
                     }
                   </span>
                 }
-                @if (d.maximoNaSessao) {
+                @if (d.maximoNaSessao && registra()) {
                   <span class="faixa">
                     @if (semResposta(); as pendente) {
                       <span role="alert">Não deu para confirmar.</span>
@@ -308,6 +308,7 @@ export class ProspeccaoComponent {
   /** Nome do personagem, para o leitor de tela do Mestre */
   nome = input<string>('');
   renascimento = input<FichaResumo['renascimento']>(null);
+  status = input<FichaStatus | null>(null);
 
   private readonly api = inject(ProspeccaoApiService);
   private readonly configApi = inject(ConfigApiService);
@@ -440,6 +441,9 @@ export class ProspeccaoComponent {
     return d.daSessao && doMestre > 0 ? `${texto}, ${doMestre} do Mestre` : texto;
   }
 
+  /** Rascunho, morta e abandonada não ganham com o 20 */
+  protected readonly registra = computed(() => !['RASCUNHO', 'MORTA', 'ABANDONADA'].includes(this.status() ?? ''));
+
   protected noMaximo(d: ProspeccaoSaldo): boolean {
     return !!d.maximoNaSessao && (d.ganhasNaSessao ?? 0) >= d.maximoNaSessao;
   }
@@ -464,6 +468,7 @@ export class ProspeccaoComponent {
     const fichaId = this.fichaId();
     this.limparAvisos();
     this.ganhando.set(true);
+    const antes = new Set(this.ganhos().map((g) => g.id));
     this.api.vinte(fichaId, chave).subscribe({
       next: (saldo) => {
         this.ganhando.set(false);
@@ -474,11 +479,15 @@ export class ProspeccaoComponent {
         const dado = saldo.find((d) => d.maximoNaSessao);
         const texto = `Ganhou 1 ${dado?.dadoNome ?? 'dado'}.`;
         this.ganhou.set({ texto, id: null });
-        this.lerGanhos(fichaId, saldo).subscribe((ganhos) => {
-          if (fichaId !== this.fichaId()) return;
-          this.ganhos.set(ganhos);
-          const ultimo = Math.max(0, ...ganhos.filter((g) => !g.desfeito).map((g) => g.id));
-          if (ultimo && this.ganhou()?.texto === texto) this.ganhou.set({ texto, id: ultimo });
+        // "Desfazer" só aponta para um ganho que não existia; sem a leitura, fica sem o botão
+        this.api.ganhos(fichaId).subscribe({
+          next: (ganhos) => {
+            if (fichaId !== this.fichaId()) return;
+            this.ganhos.set(ganhos);
+            const novo = Math.max(0, ...ganhos.filter((g) => !g.desfeito && !antes.has(g.id)).map((g) => g.id));
+            if (novo && this.ganhou()?.texto === texto) this.ganhou.set({ texto, id: novo });
+          },
+          error: () => {},
         });
       },
       error: (falha: Falha) => {

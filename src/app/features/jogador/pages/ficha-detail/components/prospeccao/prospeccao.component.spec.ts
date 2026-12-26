@@ -355,6 +355,28 @@ describe('ProspeccaoComponent', () => {
       expect(t.botao('Desfazer')).toBeTruthy();
     });
 
+    it('a leitura dos ganhos falha depois do 20: sem "Desfazer", para não tirar um antigo', async () => {
+      extras.vinte.mockReturnValue(of([vinte(2)]));
+      extras.ganhos.mockReturnValueOnce(of([ganho(3)])).mockReturnValue(throwError(() => ({ status: 500 })));
+      const t = await montar({ saldo: [vinte(1)] });
+      t.clicar('Tirei 20');
+
+      expect(screen.getByRole('status').textContent).toContain('Ganhou 1 d6.');
+      expect(screen.queryByRole('button', { name: 'Desfazer' })).toBeNull();
+    });
+
+    it('rascunho, morta e abandonada não mostram "Tirei 20"', async () => {
+      const t = await montar({ saldo: [vinte(0)] });
+      for (const status of ['RASCUNHO', 'MORTA', 'ABANDONADA']) {
+        setSignalInput(t.component, 'status', status);
+        t.atualizar();
+        expect(screen.queryByRole('button', { name: 'Tirei 20' })).toBeNull();
+      }
+      setSignalInput(t.component, 'status', 'ATIVA');
+      t.atualizar();
+      expect(t.botao('Tirei 20')).toBeTruthy();
+    });
+
     it('sem resposta: tentar de novo usa a mesma chave', async () => {
       extras.vinte.mockReturnValueOnce(throwError(() => ({ status: 0 }))).mockReturnValue(of([vinte(1)]));
       const t = await montar({ saldo: [vinte(0)] });

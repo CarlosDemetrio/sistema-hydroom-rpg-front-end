@@ -590,7 +590,7 @@ export const AJUDA = {
   },
   'sessao.prospeccao': {
     titulo: 'Dados de prospecção',
-    texto: 'São dados extras e raros que o Mestre entrega. Ao usar um, some o resultado à jogada e o Mestre confirma. Quem renasceu ganha uma a cada 20 no dado, e o que sobrar pode se perder no fim da sessão.',
+    texto: 'São dados extras e raros que o Mestre entrega. Ao usar um, some o resultado à jogada e o Mestre confirma. Quem renasceu toca em "Tirei 20" quando tirar 20 no dado da mesa (o do aplicativo não conta) e ganha uma, que pode se perder no fim da sessão.',
     exemplo: 'você tem 2 d6; usando 1, sobra 1.',
   },
   'sessao.combate': {

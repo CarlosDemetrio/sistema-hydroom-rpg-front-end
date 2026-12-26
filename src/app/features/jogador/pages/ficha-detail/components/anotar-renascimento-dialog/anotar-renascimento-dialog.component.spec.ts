@@ -212,7 +212,9 @@ describe('AnotarRenascimentoDialogComponent', () => {
 
   it('não foca o campo ao abrir: no celular subiria o teclado', async () => {
     const t = await montar();
-    const dialogo = t.view.fixture.debugElement.query((e) => e.name === 'p-dialog');
+    // A pergunta de descartar também tem um p-dialog: o desta tela é o que leva o título
+    const dialogo = t.view.fixture.debugElement.queryAll((e) => e.name === 'p-dialog')
+      .find((d) => d.componentInstance.header === 'Renascimento e ascensão')!;
     expect(dialogo.componentInstance.focusOnShow).toBe(false);
   });
 });
