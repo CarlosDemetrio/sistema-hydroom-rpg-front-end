@@ -38,7 +38,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { EfeitosEscolhaComponent } from '../efeitos-escolha/efeitos-escolha.component';
 import { FormPasso1 } from '../../ficha-wizard.types';
 import { AparenciaCamposComponent } from './aparencia-campos.component';
-import { resumoDaClasse, resumoDaRaca } from './resumo-escolha';
+import { comLeitura, resumoDaClasse, resumoDaRaca } from './resumo-escolha';
 import { DetalheCadastroComponent } from '@shared/components/detalhe-cadastro/detalhe-cadastro.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
@@ -195,7 +195,8 @@ const juntar = (nomes: string[]) =>
           <label for="raca" class="block font-semibold mb-2">Raça *</label>
           <p-select
             inputId="raca"
-            optionLabel="nome"
+            optionLabel="leitura"
+            filterBy="nome"
             optionValue="id"
             placeholder="Escolha a raça"
             emptyMessage="Nenhuma raça cadastrada"
@@ -203,12 +204,13 @@ const juntar = (nomes: string[]) =>
             [fluid]="true"
             [filter]="racas().length > 8"
             [showClear]="true"
-            [options]="racas()"
+            [options]="racasNaLista()"
             [invalid]="mostrarErros() && racaIdLocal() === null"
             [ngModel]="racaIdLocal()"
             (ngModelChange)="onRacaChange($event)"
             scrollHeight="50vh"
           >
+            <ng-template #selectedItem let-r>{{ r?.nome }}</ng-template>
             <ng-template #item let-r>
               <div class="flex flex-column" style="white-space: normal">
                 <span class="font-semibold">{{ r.nome }}</span>
@@ -232,7 +234,8 @@ const juntar = (nomes: string[]) =>
           <label for="classe" class="block font-semibold mb-2">Classe *</label>
           <p-select
             inputId="classe"
-            optionLabel="nome"
+            optionLabel="leitura"
+            filterBy="nome"
             optionValue="id"
             placeholder="Escolha a classe"
             emptyMessage="Nenhuma classe disponível"
@@ -241,12 +244,13 @@ const juntar = (nomes: string[]) =>
             [filter]="permitidas().length > 8"
             [showClear]="true"
             [disabled]="!racaIdLocal()"
-            [options]="permitidas()"
+            [options]="classesNaLista()"
             [invalid]="mostrarErros() && classeIdLocal() === null"
             [ngModel]="classeIdLocal()"
             (ngModelChange)="onClasseChange($event)"
             scrollHeight="50vh"
           >
+            <ng-template #selectedItem let-c>{{ c?.nome }}</ng-template>
             <ng-template #item let-c>
               <div class="flex flex-column" style="white-space: normal">
                 <span class="font-semibold">{{ c.nome }}</span>
@@ -432,6 +436,8 @@ export class StepIdentificacaoComponent {
 
   formChanged = output<FormPasso1>();
   racaSelecionada = output<number | null>();
+  /** O que a tela preencheu sozinha: não conta como preenchido pela pessoa */
+  padroesAplicados = output<Partial<FormPasso1>>();
   recarregar = output<void>();
 
   nomeLocal = signal('');
@@ -446,6 +452,9 @@ export class StepIdentificacaoComponent {
 
   protected readonly resumoRaca = resumoDaRaca;
   protected readonly resumoClasse = resumoDaClasse;
+  /** O leitor de tela fala o rótulo da opção: ele leva junto o que ela dá */
+  protected readonly racasNaLista = computed(() => this.racas().map((r) => comLeitura(r, resumoDaRaca(r))));
+  protected readonly classesNaLista = computed(() => this.permitidas().map((c) => comLeitura(c, resumoDaClasse(c))));
   protected readonly avisos = AVISO_EXCLUIDO;
   protected readonly excluidos = signal<ReadonlySet<Referencia>>(new Set());
   protected readonly avisoTroca = signal<string | null>(null);
@@ -702,6 +711,9 @@ export class StepIdentificacaoComponent {
         alvo.set(opcao!.id);
         if (campo === 'raca') this.racaSelecionada.emit(opcao!.id);
       }
+      this.padroesAplicados.emit(
+        Object.fromEntries(aplicaveis.map(([, opcao, campo]) => [`${campo}Id`, opcao!.id])),
+      );
       this.emitirFormChanged();
     });
   }

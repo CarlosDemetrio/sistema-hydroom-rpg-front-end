@@ -23,7 +23,7 @@ function montar() {
       { provide: Router, useValue: { navigate: () => undefined } },
       {
         provide: ActivatedRoute,
-        useValue: { snapshot: { data: {}, paramMap: convertToParamMap({ id: '7' }), queryParamMap: convertToParamMap({}) } },
+        useValue: { snapshot: { data: {}, paramMap: convertToParamMap({ id: '7' }), queryParamMap: convertToParamMap({ passo: '2' }) } },
       },
       {
         provide: FichasApiService,

@@ -74,6 +74,8 @@ export interface Ficha {
   xp: number;
   renascimentos: number;
   isNpc: boolean;
+  /** Só em companheiro: a ficha do dono. Companheiro não renasce nem ganha Glória */
+  donoFichaId?: number | null;
   descricao: string | null;
   /** Status da ficha. RASCUNHO indica wizard nao concluido. */
   status: FichaStatus;

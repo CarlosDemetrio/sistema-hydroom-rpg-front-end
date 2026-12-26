@@ -59,7 +59,7 @@ const PAPEIS = [
 
 type Papel = (typeof PAPEIS)[number];
 type Papeis = Record<Papel['chave'], number | null>;
-type Chave = Parte | typeof AFETA | typeof RECUPERA | 'CUSTO' | 'ENTRADA' | Papel['chave'];
+type Chave = Parte | typeof AFETA | typeof RECUPERA | 'CUSTO' | 'DADO' | 'ENTRADA' | Papel['chave'];
 
 /** A mesma fórmula fixa nos dois modos, para comparar */
 const comQuatro = (modo: ModoCusto) =>
@@ -94,7 +94,7 @@ const comQuatro = (modo: ModoCusto) =>
       </div>
     </app-faixa>
 
-    <div style="max-width: 38rem">
+    <div [class.colunas]="!erro()" [style.max-width]="erro() ? '38rem' : null">
       @if (carregando()) {
         <div class="flex flex-column gap-3" aria-busy="true">
           @for (i of [1, 2, 3, 4]; track i) {
@@ -128,6 +128,14 @@ const comQuatro = (modo: ModoCusto) =>
                 @if (item.chave === 'RENASCIMENTO' && valores().RENASCIMENTO && !gravando().has('RENASCIMENTO')) {
                   <li class="pl-4 border-bottom-1 surface-border">
                     <app-escada />
+                  </li>
+                }
+                @if (item.chave === 'DADO_TESTE' && valores().DADO_TESTE && dadoTeste() !== null) {
+                  <li class="flex align-items-center gap-3 pl-4 border-bottom-1 surface-border">
+                    <span id="dado-teste-rotulo" class="linha flex-1 min-w-0 py-2 text-base font-semibold">Dado do teste</span>
+                    <p-select [options]="opcoesDeDado" optionLabel="nome" optionValue="faces" ariaLabelledBy="dado-teste-rotulo"
+                      appendTo="body" [ngModel]="dadoTeste()" (ngModelChange)="trocarDado($event)"
+                      [disabled]="gravando().has('DADO') || !!perguntando()" />
                   </li>
                 }
                 @if (item.chave === 'DANO_MEMBRO' && valores().DANO_MEMBRO) {
@@ -221,6 +229,15 @@ const comQuatro = (modo: ModoCusto) =>
     <p-confirmdialog [style]="{ width: '24rem' }" [position]="tela.celular() ? 'bottom' : 'center'" />
   `,
   styles: [`
+    /* A ordem de leitura e do teclado é a do documento; numa coluna só fica como no celular */
+    .colunas {
+      columns: 26rem 3;
+      column-gap: 2.5rem;
+    }
+    .colunas > section,
+    .colunas > div[aria-busy] {
+      break-inside: avoid;
+    }
     .linha {
       display: flex;
       flex-direction: column;
@@ -248,9 +265,13 @@ export class RegrasConfigComponent {
     { modo: 'TOTAL' as const, nome: 'O número é o custo total', exemplo: comQuatro('TOTAL') },
     { modo: 'POR_NIVEL' as const, nome: 'Cada nível é pago à parte', exemplo: comQuatro('POR_NIVEL') },
   ];
+  /** Nulo com servidor sem o campo: a linha não aparece */
+  protected readonly dadoTeste = signal<number | null>(null);
+  protected readonly opcoesDeDado = [4, 6, 8, 10, 12, 20].map((faces) => ({ faces, nome: `d${faces}` }));
   /** Sem peso, o atributo da carga não entra em conta nenhuma */
   protected readonly opcoesDePapel = computed(() =>
-    PAPEIS.filter((p) => p.chave !== 'atributoCargaId' || this.valores().PESO_CARGA !== false));
+    PAPEIS.filter((p) => (p.chave !== 'atributoCargaId' || this.valores().PESO_CARGA !== false)
+      && (p.chave !== 'atributoEssenciaId' || this.valores().ESSENCIA !== false)));
   /** Nulo com servidor sem os papéis: a seção não aparece */
   protected readonly papeis = signal<Papeis | null>(null);
   protected readonly atributos = signal<AtributoConfig[]>([]);
@@ -296,6 +317,7 @@ export class RegrasConfigComponent {
           ...(r.entradaComAprovacao === undefined ? {} : { ENTRADA: r.entradaComAprovacao === true }),
         });
         this.modoCusto.set(r.modoCustoVantagem ?? null);
+        this.dadoTeste.set(r.dadoTeste ?? null);
         this.carregando.set(false);
       },
       error: () => {
@@ -371,6 +393,21 @@ export class RegrasConfigComponent {
       error: (e: { error?: { message?: string } }) => {
         this.modoCusto.set(antes);
         this.terminar('CUSTO');
+        this.toast.error(e.error?.message ?? 'Não foi possível gravar. Confira a conexão.');
+      },
+    });
+  }
+
+  protected trocarDado(faces: number): void {
+    const antes = this.dadoTeste();
+    if (faces === antes || this.perguntando() || this.gravando().has('DADO')) return;
+    this.dadoTeste.set(faces);
+    this.gravando.update((g) => new Set(g).add('DADO'));
+    this.partes.salvar(this.jogoId, { dadoTeste: faces }).subscribe({
+      next: () => this.terminar('DADO'),
+      error: (e: { error?: { message?: string } }) => {
+        this.dadoTeste.set(antes);
+        this.terminar('DADO');
         this.toast.error(e.error?.message ?? 'Não foi possível gravar. Confira a conexão.');
       },
     });

@@ -108,7 +108,7 @@ const paraPedido = ({ padrao: _, renascimento, ascensao, ...campos }: Parcial): 
                 <p class="m-0 text-sm text-color-secondary">A ascensão não exige Glória.</p>
               } @else if (e.gloriaParaAscender > e.gloriaPorCiclo) {
                 <p class="m-0 text-sm text-color-secondary" role="status">
-                  Pede mais Glória do que um ciclo dá. Só passa se você liberar.
+                  Com esses números ninguém chega à ascensão sem você passar por cima.
                 </p>
               }
             }

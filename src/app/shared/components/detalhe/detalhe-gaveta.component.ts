@@ -99,6 +99,8 @@ function registroDe(dados: DadosRegras | null, { tipo, id }: Ligacao): { id: num
       flex: 1 0 448px;
       min-width: 0;
       max-width: 720px;
+      /* Par do margin-left da lista estreita: os dois juntos, no meio */
+      margin-right: auto;
       position: sticky;
       top: var(--topo-altura, 0px);
       /* O 1rem é o respiro acima da lista: sem ele o rodapé passava do fim da tela */

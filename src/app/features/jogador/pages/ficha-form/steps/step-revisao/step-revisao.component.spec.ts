@@ -6,6 +6,7 @@ import { fireEvent, render, screen } from '@testing-library/angular';
 import { vi } from 'vitest';
 
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { AvisoCargaComponent } from '@shared/components/carga/aviso-carga.component';
 import {
   registrarInputs,
   setInput,
@@ -16,6 +17,7 @@ import { FichaVantagemResponse } from '@core/models/ficha.model';
 import { itemDoKit, kitDeGuerreiro } from '../../kit-inicial.testing';
 
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
+registrarInputs(AvisoCargaComponent, ['carga', 'comLinha']);
 
 // ============================================================
 // Dados de teste
@@ -262,5 +264,18 @@ describe('StepRevisaoComponent: nada equipado (FE-123)', () => {
     await com([itemDoKit(1, 'Poção', { equipavel: false, categoria: 'CONSUMIVEL' })]);
 
     expect(aviso()).toBeNull();
+  });
+});
+
+describe('StepRevisaoComponent: peso antes de concluir (FE-161)', () => {
+  it('acima do limite diz o que cai, ali mesmo', async () => {
+    const t = await criarFixture({
+      carga: {
+        peso: 27.4, limite: 16, temFaixas: true, aliviar: 11.4,
+        faixa: { aPartirDe: 100, penalidades: [{ alvo: 'ATRIBUTO', alvoConfigId: 1, alvoNome: 'Agilidade', valor: 5 }] },
+      },
+    });
+
+    expect(t.texto()).toContain('Peso 27,4 de 16 kg. Agilidade −5.');
   });
 });
