@@ -1,11 +1,17 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { FormGroup, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormGroup, FormsModule, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { HttpContext } from '@angular/common/http';
+import { ButtonModule } from 'primeng/button';
+import { CheckboxModule } from 'primeng/checkbox';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
+import { MultiSelectModule } from 'primeng/multiselect';
+import { SelectModule } from 'primeng/select';
+import { SkeletonModule } from 'primeng/skeleton';
 import { TextareaModule } from 'primeng/textarea';
 import { ConfirmationService } from 'primeng/api';
 import { Observable, forkJoin, tap } from 'rxjs';
@@ -14,7 +20,8 @@ import {
   BaseConfigTableComponent,
   ConfigTableColumn,
 } from '@shared/components/base-config/base-config-table.component';
-import { HabilidadeConfig } from '@core/models/habilidade-config.model';
+import { classesDe } from '@core/calculo/escada-habilidade';
+import { HabilidadeConfig, HabilidadesProntas } from '@core/models/habilidade-config.model';
 import { HabilidadeConfigService } from '@core/services/business/config/habilidade-config.service';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
@@ -36,8 +43,7 @@ const SEM_CUSTO: ConfigTableColumn[] = [
 ];
 const COM_CUSTO: ConfigTableColumn[] = [...SEM_CUSTO, { field: 'custo', header: 'Essência' }];
 const COLUNA_TAGS: ConfigTableColumn = { field: 'tagsTexto', header: 'Tags' };
-const SEM_CUSTO_COM_TAGS = [...SEM_CUSTO, COLUNA_TAGS];
-const COM_CUSTO_COM_TAGS = [...COM_CUSTO, COLUNA_TAGS];
+const DA_CLASSE: ConfigTableColumn[] = [{ field: 'classeTexto', header: 'Classe' }, { field: 'nivel', header: 'Nível' }];
 
 /**
  * Catálogo de habilidades do jogo (tela do Mestre).
@@ -56,6 +62,12 @@ import { Montagem, montagem, MontarBadalaresComponent } from './montar-badalares
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     VOLTAR_FECHA,
+    FormsModule,
+    ButtonModule,
+    CheckboxModule,
+    MultiSelectModule,
+    SelectModule,
+    SkeletonModule,
     DetalheGavetaComponent,
     ReactiveFormsModule,
     ConfirmDialogModule,
@@ -92,19 +104,39 @@ import { Montagem, montagem, MontarBadalaresComponent } from './montar-badalares
         [items]="linhas()"
         [columns]="columns"
         [canReorder]="false"
-        [filtrado]="tagsAtivas().length > 0"
+        [filtrado]="temFiltro()"
         [grupos]="grupos()"
         (alternarGrupo)="agrupamento.alternar($event)"
         [rowsPerPage]="10"
         (onCreate)="openDrawer()"
         (onEdit)="openDrawer($event)"
         (onDelete)="confirmDelete($event.id!)"
-        [recorte]="tagsEscolhidas()"
+        [recorte]="recorte()"
         (onSearch)="searchQuery.set($event)"
       >
-        <app-filtro-tags filtros [opcoes]="tagsDoJogo()" [selecionadas]="tagsAtivas()"
-          (mudou)="tagsEscolhidas.set($event)" [agrupado]="agrupado()" [total]="linhas().length"
-          (agrupar)="agrupamento.ligar($event)" />
+        <div filtros class="flex flex-column gap-2">
+          <app-filtro-tags [opcoes]="tagsDoJogo()" [selecionadas]="tagsAtivas()"
+            (mudou)="tagsEscolhidas.set($event)" [agrupado]="agrupado()" [total]="linhas().length"
+            (agrupar)="agrupamento.ligar($event)" />
+          @if (usaProgressao()) {
+            <div class="flex flex-wrap gap-2">
+              <p-select ariaLabel="Filtrar por classe" [options]="classesComHabilidade()" optionLabel="nome"
+                optionValue="id" placeholder="Todas as classes" [showClear]="true" appendTo="body"
+                [ngModel]="filtroClasse()" (ngModelChange)="filtroClasse.set($event)" />
+              <p-select ariaLabel="Filtrar por nível" [options]="niveisUsados()" optionLabel="nome"
+                optionValue="id" placeholder="Até o nível…" [showClear]="true" appendTo="body"
+                [ngModel]="filtroNivel()" (ngModelChange)="filtroNivel.set($event)" />
+            </div>
+          }
+          @if (temFiltro() && !linhas().length) {
+            <p-button class="align-self-start" label="Limpar filtros" severity="secondary" [outlined]="true"
+              [style]="{ minHeight: '44px' }" (onClick)="limparFiltros()" />
+          }
+          @if (hasGame() && listaCarregada()) {
+            <p-button class="align-self-start" label="Trazer habilidades prontas" severity="secondary"
+              [outlined]="true" styleClass="mb-3" [style]="{ minHeight: '44px' }" (onClick)="abrirProntas()" />
+          }
+        </div>
       </app-base-config-table>
 
       <app-detalhe-gaveta
@@ -168,6 +200,28 @@ import { Montagem, montagem, MontarBadalaresComponent } from './montar-badalares
               maxlength="1000" placeholder="Opcional"></textarea>
           </div>
 
+          <div class="flex flex-column gap-2">
+            <label for="classeIds" class="font-semibold">Classes</label>
+            <p-multiselect inputId="classeIds" formControlName="classeIds" [options]="opcoesDeClasse()"
+              optionLabel="nome" optionValue="id" [filter]="true" filterBy="nome" display="chip" appendTo="body"
+              [fluid]="true" placeholder="Qualquer classe" />
+            <small class="text-color-secondary">Vazio: qualquer classe.</small>
+          </div>
+
+          <div class="flex flex-column gap-2">
+            <label for="nivelMinimo" class="font-semibold">Nível em que chega</label>
+            <p-inputnumber inputId="nivelMinimo" formControlName="nivelMinimo" inputmode="numeric" [min]="1" [max]="100"
+              [useGrouping]="false" [fluid]="true" (onInput)="aoDigitarNivel($event.value)" />
+            <small class="text-color-secondary">Vazio: fica fora da progressão.</small>
+          </div>
+
+          <div class="flex flex-column gap-2">
+            <label for="evoluiDeId" class="font-semibold">Evolui de</label>
+            <p-select inputId="evoluiDeId" formControlName="evoluiDeId" [options]="anterioresPossiveis()"
+              optionLabel="nome" optionValue="id" [filter]="true" filterBy="nome" [showClear]="true" appendTo="body"
+              [fluid]="true" placeholder="Nenhuma" />
+          </div>
+
           <app-campo-tags inputId="tags" formControlName="tags" [sugestoes]="tagsDoJogo()"
             exemplos="Clã do Norte, Família Dorn, Ritual antigo."
             ajudaTexto="Os jogadores também veem. Não escreva segredos." />
@@ -184,6 +238,53 @@ import { Montagem, montagem, MontarBadalaresComponent } from './montar-badalares
       <ng-template #footer>
         <app-rodape-dialogo item="habilidade" [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
           (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
+      </ng-template>
+    </p-dialog>
+
+    <p-dialog header="Trazer habilidades prontas" [visible]="prontasAbertas()"
+      (visibleChange)="$event || fecharProntas()" [modal]="true" [draggable]="false" [resizable]="false"
+      [closable]="!trazendo()" [closeOnEscape]="!trazendo()" [style]="{ width: '30rem', maxWidth: '95vw' }">
+      @if (prontasAbertas()) {
+        <div class="flex flex-column gap-3">
+          @if (erroProntas()) {
+            <div role="alert" class="flex flex-column align-items-start gap-2">
+              <span>Não foi possível carregar as habilidades prontas.</span>
+              <p-button label="Tentar novamente" severity="secondary" [outlined]="true" (onClick)="lerProntas()" />
+            </div>
+          } @else if (prontas() === null) {
+            <p-skeleton height="8rem" />
+          } @else if (!prontas()!.length) {
+            <p class="m-0">Este jogo não tem nenhuma das classes das habilidades prontas.</p>
+          } @else {
+            <p class="m-0 text-sm text-color-secondary">As que você já tem, com o mesmo nome, ficam como estão.</p>
+            @if (comFalta().length > 1) {
+              <div class="flex align-items-center gap-2" style="min-height: 44px">
+                <p-checkbox inputId="prontas-todas" [binary]="true" [ngModel]="todasMarcadas()"
+                  (ngModelChange)="marcarTodas($event)" />
+                <label for="prontas-todas" class="flex-1 font-semibold">Marcar todas</label>
+              </div>
+            }
+            @for (p of prontas(); track p.classeId) {
+              <div class="flex align-items-center gap-2" style="min-height: 44px">
+                <p-checkbox [inputId]="'prontas-' + p.classeId" [binary]="true" [disabled]="!p.faltam"
+                  [ngModel]="marcadas().has(p.classeId)" (ngModelChange)="marcar(p.classeId, $event)" />
+                <label [for]="'prontas-' + p.classeId" class="flex-1">
+                  {{ p.classe }} · {{ p.faltam ? p.faltam + ' para trazer' : 'já tem todas' }}
+                </label>
+              </div>
+            }
+            @if (!aTrazer() && comFalta().length) {
+              <small class="text-color-secondary">Marque ao menos uma classe.</small>
+            }
+          }
+        </div>
+      }
+      <ng-template #footer>
+        <p-button label="Cancelar" severity="secondary" [text]="true" [disabled]="trazendo()" (onClick)="fecharProntas()" />
+        @if (comFalta().length) {
+          <p-button [label]="rotuloDeTrazer()" [loading]="trazendo()" [disabled]="!aTrazer() || trazendo()"
+            (onClick)="trazer()" />
+        }
       </ng-template>
     </p-dialog>
 
@@ -223,8 +324,11 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
     const atributos = this.configApi
       .listAtributos(jogoId)
       .pipe(tap((atributos) => this.siglaDeExemplo.set(atributos[0]?.abreviacao ?? null)));
-    if (!this.partes.ligada('BADALARES', jogoId)) return atributos;
-    return forkJoin([atributos, this.configApi.listBadalares(jogoId).pipe(tap((lista) => this.badalares.set(lista)))]);
+    const classes = this.configApi
+      .listClasses(jogoId)
+      .pipe(tap((lista) => this.classes.set(lista.map((c) => ({ id: c.id!, nome: c.nome })))));
+    if (!this.partes.ligada('BADALARES', jogoId)) return forkJoin([atributos, classes]);
+    return forkJoin([atributos, classes, this.configApi.listBadalares(jogoId).pipe(tap((lista) => this.badalares.set(lista)))]);
   }
 
   /** Preenche e deixa editável; o que a pessoa escreveu fica, com a montagem embaixo */
@@ -250,23 +354,151 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
     return this.tagsEscolhidas().filter((t) => doJogo.has(comparavel(t)));
   });
 
-  protected override limparDadosDeApoio(): void {
+  private readonly classes = signal<{ id: number; nome: string }[]>([]);
+  private readonly nomesDasClasses = computed(() => new Map(this.classes().map((c) => [c.id, c.nome])));
+  /** Classes do registro aberto, para a excluída continuar escolhida */
+  private readonly classesGuardadas = signal<number[]>([]);
+  private readonly idAberto = signal<number | null>(null);
+
+  protected readonly opcoesDeClasse = computed(() => [
+    ...this.classes(),
+    ...this.classesGuardadas().filter((id) => !this.nomesDasClasses().has(id))
+      .map((id) => ({ id, nome: 'Classe excluída' })),
+  ]);
+
+  /** Nem ela mesma nem as que vêm depois dela */
+  protected readonly anterioresPossiveis = computed(() => {
+    const aberto = this.idAberto();
+    if (aberto === null) return this.items();
+    const porId = new Map(this.items().map((h) => [h.id, h]));
+    return this.items().filter((h) => {
+      const vistos = new Set<number>();
+      for (let o: HabilidadeConfig | undefined = h; o && !vistos.has(o.id!); o = porId.get(o.evoluiDeId ?? 0)) {
+        if (o.id === aberto) return false;
+        vistos.add(o.id!);
+      }
+      return true;
+    });
+  });
+
+  protected readonly filtroClasse = signal<number | null>(null);
+  protected readonly filtroNivel = signal<number | null>(null);
+  protected readonly usaProgressao = computed(() =>
+    this.items().some((h) => h.classeIds?.length || h.nivelMinimo));
+  protected readonly classesComHabilidade = computed(() => {
+    const usadas = new Set(this.items().flatMap((h) => h.classeIds ?? []));
+    return this.classes().filter((c) => usadas.has(c.id));
+  });
+  protected readonly niveisUsados = computed(() =>
+    [...new Set(this.items().flatMap((h) => h.nivelMinimo ?? []))].sort((a, b) => a - b)
+      .map((id) => ({ id, nome: `Até o nível ${id}` })));
+  protected readonly temFiltro = computed(() =>
+    this.tagsAtivas().length > 0 || this.filtroClasse() !== null || this.filtroNivel() !== null);
+  protected readonly recorte = computed(() => [this.tagsEscolhidas(), this.filtroClasse(), this.filtroNivel()]);
+
+  protected limparFiltros(): void {
     this.tagsEscolhidas.set([]);
+    this.filtroClasse.set(null);
+    this.filtroNivel.set(null);
+  }
+
+  protected readonly prontasAbertas = signal(false);
+  protected readonly prontas = signal<HabilidadesProntas[] | null>(null);
+  protected readonly erroProntas = signal(false);
+  protected readonly marcadas = signal<ReadonlySet<number>>(new Set());
+  protected readonly trazendo = signal(false);
+  protected readonly comFalta = computed(() => (this.prontas() ?? []).filter((p) => p.faltam));
+  protected readonly todasMarcadas = computed(() => this.comFalta().every((p) => this.marcadas().has(p.classeId)));
+  protected readonly aTrazer = computed(() => this.comFalta()
+    .filter((p) => this.marcadas().has(p.classeId)).reduce((soma, p) => soma + p.faltam, 0));
+  protected readonly rotuloDeTrazer = computed(() => {
+    const n = this.aTrazer();
+    return n === 1 ? 'Trazer 1 habilidade' : n ? `Trazer ${n} habilidades` : 'Trazer habilidades';
+  });
+  /** Muda ao abrir e ao fechar: resposta velha não vale */
+  private vezDasProntas = 0;
+
+  protected abrirProntas(): void {
+    this.marcadas.set(new Set());
+    this.trazendo.set(false);
+    this.prontasAbertas.set(true);
+    this.lerProntas();
+  }
+
+  protected fecharProntas(): void {
+    this.vezDasProntas++;
+    this.prontasAbertas.set(false);
+  }
+
+  protected lerProntas(): void {
+    const jogoId = this.currentGameId();
+    if (!jogoId) return;
+    const vez = ++this.vezDasProntas;
+    this.prontas.set(null);
+    this.erroProntas.set(false);
+    this.configApi.habilidadesPadrao(jogoId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (lista) => { if (vez === this.vezDasProntas) this.prontas.set(lista); },
+      error: () => { if (vez === this.vezDasProntas) this.erroProntas.set(true); },
+    });
+  }
+
+  protected marcar(classeId: number, marcada: boolean): void {
+    const novas = new Set(this.marcadas());
+    if (marcada) novas.add(classeId);
+    else novas.delete(classeId);
+    this.marcadas.set(novas);
+  }
+
+  protected marcarTodas(marcar: boolean): void {
+    this.marcadas.set(new Set(marcar ? this.comFalta().map((p) => p.classeId) : []));
+  }
+
+  protected trazer(): void {
+    const jogoId = this.currentGameId();
+    if (!jogoId || !this.aTrazer() || this.trazendo()) return;
+    this.trazendo.set(true);
+    const escolhidas = this.comFalta().map((p) => p.classeId).filter((id) => this.marcadas().has(id));
+    this.configApi.criarHabilidadesPadrao(jogoId, escolhidas).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (criadas) => {
+        this.fecharProntas();
+        if (criadas.length === 1) this.toastService.success('1 habilidade trazida', 'Sucesso');
+        else this.toastService.success(`${criadas.length} habilidades trazidas`, 'Sucesso');
+        this.loadData();
+      },
+      // O toast do erro vem do interceptor
+      error: () => this.trazendo.set(false),
+    });
+  }
+
+  protected override limparDadosDeApoio(): void {
+    this.limparFiltros();
+    this.fecharProntas();
+    this.classes.set([]);
     this.siglaDeExemplo.set(null);
     this.badalares.set([]);
   }
 
   /** Sempre a mesma lista para a mesma situação: a tabela é OnPush */
   get columns(): ConfigTableColumn[] {
-    if (this.tagsDoJogo().length) return this.comEssencia() ? COM_CUSTO_COM_TAGS : SEM_CUSTO_COM_TAGS;
-    return this.comEssencia() ? COM_CUSTO : SEM_CUSTO;
+    return this.colunas();
   }
+
+  private readonly colunas = computed(() => {
+    const [nome, ...resto] = this.comEssencia() ? COM_CUSTO : SEM_CUSTO;
+    return [nome, ...(this.usaProgressao() ? DA_CLASSE : []), ...resto, ...(this.tagsDoJogo().length ? [COLUNA_TAGS] : [])];
+  });
 
   protected filteredItems = computed(() => {
     const q = this.searchQuery().toLowerCase().trim();
-    const comAsTags = this.items().filter((h) => temTodas(h, this.tagsAtivas()));
-    if (!q) return comAsTags;
-    return comAsTags.filter(
+    const classe = this.filtroClasse();
+    const nivel = this.filtroNivel();
+    const recortadas = this.items().filter((h) =>
+      temTodas(h, this.tagsAtivas())
+      && (classe === null || !!h.classeIds?.includes(classe))
+      && (nivel === null || (!!h.nivelMinimo && h.nivelMinimo <= nivel)));
+    if (classe !== null) recortadas.sort((a, b) => (a.nivelMinimo ?? 101) - (b.nivelMinimo ?? 101));
+    if (!q) return recortadas;
+    return recortadas.filter(
       (h) =>
         achaPorTag(h, q) ||
         h.nome?.toLowerCase().includes(q) ||
@@ -280,6 +512,8 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
       ...h,
       efeito: this.truncar(h.danoEfeito ?? '', 60) || null,
       custo: h.custoEssencia ?? null,
+      classeTexto: classesDe(h.classeIds, this.nomesDasClasses()) || 'Todas',
+      nivel: h.nivelMinimo ?? null,
       tagsTexto: textoDasTags(h.tags) || null,
     })),
   );
@@ -300,6 +534,9 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
       custoEssencia: [null],
       tags: [[]],
       badalares: [[]],
+      classeIds: [[]],
+      nivelMinimo: [null],
+      evoluiDeId: [null],
       ordemExibicao: [null, [Validators.min(0)]],
     });
   }
@@ -312,6 +549,8 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
   override openDialog(item?: HabilidadeConfig): void {
     this.mensagemConflito.set('');
     this.textoMontado = '';
+    this.classesGuardadas.set(item?.classeIds ?? []);
+    this.idAberto.set(item?.id ?? null);
     super.openDialog(item);
     this.guardados = item?.badalares ?? [];
     if (item) {
@@ -321,6 +560,9 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
         custoEssencia: item.custoEssencia ?? null,
         tags: item.tags ?? [],
         badalares: item.badalares ?? [],
+        classeIds: item.classeIds ?? [],
+        nivelMinimo: item.nivelMinimo ?? null,
+        evoluiDeId: item.evoluiDeId ?? null,
       });
     }
   }
@@ -336,9 +578,14 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
     this.form.get('custoEssencia')!.setValue(numero, { emitModelToViewChange: false });
   }
 
+  protected aoDigitarNivel(valor: string | number | null | undefined): void {
+    const numero = valor === null || valor === undefined || valor === '' ? null : Math.min(100, Number(valor));
+    this.form.get('nivelMinimo')!.setValue(numero, { emitModelToViewChange: false });
+  }
+
   protected override montarDados(): Record<string, unknown> {
     const dados = super.montarDados();
-    const { nome, danoEfeito, descricao, custoEssencia, tags } = this.form.value;
+    const { nome, danoEfeito, descricao, custoEssencia, tags, classeIds, nivelMinimo, evoluiDeId } = this.form.value;
     const { badalares, ...resto } = dados as { badalares?: string[] };
     return {
       ...resto,
@@ -352,6 +599,10 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
       custoEssencia: custoEssencia ?? null,
       // Vai sempre: [] limpa
       tags: tags ?? [],
+      // Os três vão sempre: [] e 0 limpam
+      classeIds: classeIds ?? [],
+      nivelMinimo: nivelMinimo ?? 0,
+      evoluiDeId: evoluiDeId ?? 0,
     };
   }
 

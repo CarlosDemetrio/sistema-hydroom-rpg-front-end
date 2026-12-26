@@ -1,8 +1,8 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, screen } from '@testing-library/angular';
-import { Subject, map, of, timer } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { Subject, map, of, throwError, timer } from 'rxjs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
@@ -467,6 +467,42 @@ describe('RegrasConfigComponent', () => {
       const { chave } = await comChave(undefined);
 
       expect(chave()).toBeNull();
+    });
+  });
+
+  describe('Regras do jogo: quem põe a habilidade na ficha (FE-196)', () => {
+    afterEach(() => TestBed.resetTestingModule());
+
+    const aberto = async (regras: object, salvar = vi.fn((_id: number, m: object) => of({ ...TUDO, ...m }))) => {
+      prepararAjuda();
+      const t = await abrir(0, salvar, { HABILIDADES: true }, regras);
+      const c = t.componente as any;
+      return { ...t, c, salvar };
+    };
+    const texto = () => document.body.textContent ?? '';
+
+    it('mostra a regra em vigor e grava a escolhida', async () => {
+      const t = await aberto({ entregaHabilidade: 'JOGADOR_ADICIONA' });
+      expect(texto()).toContain('Quem põe na ficha');
+      expect(texto()).toContain('Ele vê a que alcançou e adiciona, sem gastar pontos.');
+
+      t.c.trocarEntrega('SOZINHA');
+      await t.assentar();
+      expect(t.salvar).toHaveBeenCalledExactlyOnceWith(7, { entregaHabilidade: 'SOZINHA' });
+      expect(texto()).toContain('Vale a partir do próximo nível de cada personagem.');
+    });
+
+    it('no erro volta ao valor de antes', async () => {
+      const t = await aberto({ entregaHabilidade: 'JOGADOR_ADICIONA' },
+        vi.fn(() => throwError(() => ({ error: { message: 'Não deu' } }))));
+      t.c.trocarEntrega('MESTRE_ENTREGA');
+      await t.assentar();
+      expect(t.c.entrega()).toBe('JOGADOR_ADICIONA');
+    });
+
+    it('servidor antigo, sem o campo: a opção não aparece', async () => {
+      await aberto({});
+      expect(texto()).not.toContain('Quem põe na ficha');
     });
   });
 });

@@ -1,5 +1,6 @@
 import { emSilencio } from '@core/services/tempo-real/leitura-calada';
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -8,12 +9,15 @@ import {
   effect,
   ElementRef,
   inject,
+  Injector,
   linkedSignal,
   OnInit,
   signal,
   untracked,
   viewChild,
 } from '@angular/core';
+import { ProgressaoHabilidades } from '@core/models/ficha-habilidade.model';
+import { FichaHabilidadeService } from '@core/services/api/ficha-habilidade.service';
 import { MinhaInfluenciaComponent } from './components/minha-influencia.component';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -330,6 +334,12 @@ const SECOES_DO_DIARIO = [
                           }
                         </div>
                       }
+                      @if (avisoDeHabilidade(); as aviso) {
+                        <div class="faixa-estado">
+                          <p-message severity="info" icon="pi pi-bolt">{{ aviso }}</p-message>
+                          <p-button label="Ver habilidades" severity="secondary" [outlined]="true" (onClick)="verHabilidades()" />
+                        </div>
+                      }
                       <div #topoDaFicha></div>
                       <ng-template #seletorDeParte>
                         <div class="seletor-parte px-3 pt-3" [class.seletor-preso]="tela.celular()">
@@ -424,6 +434,7 @@ const SECOES_DO_DIARIO = [
                                 (xpCorrigido)="aoCorrigirXp()"
                                 (tituloMudou)="aoMudarTitulo($event)"
                               />
+                              <div #habilidades>
                               @defer (on immediate) {
                                 <app-ficha-habilidades
                                   [fichaId]="fichaId()!"
@@ -431,10 +442,17 @@ const SECOES_DO_DIARIO = [
                                   [nome]="ficha()!.nome"
                                   [podeEditar]="podeEditar() && ficha()!.status !== 'MORTA' && ficha()!.status !== 'ABANDONADA'"
                                   [recarregar]="estadoMudou()"
+                                  [progressao]="progressao()"
+                                  [classe]="ficha()!.classeNome ?? ''"
+                                  [classeId]="ficha()!.classeId"
+                                  [nivel]="ficha()!.nivel"
+                                  [isMestre]="isMestre()"
+                                  (mudou)="relerProgressao()"
                                 />
                               } @placeholder {
                                 <p-skeleton height="7rem" />
                               }
+                              </div>
                             </div>
                           }
                         </div>
@@ -868,6 +886,8 @@ export class FichaDetailComponent implements OnInit {
   private toastService = inject(ToastService);
   private confirmationService = inject(ConfirmationService);
   private destroyRef = inject(DestroyRef);
+  private readonly injetorDaTela = inject(Injector);
+  private readonly habilidadesApi = inject(FichaHabilidadeService);
   private documento = inject(DOCUMENT);
   protected readonly tela = inject(TelaCelular);
   private readonly diario = viewChild(FichaAnotacoesTabComponent);
@@ -961,6 +981,23 @@ export class FichaDetailComponent implements OnInit {
   protected geracao = signal(0);
   /** A prospecção relê a cada valor novo */
   protected estadoMudou = signal(0);
+  private readonly blocoDeHabilidades = viewChild<ElementRef<HTMLElement>>('habilidades');
+  protected readonly progressao = signal<ProgressaoHabilidades | null>(null);
+  private pedidoDeProgressao = 0;
+  private fichaDaProgressao: number | null = null;
+  /** O que faz a progressão ficar velha */
+  private readonly chaveDaProgressao = computed(() => {
+    const f = this.ficha();
+    if (!f || this.somenteResumo() || !this.partes.ligada('HABILIDADES', f.jogoId)) return null;
+    return `${f.id}:${f.nivel}:${f.classeId}:${this.estadoMudou()}`;
+  });
+  protected readonly avisoDeHabilidade = computed(() => {
+    const p = this.progressao();
+    if (!p?.podeAdicionar || !p.disponiveis.length || !this.podeEditar() || this.ficha()?.status !== 'ATIVA') return '';
+    return p.disponiveis.length === 1
+      ? `Habilidade nova disponível: ${p.disponiveis[0].nome}.`
+      : `${p.disponiveis.length} habilidades novas disponíveis.`;
+  });
   /** Muda quando o diálogo salva a visibilidade: o painel lateral se refaz */
   protected versaoVisibilidade = signal(0);
   protected secaoDoDiario = signal<'anotacoes' | 'imagens' | 'mural'>('anotacoes');
@@ -1236,6 +1273,10 @@ export class FichaDetailComponent implements OnInit {
     this.ouvirEstado();
     this.ouvirParticipacao();
     this.anotarAtalhoDosDados();
+    effect(() => {
+      this.chaveDaProgressao();
+      untracked(() => this.relerProgressao());
+    });
     const jogoDaFicha = computed(() => this.ficha()?.jogoId);
     effect(() => {
       const jogoId = jogoDaFicha();
@@ -1670,6 +1711,28 @@ export class FichaDetailComponent implements OnInit {
     });
   });
   private chaveDosAtos = '';
+
+  protected relerProgressao(): void {
+    const id = this.chaveDaProgressao() === null ? null : this.ficha()!.id;
+    const pedido = ++this.pedidoDeProgressao;
+    if (id !== this.fichaDaProgressao) this.progressao.set(null);
+    this.fichaDaProgressao = id;
+    if (id === null) return;
+    this.habilidadesApi.progressao(id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (p) => {
+        // Servidor antigo pode responder outra coisa: sem as listas, a tela fica como era
+        if (pedido === this.pedidoDeProgressao) this.progressao.set(p?.disponiveis && p.proximas ? p : null);
+      },
+      // Numa releitura, o que está na tela continua valendo
+      error: () => {},
+    });
+  }
+
+  protected verHabilidades(): void {
+    this.trocarParte('personagem');
+    afterNextRender(() => this.blocoDeHabilidades()?.nativeElement.scrollIntoView({ block: 'start' }),
+      { injector: this.injetorDaTela });
+  }
 
   protected aoMudarEstado(): void {
     this.estadoMudou.update((n) => n + 1);
