@@ -26,6 +26,17 @@ import {
 } from '@core/models/item-config.model';
 import { RaridadeItemConfig } from '@core/models/raridade-item-config.model';
 import { TipoItemConfig } from '@core/models/tipo-item-config.model';
+import { AvisoNaoSalvoComponent } from '@shared/components/aviso-nao-salvo/aviso-nao-salvo.component';
+import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
+import { CampoImagemComponent } from '@shared/components/campo-imagem/campo-imagem.component';
+import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
+import { TrazerItensPadraoComponent } from './trazer-itens-padrao/trazer-itens-padrao.component';
+import { FiltroTagsComponent } from '@shared/tags/filtro-tags.component';
+import { CabecalhoGrupoComponent } from '@shared/tags/cabecalho-grupo.component';
+import { NO_ERRORS_SCHEMA } from '@angular/core';
+import { paginador } from '@shared/paginacao/paginador.testing';
 import { AuthService } from '@services/auth.service';
 
 // ============================================================
@@ -999,5 +1010,83 @@ describe('ItensConfigComponent: depois de trazer itens do padrão', () => {
     (fixture.componentInstance as any).aoTrazerItens();
 
     expect(toastServiceMock.success).toHaveBeenCalledWith('Catálogo atualizado.');
+  });
+});
+
+describe('ItensConfigComponent: página válida (FE-178)', () => {
+  const muitos = (quantos: number) =>
+    Array.from({ length: quantos }, (_, i) => ({ ...itemResumoMock, id: i + 1, nome: `Corda ${String(i + 1).padStart(2, '0')}` }));
+  // jsdom não tem ResizeObserver, que a barra de rolagem de um filho pede
+  beforeEach(() => vi.stubGlobal('ResizeObserver', class { observe = vi.fn(); unobserve = vi.fn(); disconnect = vi.fn(); }));
+  afterEach(() => vi.unstubAllGlobals());
+
+  const montar = async (quantos: number) => {
+    const servico = criarItemServiceMock(muitos(quantos));
+    const jogo = signal(10);
+    Object.assign(servico, { currentGameId: jogo });
+    const { fixture } = await render(ItensConfigComponent, {
+      // Os filhos usam input(), que o JIT não liga; a tabela e o paginador são de verdade
+      configureTestBed: (tb) => {
+        tb.overrideComponent(ItensConfigComponent, {
+          remove: { imports: [AvisoNaoSalvoComponent, DetalheGavetaComponent, AjudaComponent, BarraAcoesComponent, CampoImagemComponent, IconeItemComponent, TrazerItensPadraoComponent, FiltroTagsComponent, CabecalhoGrupoComponent] },
+          add: { schemas: [NO_ERRORS_SCHEMA] },
+        });
+      },
+      providers: [
+        { provide: ItemConfigService,  useValue: servico },
+        { provide: ConfigApiService,   useValue: criarConfigApiMock() },
+        { provide: CurrentGameService, useValue: criarCurrentGameServiceMock() },
+        { provide: AuthService, useValue: { currentUser: () => ({ id: '1' }) } },
+        { provide: ToastService,       useValue: criarToastServiceMock() },
+        ConfirmationService,
+      ],
+    });
+    const t = paginador(fixture);
+    await t.assentar();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const comp = fixture.componentInstance as any;
+    return { ...t, comp, jogo, ver: () => t.linhas(/Corda \d\d/), buscar: (q: string) => t.digitar('input[aria-label="Buscar item por nome ou tag"]', q) };
+  };
+
+  it('buscar na página 3 volta à primeira, e limpar também', async () => {
+    const t = await montar(40);
+    await t.irPara(3);
+    await t.buscar('corda 0');
+    expect(t.ver()[0]).toBe('Corda 01');
+    await t.buscar('corda');
+    await t.irPara(3);
+    t.comp.limparFiltros();
+    await t.assentar();
+    expect(t.atual()).toBe('1');
+    expect(t.ver()[0]).toBe('Corda 01');
+  });
+
+  it('a lista encolheu várias páginas: vai para a última que existe', async () => {
+    const t = await montar(40);
+    await t.irPara(4);
+    t.comp.items.set(muitos(12));
+    await t.assentar();
+    expect(t.atual()).toBe('2');
+    expect(t.ver()).toEqual(['Corda 11', 'Corda 12']);
+  });
+
+  it('salvar um item na página 2 permanece', async () => {
+    const t = await montar(30);
+    await t.irPara(2);
+    t.comp.items.set(muitos(30));
+    await t.assentar();
+    expect(t.atual()).toBe('2');
+    expect(t.ver()[0]).toBe('Corda 11');
+  });
+
+  it('trocar de jogo com a lista aberta volta à primeira', async () => {
+    const t = await montar(30);
+    await t.irPara(3);
+
+    t.jogo.set(11);
+    await t.assentar();
+
+    expect(t.atual()).toBe('1');
+    expect(t.ver()[0]).toBe('Corda 01');
   });
 });

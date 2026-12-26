@@ -34,6 +34,7 @@ import { TableModule } from 'primeng/table';
 import { TooltipModule } from 'primeng/tooltip';
 
 import { ConfigLoadState } from './config-load-state.service';
+import { primeiraLinhaDaLista } from '../../paginacao/primeira-linha';
 import { MenuItem } from 'primeng/api';
 import { EmptyStateComponent } from '../empty-state.component';
 import { AjudaComponent } from '../../ajuda/ajuda.component';
@@ -470,6 +471,9 @@ export class BaseConfigTableComponent implements OnInit {
   /** A tela filtrou a lista por conta própria: vazio não é "nada cadastrado" */
   filtrado: InputSignal<boolean> = input<boolean>(false);
 
+  /** Filtros próprios da tela (além da busca): mudou, a lista volta à primeira página */
+  recorte: InputSignal<unknown> = input<unknown>(null);
+
   /** Lista agrupada, com os cabeçalhos no meio: substitui os itens na tabela, sem paginação */
   grupos: InputSignal<any[] | null> = input<any[] | null>(null);
   alternarGrupo: OutputEmitterRef<string> = output<string>();
@@ -568,7 +572,13 @@ export class BaseConfigTableComponent implements OnInit {
   protected linhasPorPagina = linkedSignal(() => this.rowsPerPage());
   protected menorPagina = computed(() => Math.min(this.rowsPerPage(), this.linhasPorPagina()));
 
-  protected primeiraLinha = signal(0);
+  protected primeiraLinha = primeiraLinhaDaLista({
+    total: () => this.linhas().length,
+    porPagina: () => this.linhasPorPagina(),
+    recorte: () => [
+      this.estadoCarga.trocasDeJogo(), this.searchTerm(), this.recorte(), this.grupos() !== null,
+    ],
+  });
   protected idNovo = signal<number | null>(null);
   private idsVistos = new Set<number>();
   private idRolado: number | null = null;

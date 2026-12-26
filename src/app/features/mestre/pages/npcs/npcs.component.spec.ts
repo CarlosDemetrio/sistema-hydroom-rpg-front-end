@@ -1,4 +1,5 @@
 import { Output } from '@angular/core';
+import { paginador } from '@shared/paginacao/paginador.testing';
 import { Component, Input } from '@angular/core';
 import { HttpContext } from '@angular/common/http';
 import { render, screen, fireEvent } from '@testing-library/angular';
@@ -1473,5 +1474,60 @@ describe('Novo NPC mostra o que a raça dá (FE-162)', () => {
     expect(t.comp['racasNaLista']()[0]).toMatchObject({
       id: 8, nome: 'Atlas', resumo: '+8 Força · −3 Inteligência', leitura: 'Atlas. +8 Força, −3 Inteligência',
     });
+  });
+});
+
+describe('NpcsComponent: página válida (FE-178)', () => {
+  const muitos = (quantos: number) =>
+    Array.from({ length: quantos }, (_, i) => ({ ...npcMock, id: i + 10, nome: `Guarda ${String(i + 1).padStart(2, '0')}`, tags: ['Porto'] }));
+  /* eslint-disable @typescript-eslint/no-explicit-any */
+  const montar = async (quantos: number) => {
+    const r = await renderNpcsComponent({ npcs: muitos(quantos) });
+    const t = paginador(r.fixture);
+    await t.assentar();
+    return { ...t, comp: r.fixture.componentInstance as any, ver: () => t.linhas(/Guarda \d\d/) };
+  };
+
+  afterEach(() => {
+    localStorage.clear();
+    TestBed.resetTestingModule();
+  });
+
+  it('buscar na página 3 volta à primeira', async () => {
+    const t = await montar(30);
+    await t.irPara(3);
+    await t.digitar('input[type="search"]', 'guarda 0');
+    expect(t.ver()[0]).toBe('Guarda 01');
+    await t.digitar('input[type="search"]', '');
+    expect(t.atual()).toBe('1');
+  });
+
+  it('agrupar e desagrupar volta à primeira', async () => {
+    const t = await montar(30);
+    await t.irPara(3);
+    t.comp.agrupamento.ligar(true);
+    await t.assentar();
+    t.comp.agrupamento.ligar(false);
+    await t.assentar();
+    expect(t.atual()).toBe('1');
+    expect(t.ver()[0]).toBe('Guarda 01');
+  });
+
+  it('a lista encolheu várias páginas (outro Mestre): vai para a última que existe', async () => {
+    const t = await montar(40);
+    await t.irPara(4);
+    t.comp.npcs.set(muitos(12));
+    await t.assentar();
+    expect(t.atual()).toBe('2');
+    expect(t.ver()).toEqual(['Guarda 11', 'Guarda 12']);
+  });
+
+  it('recarregar os mesmos dados na página 2 permanece', async () => {
+    const t = await montar(30);
+    await t.irPara(2);
+    t.comp.carregarNpcs();
+    await t.assentar();
+    expect(t.atual()).toBe('2');
+    expect(t.ver()[0]).toBe('Guarda 11');
   });
 });

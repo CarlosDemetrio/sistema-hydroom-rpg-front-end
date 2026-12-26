@@ -50,6 +50,7 @@ import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ToastService } from '@services/toast.service';
 import { comparavel } from '@core/calculo/aparencia';
+import { primeiraLinhaDaLista } from '@shared/paginacao/primeira-linha';
 import { Agrupamento, ehGrupo, trilhaDaLinha } from '@shared/tags/agrupar';
 import { CabecalhoGrupoComponent } from '@shared/tags/cabecalho-grupo.component';
 import { CampoTagsComponent } from '@shared/tags/campo-tags.component';
@@ -713,7 +714,11 @@ export class NpcsComponent implements OnInit {
   busca = signal('');
   tagsEscolhidas = signal<string[]>([]);
   /** Primeira linha da tabela: filtrar volta ao começo */
-  primeiro = signal(0);
+  primeiro = primeiraLinhaDaLista({
+    total: () => this.npcsFiltrados().length,
+    porPagina: () => 10,
+    recorte: () => [this.busca(), this.tagsEscolhidas(), this.agrupado()],
+  });
   tagsDoJogo = computed(() => tagsUsadas(this.npcs()));
   protected readonly textoDasTags = textoDasTags;
 
@@ -857,12 +862,10 @@ export class NpcsComponent implements OnInit {
 
   protected aoBuscar(evento: Event): void {
     this.busca.set((evento.target as HTMLInputElement).value);
-    this.primeiro.set(0);
   }
 
   protected filtrarPorTags(tags: string[]): void {
     this.tagsEscolhidas.set(tags);
-    this.primeiro.set(0);
   }
 
   limparBusca(): void {

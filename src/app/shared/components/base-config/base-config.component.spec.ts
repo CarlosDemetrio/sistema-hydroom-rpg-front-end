@@ -142,6 +142,19 @@ describe('BaseConfigComponent', () => {
     expect(loadItems).toHaveBeenCalledTimes(2);
   });
 
+  it('FE-178: trocar de jogo avisa a tabela, e recarregar o mesmo não', () => {
+    const tela = criar();
+    const estado = TestBed.inject(ConfigLoadState);
+    const antes = estado.trocasDeJogo();
+
+    tela.loadData();
+    expect(estado.trocasDeJogo()).toBe(antes);
+    jogoAtual.set(2);
+    TestBed.tick();
+
+    expect(estado.trocasDeJogo()).toBe(antes + 1);
+  });
+
   it('FM-06: resposta atrasada do jogo anterior é descartada', () => {
     const atrasada = new Subject<Nivel[]>();
     loadItems.mockReturnValueOnce(atrasada).mockReturnValue(of([]));
