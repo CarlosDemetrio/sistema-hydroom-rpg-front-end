@@ -3,7 +3,7 @@ import { Type, signal } from '@angular/core';
 import { render } from '@testing-library/angular';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { Subject, of } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 
 import { AuthService } from '@services/auth.service';
@@ -40,6 +40,8 @@ import { TiposItemConfigComponent } from './configs/tipos-item-config/tipos-item
 import { AtributoConfigService, AptidaoConfigService, TipoAptidaoConfigService, BonusConfigService, NivelConfigService, PontosVantagemConfigService, CategoriaVantagemConfigService, MembroCorpoConfigService, ProspeccaoConfigService, GeneroConfigService, IndoleConfigService, PresencaConfigService, NpcDificuldadeConfigService, CompanheiroModeloConfigService } from '@core/services/business/config';
 import { CondicaoConfigService } from '@core/services/business/config/condicao-config.service';
 import { MoedaConfigService } from '@core/services/business/config/moeda-config.service';
+import { NpcTabelaApiService } from '@core/services/api/npc-tabela-api.service';
+import { CurrentGameService } from '@core/services/current-game.service';
 import { RaridadeItemConfigService } from '@core/services/business/config/raridade-item-config.service';
 import { TipoItemConfigService } from '@core/services/business/config/tipo-item-config.service';
 
@@ -60,6 +62,9 @@ async function abrir(tela: Type<unknown>, servico: Type<unknown>, registros: obj
   const r = await render(tela, {
     providers: [
       provideRouter([]),
+      // A tabela embaixo das dificuldades de NPC, como num servidor sem ela
+      { provide: CurrentGameService, useValue: { currentGameId: () => 1 } },
+      { provide: NpcTabelaApiService, useValue: { tabela: () => throwError(() => ({ status: 404 })) } },
       { provide: servico, useValue: {
         loadItems: () => of(registros.map((x, i) => ({ id: i + 1, jogoId: 1, ordemExibicao: i + 1, ...x }))),
         currentGameId: () => 1, hasCurrentGame: () => true, currentGame: () => ({ nome: 'Campanha' }),

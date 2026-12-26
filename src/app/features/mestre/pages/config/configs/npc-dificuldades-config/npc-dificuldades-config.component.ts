@@ -11,6 +11,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
 import { SelectModule } from 'primeng/select';
 import { TextareaModule } from 'primeng/textarea';
+import { ToggleSwitchModule } from 'primeng/toggleswitch';
 import { Observable, catchError, debounceTime, filter, forkJoin, of, tap } from 'rxjs';
 import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
 import { FOCOS } from '@shared/components/detalhe/detalhe-npc-dificuldade';
@@ -19,8 +20,10 @@ import { AtributoConfig } from '@core/models';
 import {
   CreateNpcDificuldadeDto,
   NpcDificuldadeConfig,
+  textoDoPercentual,
 } from '@core/models/npc-dificuldade-config.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
+import { TabelaNpc } from '@core/services/api/npc-tabela-api.service';
 import { NpcDificuldadeConfigService } from '@core/services/business/config';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { LOGIN_NO_401, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
@@ -34,6 +37,9 @@ import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simp
 import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
 import { DIALOGO_SIMPLES, ESTILOS_FORMULARIO } from '@shared/components/config-dialogo/formulario-config';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { TabelaNpcComponent } from './tabela-npc.component';
+
+const PERCENTUAL_INICIAL = 100;
 
 /** O que muda na tela quando outra pessoa mexe: itens e atributos, sem depender da ordem */
 function assinatura(itens: NpcDificuldadeConfig[], atributos: AtributoConfig[]): string {
@@ -60,6 +66,8 @@ function assinatura(itens: NpcDificuldadeConfig[], atributos: AtributoConfig[]):
     MessageModule,
     SelectModule,
     TextareaModule,
+    ToggleSwitchModule,
+    TabelaNpcComponent,
     BaseConfigTableComponent,
     DetalheGavetaComponent,
     CampoOrdemComponent,
@@ -108,7 +116,7 @@ function assinatura(itens: NpcDificuldadeConfig[], atributos: AtributoConfig[]):
       [jogoId]="currentGameId()"
       [linhas]="detalheAberto()?.linhas ?? []"
       [itens]="items()"
-      [daTela]="{ atributos: atributosEmOrdem() }"
+      [daTela]="{ atributos: atributosEmOrdem(), tabelaNpc: tabelaNpc() }"
       [indice]="detalheAberto()?.indice ?? null"
       [podeEditar]="true"
       (indiceMudou)="irNoDetalhe($event)"
@@ -116,6 +124,11 @@ function assinatura(itens: NpcDificuldadeConfig[], atributos: AtributoConfig[]):
       (fechou)="fecharDetalhe()"
     />
     </div>
+
+    <!-- Recriada a cada jogo -->
+    @for (jogo of jogoDaTabela(); track jogo) {
+      <app-tabela-npc class="block mt-4" (mudou)="tabelaNpc.set($event)" />
+    }
 
     <p-dialog
       [visible]="drawerVisible()"
@@ -152,8 +165,27 @@ function assinatura(itens: NpcDificuldadeConfig[], atributos: AtributoConfig[]):
               optionValue="valor" appendTo="body" [fluid]="true" />
           </div>
 
+          <div class="flex align-items-center gap-2">
+            <p-toggleswitch inputId="segue-tabela" formControlName="segueTabela" />
+            <label for="segue-tabela" class="flex align-items-center" style="min-height: 44px">
+              Segue a tabela por nível
+            </label>
+          </div>
+          @if (form.value.segueTabela) {
+            <div class="flex flex-column gap-2">
+              <label for="percentual" class="font-semibold">Porcentagem da tabela</label>
+              <p-inputnumber inputId="percentual" formControlName="percentual" inputmode="numeric" [min]="10"
+                [max]="1000" suffix="%" [useGrouping]="false" [fluid]="true" (onInput)="aoDigitarPercentual($event.value)" />
+            </div>
+          }
+
           <fieldset class="border-none p-0 m-0" formGroupName="valores">
             <legend class="font-semibold p-0 mb-2">Atributos</legend>
+            <p class="m-0 mb-2 text-sm text-color-secondary">
+              {{ form.value.segueTabela
+                ? 'Os números dizem como os pontos se dividem e são o mínimo do NPC.'
+                : 'O NPC recebe estes valores em qualquer nível.' }}
+            </p>
             <div class="grid">
               @for (atributo of atributosDoFormulario(); track atributo.id) {
                 <div class="col-6 md:col-4 flex flex-column justify-content-end gap-2">
@@ -222,6 +254,7 @@ export class NpcDificuldadesConfigComponent extends ConfigSimplesBase<
   readonly columns: ConfigTableColumn[] = [
     { field: 'nome', header: 'Nome' },
     { field: 'focoNome', header: 'Foco' },
+    { field: 'tabela', header: 'Pontos' },
     { field: 'atributos', header: 'Atributos' },
   ];
 
@@ -233,6 +266,7 @@ export class NpcDificuldadesConfigComponent extends ConfigSimplesBase<
       .map((d) => ({
         ...d,
         focoNome: FOCOS.find((f) => f.valor === d.foco)?.rotulo,
+        tabela: textoDoPercentual(d),
         atributos: [...d.valoresAtributo]
           .sort((a, b) => (posicao.get(a.atributoId) ?? 999) - (posicao.get(b.atributoId) ?? 999))
           .map((v) => `${v.atributoAbreviacao} ${v.valorBase}`)
@@ -244,6 +278,12 @@ export class NpcDificuldadesConfigComponent extends ConfigSimplesBase<
   protected readonly atributosEmOrdem = computed(() =>
     [...this.atributos()].sort((a, b) => a.ordemExibicao - b.ordemExibicao),
   );
+
+  protected readonly tabelaNpc = signal<TabelaNpc | null>(null);
+  protected readonly jogoDaTabela = computed(() => {
+    const jogo = this.currentGameId();
+    return jogo ? [jogo] : [];
+  });
 
   protected readonly excluidos = computed(() => {
     if (!this.atributosCarregados()) return [];
@@ -273,6 +313,7 @@ export class NpcDificuldadesConfigComponent extends ConfigSimplesBase<
   }
 
   protected override limparDadosDeApoio(): void {
+    this.tabelaNpc.set(null);
     this.atributos.set([]);
     this.atributosCarregados.set(false);
     this.deFora = null;
@@ -343,6 +384,10 @@ export class NpcDificuldadesConfigComponent extends ConfigSimplesBase<
     this.erroSalvar.set(null);
     this.emEdicao.set(item ?? null);
     this.montarValores(item ?? null);
+    this.form.patchValue({
+      segueTabela: !!item?.percentual,
+      percentual: item?.percentual || PERCENTUAL_INICIAL,
+    });
   }
 
   /** Fechado o diálogo, o que chegou de fora já pode entrar na lista */
@@ -370,6 +415,11 @@ export class NpcDificuldadesConfigComponent extends ConfigSimplesBase<
     this.form.markAsDirty();
   }
 
+  protected aoDigitarPercentual(valor: string | number | null | undefined): void {
+    this.form.get('percentual')?.setValue(typeof valor === 'number' ? valor : null, { emitModelToViewChange: false });
+    this.form.markAsDirty();
+  }
+
   protected getEntityName(): string { return 'Dificuldade'; }
   protected getEntityNamePlural(): string { return 'Dificuldades de NPC'; }
 
@@ -379,6 +429,8 @@ export class NpcDificuldadesConfigComponent extends ConfigSimplesBase<
       foco: ['FISICO', [Validators.required]],
       descricao: ['', [Validators.maxLength(500)]],
       ordemExibicao: [null],
+      segueTabela: [false],
+      percentual: [PERCENTUAL_INICIAL],
       valores: this.fb.group({}),
     });
   }
@@ -388,12 +440,14 @@ export class NpcDificuldadesConfigComponent extends ConfigSimplesBase<
   }
 
   protected override montarDados(): Record<string, unknown> {
-    const { nome, foco, descricao, valores } = this.form.value;
+    const { nome, foco, descricao, valores, segueTabela, percentual } = this.form.value;
     return {
       nome: nome.trim(),
       descricao: descricao?.trim() ?? '',
       foco,
       ordemExibicao: super.montarDados()['ordemExibicao'],
+      // Enter salva antes de o campo se corrigir
+      percentual: segueTabela ? Math.min(Math.max(percentual ?? PERCENTUAL_INICIAL, 10), 1000) : 0,
       valoresAtributo: this.atributosDoFormulario().map((a) => ({
         atributoId: a.id,
         valorBase: valores[a.id] ?? 0,

@@ -2,6 +2,7 @@ import { ItemConfigResponse } from '@core/models/item-config.model';
 import { MoedaConfig } from '@core/models/moeda-config.model';
 import { ImagemCadastro } from '@core/models/imagem-cadastro.model';
 import { DadosRegras } from '@core/services/regras/regras-jogo.service';
+import type { TabelaNpc } from '@core/services/api/npc-tabela-api.service';
 import { Parte } from '@core/services/regras/partes.catalogo';
 
 export type TipoDetalhe =
@@ -35,6 +36,7 @@ export type DadosDetalhe = DadosRegras;
 export interface DadosDaTela {
   atributos?: { id: number; nome: string }[];
   listas?: Record<'ATRIBUTO' | 'APTIDAO' | 'BONUS', { id: number; nome: string }[]>;
+  tabelaNpc?: TabelaNpc | null;
 }
 
 /** O que as funções que montam o detalhe precisam além do próprio registro */

@@ -21,6 +21,7 @@ import { ConfigApiService } from '@core/services/api/config-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ToastService } from '@services/toast.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
+import { NpcTabelaApiService, ValoresNpc, nomeDaEtapa } from '@core/services/api/npc-tabela-api.service';
 import { Router } from '@angular/router';
 import { Ficha } from '@core/models/ficha.model';
 import { NpcDificuldadeConfig } from '@core/models/npc-dificuldade-config.model';
@@ -202,6 +203,9 @@ async function renderNpcsComponent(overrides: {
   configApiServiceOverride?: Partial<ReturnType<typeof criarConfigApiServiceMock>>;
   dificuldades?: NpcDificuldadeConfig[];
   fichasApiOverride?: Record<string, ReturnType<typeof vi.fn>>;
+  /** Sem isto, o servidor é o antigo: a tabela responde 404 e a tela fica como antes */
+  tabelaApi?: Record<string, ReturnType<typeof vi.fn>>;
+  partesLigadas?: (parte: string) => boolean;
 } = {}) {
   const {
     temJogo = true,
@@ -211,6 +215,8 @@ async function renderNpcsComponent(overrides: {
     configApiServiceOverride,
     dificuldades = [dificuldadeFisicaMock, dificuldadeMagicaMock],
     fichasApiOverride,
+    tabelaApi = { tabela: vi.fn(() => throwError(() => ({ status: 404 }))), valores: vi.fn() },
+    partesLigadas = () => true,
   } = overrides;
 
   const fichaService     = { ...criarFichaServiceMock(npcs, npcRetornado), ...fichaServiceOverride };
@@ -246,7 +252,8 @@ async function renderNpcsComponent(overrides: {
       { provide: ToastService,         useValue: toastService },
       { provide: FichasApiService,     useValue: fichasApi },
       { provide: PainelLeituraService, useValue: leitura },
-      { provide: PartesJogoService,    useValue: { reler: vi.fn(), ligada: () => true, dadoDosTestes: () => 20 } },
+      { provide: PartesJogoService,    useValue: { reler: vi.fn(), ligada: partesLigadas, dadoDosTestes: () => 20 } },
+      { provide: NpcTabelaApiService,  useValue: tabelaApi },
       { provide: AuthService, useValue: { expirarSessao, currentUser: () => ({ id: '1' }) } },
       ConfirmationService,
     ],
@@ -257,7 +264,7 @@ async function renderNpcsComponent(overrides: {
 
   const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
-  return { ...result, leitura, fichaService, fichasApi, configApiService, toastService, confirmationService, navigate, expirarSessao };
+  return { ...result, tabelaApi, leitura, fichaService, fichasApi, configApiService, toastService, confirmationService, navigate, expirarSessao };
 }
 
 // ============================================================
@@ -1473,5 +1480,347 @@ describe('Novo NPC mostra o que a raça dá (FE-162)', () => {
     expect(t.comp['racasNaLista']()[0]).toMatchObject({
       id: 8, nome: 'Atlas', resumo: '+8 Força · −3 Inteligência', leitura: 'Atlas. +8 Força, −3 Inteligência',
     });
+  });
+});
+
+describe('NpcsComponent: valores pela tabela (FE-179)', () => {
+  const etapas = [
+    { renascimentos: 0, ascensoes: 0 },
+    { renascimentos: 1, ascensoes: 0 },
+    { renascimentos: 5, ascensoes: 3 },
+  ];
+  const tabelaMock = {
+    etapas,
+    linhas: Array.from({ length: 35 }, (_, i) => ({ nivel: i + 1, celulas: [] })),
+  };
+  const bonusMock = [
+    { id: 201, nome: 'B.B.A', ordemExibicao: 1 },
+    { id: 202, nome: 'B.B.M', ordemExibicao: 2 },
+    { id: 203, nome: 'Esquiva', ordemExibicao: 3 },
+  ];
+  const resposta = (mudanca: Partial<ValoresNpc> = {}): ValoresNpc => ({
+    xpNecessaria: 5000,
+    segueTabela: true,
+    atributoVidaId: 102,
+    atributos: [
+      { atributoConfigId: 101, valor: 17 },
+      { atributoConfigId: 102, valor: 16 },
+      { atributoConfigId: 103, valor: 10 },
+    ],
+    gloria: [
+      { bonusConfigId: 201, valor: 7 },
+      { bonusConfigId: 202, valor: 7 },
+      { bonusConfigId: 203, valor: 6 },
+    ],
+    ...mudanca,
+  });
+  const niveis = vi.fn(() => of([{ nivel: 1, xpNecessaria: 0 }, { nivel: 20, xpNecessaria: 19000 }]));
+
+  async function abrir(o: Parameters<typeof renderNpcsComponent>[0] = {}) {
+    const tabelaApi = {
+      tabela: vi.fn(() => of(tabelaMock)),
+      valores: vi.fn((..._: unknown[]) => of(resposta())),
+      ...o.tabelaApi,
+    };
+    const t = await renderNpcsComponent({
+      ...o,
+      tabelaApi,
+      configApiServiceOverride: {
+        listBonus: vi.fn(() => of(bonusMock)),
+        listNiveis: niveis,
+        ...o.configApiServiceOverride,
+      } as never,
+      fichasApiOverride: {
+        concederXp: vi.fn(() => of({})),
+        getFicha: vi.fn(() => of({ ...npcMock, xp: 0 })),
+        anotarRenascimentos: vi.fn(() => of({})),
+        listarAjustes: vi.fn(() => of([])),
+        criarAjuste: vi.fn(() => of({})),
+        ...o.fichasApiOverride,
+      },
+    });
+    /* eslint-disable-next-line @typescript-eslint/no-explicit-any */
+    const comp = t.fixture.componentInstance as any;
+    const perguntar = vi.spyOn(t.confirmationService, 'confirm').mockImplementation((() => undefined) as never);
+    comp.abrirDrawer();
+    t.fixture.detectChanges();
+    const ver = () => t.fixture.detectChanges();
+    const valor = (campo: string) => comp.form.getRawValue()[campo];
+    const atributos = () => [101, 102, 103].map((id) => valor('atributo_' + id));
+    const gloria = () => [201, 202, 203].map((id) => valor('gloria_' + id));
+    const escolher = (nivel: number, etapa: string, dificuldade: number | null = 1) => {
+      comp.form.controls['nivel'].setValue(nivel);
+      comp.form.controls['etapa'].setValue(etapa);
+      comp.form.controls['dificuldadeId'].setValue(dificuldade);
+      comp.onDificuldadeChange(dificuldade);
+      vi.advanceTimersByTime(300);
+      ver();
+    };
+    const mudarNivel = (nivel: number) => {
+      comp.form.controls['nivel'].setValue(nivel);
+      vi.advanceTimersByTime(300);
+      ver();
+    };
+    const pergunta = () => perguntar.mock.calls.at(-1)![0] as {
+      message: string; acceptLabel: string; rejectLabel: string; accept: () => void; reject?: () => void;
+    };
+    return { ...t, comp, perguntar, pergunta, ver, valor, atributos, gloria, escolher, mudarNivel };
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    niveis.mockClear();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    TestBed.resetTestingModule();
+  });
+
+  it('dá nome às etapas', () => {
+    expect(nomeDaEtapa(0, 0)).toBe('Sem renascimento');
+    expect(nomeDaEtapa(1, 0)).toBe('1º renascimento');
+    expect(nomeDaEtapa(5, 1)).toBe('1ª ascensão');
+  });
+
+  it('nível 20, 3ª ascensão e Médio preenchem os atributos e a Glória com a resposta', async () => {
+    const t = await abrir();
+
+    t.escolher(20, '5:3');
+
+    expect(t.tabelaApi['valores']).toHaveBeenCalledExactlyOnceWith(10, {
+      nivel: 20, renascimentos: 5, ascensoes: 3, dificuldadeId: 1,
+    });
+    expect(t.atributos()).toEqual([17, 16, 10]);
+    expect(t.gloria()).toEqual([7, 7, 6]);
+    expect(document.body.textContent).toContain('Valores de Fraco no nível 20, 3ª ascensão. Você pode mudar.');
+    // 20 + 5 + 3 de ameaça; vida soma Agilidade 16
+    expect(document.body.textContent).toContain('Vida 44 · Ameaça 28');
+    expect(document.body.textContent).toContain('Antes de vantagens e itens.');
+    expect(document.body.textContent).toContain('Glória · 20 nos bônus');
+    expect(t.perguntar).not.toHaveBeenCalled();
+  });
+
+  it('mudar Força e trocar o nível pergunta; "Manter os meus" conserva a Força', async () => {
+    const t = await abrir();
+    t.escolher(20, '5:3');
+    t.comp.form.controls['atributo_101'].setValue(25);
+    t.tabelaApi['valores'].mockReturnValue(of(resposta({
+      atributos: [{ atributoConfigId: 101, valor: 19 }, { atributoConfigId: 102, valor: 18 }, { atributoConfigId: 103, valor: 11 }],
+    })));
+
+    t.mudarNivel(21);
+
+    expect(t.pergunta()).toEqual(expect.objectContaining({
+      message: 'Você mudou alguns valores. Trocar pelos da tabela?',
+      rejectLabel: 'Manter os meus', acceptLabel: 'Trocar os valores',
+    }));
+    t.pergunta().reject?.();
+    expect(t.atributos()).toEqual([25, 16, 10]);
+    expect(t.valor('nivel')).toBe(21);
+  });
+
+  it('"Trocar os valores" troca', async () => {
+    const t = await abrir();
+    t.escolher(20, '5:3');
+    t.comp.form.controls['atributo_101'].setValue(25);
+
+    t.mudarNivel(21);
+    t.pergunta().accept();
+
+    expect(t.atributos()).toEqual([17, 16, 10]);
+  });
+
+  it('mudar só a Glória à mão também pergunta, e tirar a dificuldade pergunta antes de limpar', async () => {
+    const t = await abrir();
+    t.escolher(20, '5:3');
+    t.comp.form.controls['gloria_201'].setValue(30);
+
+    t.comp.onDificuldadeChange(null);
+
+    expect(t.perguntar).toHaveBeenCalledTimes(1);
+    expect(t.gloria()).toEqual([30, 7, 6]);
+    t.pergunta().accept();
+    expect(t.atributos()).toEqual([1, 1, 1]);
+    expect(t.gloria()).toEqual([0, 0, 0]);
+  });
+
+  it('sem dificuldade, nível e etapa não buscam nem mudam os atributos', async () => {
+    const t = await abrir();
+    t.comp.form.controls['atributo_101'].setValue(9);
+
+    t.mudarNivel(12);
+
+    expect(t.tabelaApi['valores']).not.toHaveBeenCalled();
+    expect(t.atributos()).toEqual([9, 1, 1]);
+  });
+
+  it('valores fixos: diz que não muda com o nível', async () => {
+    const t = await abrir({ tabelaApi: { valores: vi.fn(() => of(resposta({ segueTabela: false, gloria: [] }))) } });
+
+    t.escolher(20, '0:0');
+
+    expect(document.body.textContent).toContain('Fraco usa valores fixos: não muda com o nível.');
+    expect(t.gloria()).toEqual([0, 0, 0]);
+  });
+
+  it('no servidor antigo, valores fixos também perguntam antes de sobrescrever', async () => {
+    const t = await renderNpcsComponent();
+    const comp = t.fixture.componentInstance;
+    const perguntar = vi.spyOn(t.confirmationService, 'confirm').mockImplementation((() => undefined) as never);
+    comp.abrirDrawer();
+    comp.form.controls['atributo_101'].setValue(12);
+
+    comp.onDificuldadeChange(dificuldadeFisicaMock.id);
+
+    expect(perguntar).toHaveBeenCalledTimes(1);
+    expect(comp.form.getRawValue()['atributo_101']).toBe(12);
+  });
+
+  it('no servidor antigo não há nível, etapa, Glória nem resumo', async () => {
+    const t = await renderNpcsComponent();
+    t.fixture.componentInstance.abrirDrawer();
+    t.fixture.detectChanges();
+
+    expect(screen.queryByText('Nível')).toBeNull();
+    expect(screen.queryByText('Etapa')).toBeNull();
+    expect(document.body.textContent).not.toContain('nos bônus');
+    expect(document.body.textContent).not.toContain('Ameaça');
+  });
+
+  it('outro erro da tabela é erro de configuração, com nova tentativa', async () => {
+    const t = await abrir({ tabelaApi: { tabela: vi.fn(() => throwError(() => ({ status: 500 }))) } });
+
+    expect(t.comp.erroConfig()).toBe(true);
+  });
+
+  it('só uma etapa e parte desligada: sem Etapa e sem Glória', async () => {
+    await abrir({
+      tabelaApi: { tabela: vi.fn(() => of({ ...tabelaMock, etapas: [etapas[0]] })) },
+      partesLigadas: (parte) => parte !== 'RENASCIMENTO',
+    });
+
+    expect(screen.queryByText('Etapa')).toBeNull();
+    expect(screen.getByText('Nível')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('nos bônus');
+  });
+
+  it('só a última resposta vale, e criar espera a busca', async () => {
+    const primeira = new Subject<ValoresNpc>();
+    const segunda = new Subject<ValoresNpc>();
+    const valores = vi.fn().mockReturnValueOnce(primeira).mockReturnValue(segunda);
+    const t = await abrir({ tabelaApi: { valores } });
+    t.escolher(10, '0:0');
+    t.mudarNivel(20);
+
+    t.comp.salvar();
+    expect(t.fichaService.criarNpc).not.toHaveBeenCalled();
+    expect((screen.getByRole('button', { name: /Criar NPC/i }) as HTMLButtonElement).disabled).toBe(true);
+
+    segunda.next(resposta());
+    primeira.next(resposta({ atributos: [{ atributoConfigId: 101, valor: 99 }] }));
+    t.ver();
+
+    expect(t.atributos()).toEqual([17, 16, 10]);
+    expect((screen.getByRole('button', { name: /Criar NPC/i }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('erro da busca fica no lugar, não mexe nos campos, e tenta de novo', async () => {
+    const valores = vi.fn().mockReturnValueOnce(throwError(() => ({ status: 500 }))).mockReturnValue(of(resposta()));
+    const t = await abrir({ tabelaApi: { valores } });
+
+    t.escolher(20, '5:3');
+
+    expect(t.atributos()).toEqual([1, 1, 1]);
+    expect(document.body.textContent).toContain('Não foi possível buscar os valores.');
+    fireEvent.click(screen.getByRole('button', { name: /Tentar novamente/i }));
+    vi.advanceTimersByTime(300);
+    expect(t.atributos()).toEqual([17, 16, 10]);
+  });
+
+  it('a vida acompanha o atributo e o bônus da raça', async () => {
+    const t = await abrir({
+      configApiServiceOverride: {
+        listRacas: vi.fn(() => of([{ id: 2, nome: 'Anão', bonusAtributos: [{ atributoId: 102, bonus: 2 }] }])),
+      } as never,
+    });
+    t.escolher(20, '5:3');
+    expect(document.body.textContent).toContain('Vida 46 · Ameaça 28');
+
+    t.comp.form.controls['atributo_102'].setValue(20);
+    t.ver();
+
+    expect(document.body.textContent).toContain('Vida 50 · Ameaça 28');
+  });
+
+  it('salva na ordem: criar, XP, etapa, atributos, Glória uma por vez e concluir', async () => {
+    const t = await abrir();
+    t.escolher(20, '5:3');
+    t.comp.form.controls['gloria_203'].setValue(0);
+
+    t.comp.salvar();
+
+    const { concederXp, anotarRenascimentos, atualizarAtributos, criarAjuste, completar } = t.fichasApi as never as Record<string, ReturnType<typeof vi.fn>>;
+    const ordem = [t.fichaService.criarNpc, concederXp, anotarRenascimentos, atualizarAtributos, criarAjuste, completar]
+      .map((pedido) => pedido.mock.invocationCallOrder[0]);
+    expect(ordem).toEqual([...ordem].sort((a, b) => a - b));
+    expect(concederXp.mock.calls[0].slice(0, 2)).toEqual([1, 19000]);
+    expect(anotarRenascimentos).toHaveBeenCalledWith(1, { renascimentos: 5, ascensoes: 3, passarPorCima: true });
+    expect(criarAjuste.mock.calls.map((c) => c[1])).toEqual([201, 202].map((id) => ({
+      alvo: 'BONUS', alvoConfigId: id, valor: 7, nome: 'Glória inicial', categoria: 'GLORIA', passarPorCima: true,
+    })));
+    expect(completar).toHaveBeenCalledTimes(1);
+    expect(t.toastService.success).toHaveBeenCalledTimes(1);
+  });
+
+  it('nível 1 sem etapa e sem Glória salva como antes', async () => {
+    const t = await abrir();
+
+    t.comp.salvar();
+
+    const api = t.fichasApi as never as Record<string, ReturnType<typeof vi.fn>>;
+    expect(niveis).not.toHaveBeenCalled();
+    expect(api['concederXp']).not.toHaveBeenCalled();
+    expect(api['anotarRenascimentos']).not.toHaveBeenCalled();
+    expect(api['criarAjuste']).not.toHaveBeenCalled();
+    expect(api['atualizarAtributos']).toHaveBeenCalledTimes(1);
+    expect(api['completar']).toHaveBeenCalledTimes(1);
+  });
+
+  it('falha na Glória do 3º bônus: a nova tentativa não repete os dois primeiros', async () => {
+    const criarAjuste = vi.fn()
+      .mockReturnValueOnce(of({})).mockReturnValueOnce(of({}))
+      .mockReturnValueOnce(throwError(() => ({ error: { message: 'caiu' } })))
+      .mockReturnValue(of({}));
+    const listarAjustes = vi.fn(() => of([201, 202].map((id) => ({ nome: 'Glória inicial', alvoConfigId: id }))));
+    const t = await abrir({ fichasApiOverride: { criarAjuste, listarAjustes } });
+    t.escolher(20, '5:3');
+
+    t.comp.salvar();
+    t.ver();
+    expect(document.body.textContent).toContain('a Glória não foi gravada');
+    t.comp.salvar();
+
+    expect(criarAjuste.mock.calls.map((c) => c[1].alvoConfigId)).toEqual([201, 202, 203, 203]);
+    expect(t.fichaService.criarNpc).toHaveBeenCalledTimes(1);
+    expect((t.fichasApi as never as Record<string, unknown>)['atualizarAtributos']).toHaveBeenCalledTimes(1);
+    expect(t.comp.drawerVisible()).toBe(false);
+  });
+
+  it.each([
+    ['já gravado não soma de novo', 19000, []],
+    ['gravado pela metade manda o que falta', 9000, [10000]],
+  ])('falha no XP %s', async (_, xpNaFicha, enviado) => {
+    const concederXp = vi.fn().mockReturnValueOnce(throwError(() => ({ status: 0 }))).mockReturnValue(of({}));
+    const getFicha = vi.fn(() => of({ ...npcMock, xp: xpNaFicha }));
+    const t = await abrir({ fichasApiOverride: { concederXp, getFicha } });
+    t.escolher(20, '0:0');
+
+    t.comp.salvar();
+    t.ver();
+    expect(document.body.textContent).toContain('o nível não foi gravado');
+    t.comp.salvar();
+
+    expect(concederXp.mock.calls.slice(1).map((c) => c[1])).toEqual(enviado);
+    expect((t.fichasApi as never as Record<string, unknown>)['completar']).toHaveBeenCalledTimes(1);
   });
 });
