@@ -5,6 +5,7 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { AvisoNaoSalvoComponent } from '@shared/components/aviso-nao-salvo/aviso-nao-salvo.component';
 import { buscaDoEndereco } from '@shared/components/base-config/busca-do-endereco';
 import { FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { FormsModule } from '@angular/forms';
@@ -92,6 +93,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AvisoNaoSalvoComponent,
     VOLTAR_FECHA,
     DetalheGavetaComponent,
     AjudaComponent,
@@ -958,17 +960,22 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
       </p-tabs>
 
       <ng-template #footer>
-        @if (activeTab() === 'dados') {
-          <p-button label="Cancelar" severity="secondary" [outlined]="true" (onClick)="closeDialog()" />
-          <p-button
-            [label]="editMode() ? 'Salvar Alterações' : 'Criar Item'"
-            icon="pi pi-check"
-            [loading]="salvando()"
-            (onClick)="save()"
-          />
-        } @else {
-          <p-button label="Fechar" severity="secondary" [outlined]="true" (onClick)="closeDialog()" />
-        }
+        <div class="flex flex-column gap-2 w-full">
+          <app-aviso-nao-salvo />
+          <div class="flex justify-content-end gap-2">
+            @if (activeTab() === 'dados') {
+              <p-button label="Cancelar" severity="secondary" [outlined]="true" (onClick)="closeDialog()" />
+              <p-button
+                [label]="editMode() ? 'Salvar Alterações' : 'Criar Item'"
+                icon="pi pi-check"
+                [loading]="salvando()"
+                (onClick)="save()"
+              />
+            } @else {
+              <p-button label="Fechar" severity="secondary" [outlined]="true" (onClick)="closeDialog()" />
+            }
+          </div>
+        </div>
       </ng-template>
     </p-dialog>
 

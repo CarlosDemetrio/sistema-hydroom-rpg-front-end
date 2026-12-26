@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { AvisoNaoSalvoComponent } from '@shared/components/aviso-nao-salvo/aviso-nao-salvo.component';
 import { FormGroup, ReactiveFormsModule, FormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ConfirmationService } from 'primeng/api';
@@ -37,6 +38,7 @@ import { menos } from '@shared/sinal-de-menos';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    AvisoNaoSalvoComponent,
     VOLTAR_FECHA,
     AjudaComponent,
     ReactiveFormsModule,
@@ -319,13 +321,18 @@ import { menos } from '@shared/sinal-de-menos';
       </form>
 
       <ng-template #footer>
-        <p-button label="Cancelar" severity="secondary" [outlined]="true" (onClick)="closeDialog()" />
-        <p-button
-          [label]="editMode() ? 'Salvar Alterações' : 'Criar Raridade'"
-          icon="pi pi-check"
-          [loading]="salvando()"
-          (onClick)="save()"
-        />
+        <div class="flex flex-column gap-2 w-full">
+          <app-aviso-nao-salvo />
+          <div class="flex justify-content-end gap-2">
+            <p-button label="Cancelar" severity="secondary" [outlined]="true" (onClick)="closeDialog()" />
+            <p-button
+              [label]="editMode() ? 'Salvar Alterações' : 'Criar Raridade'"
+              icon="pi pi-check"
+              [loading]="salvando()"
+              (onClick)="save()"
+            />
+          </div>
+        </div>
       </ng-template>
     </p-dialog>
 
