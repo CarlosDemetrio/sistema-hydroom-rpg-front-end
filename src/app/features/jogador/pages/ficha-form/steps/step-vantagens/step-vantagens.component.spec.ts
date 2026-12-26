@@ -325,6 +325,50 @@ describe('StepVantagensComponent', () => {
     expect(t.texto()).not.toContain('Saiu do perfil');
   });
 
+  it('a busca acha a vantagem de outra aba; limpa, volta para a aba de antes', async () => {
+    const t = await montar();
+    const busca = screen.getByRole('textbox', { name: 'Buscar vantagem' });
+
+    fireEvent.input(busca, { target: { value: 'poderoso' } });
+    await t.atualizar();
+
+    expect(t.texto()).toContain('Ataque Poderoso');
+    expect(t.texto()).toContain('Requer Força 5 (você tem 3)');
+    expect(t.fixture.nativeElement.querySelector('p-accordion-header[aria-expanded="false"]')).toBeNull();
+
+    fireEvent.input(busca, { target: { value: '' } });
+    await t.atualizar();
+
+    expect(t.texto()).toContain('Combate Ofensivo');
+    expect(t.texto()).not.toContain('Ataque Poderoso');
+  });
+
+  it('a busca mostra a bloqueada por raça ou classe sem o botão "Ver as de outras"', async () => {
+    const t = await montar({
+      disponiveis: [disponivel(1), disponivel(2, { podeComprar: false, foraDoPerfil: true, motivos: ['Exclusiva da classe Mago (a ficha é Guerreiro)'] })],
+    });
+
+    fireEvent.input(screen.getByRole('textbox', { name: 'Buscar vantagem' }), { target: { value: 'poderoso' } });
+    await t.atualizar();
+
+    expect(t.texto()).toContain('Ataque Poderoso');
+  });
+
+  it('com resultado na aba aberta, a busca não troca de aba', async () => {
+    const t = await montar({ configs: [config(1, 'Ataque Ofensivo'), config(2, 'Ataque Poderoso')] });
+
+    fireEvent.input(screen.getByRole('textbox', { name: 'Buscar vantagem' }), { target: { value: 'ataque' } });
+    await t.atualizar();
+
+    expect(t.texto()).toContain('Ataque Ofensivo');
+    expect(t.texto()).not.toContain('Ataque Poderoso');
+
+    await t.clicar(aba);
+
+    expect(t.texto()).toContain('Ataque Poderoso');
+    expect(t.texto()).not.toContain('Ataque Ofensivo');
+  });
+
   it('as exclusivas do personagem vêm primeiro e com etiqueta', async () => {
     const t = await montar({
       disponiveis: [disponivel(1), disponivel(2, { exclusivaDe: { racas: ['Elfo'], classes: ['Mago'] } })],
