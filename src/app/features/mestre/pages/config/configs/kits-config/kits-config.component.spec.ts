@@ -85,6 +85,12 @@ describe('KitsConfigComponent', () => {
     expect(t.comp.linhas().map((l: { preco: string }) => l.preco)).toEqual(['Incompleto', 'Incompleto', '—']);
   });
 
+  it('a busca não liga para acento nem maiúscula', async () => {
+    const t = await montar({ itens: [kit({ nome: 'Kit do Caçador' }), kit({ id: 8, nome: 'Viajante' })] });
+    t.comp.searchQuery.set(' CACADOR');
+    expect(t.comp.linhas().map((l: { nome: string }) => l.nome)).toEqual(['Kit do Caçador']);
+  });
+
   it('os totais mudam com a quantidade, sem ir ao servidor', async () => {
     const t = await montar();
     await t.abrir();

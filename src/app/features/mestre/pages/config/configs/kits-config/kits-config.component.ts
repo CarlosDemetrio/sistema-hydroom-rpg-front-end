@@ -12,6 +12,7 @@ import { SelectModule } from 'primeng/select';
 import { TextareaModule } from 'primeng/textarea';
 import { Observable, catchError, forkJoin, of, tap } from 'rxjs';
 
+import { comparavel } from '@core/calculo/aparencia';
 import { AtributoConfig } from '@core/models';
 import { ItemConfigResumo } from '@core/models/item-config.model';
 import { CreateKitDto, KitConfig, PecaDoKitDto } from '@core/models/kit-config.model';
@@ -23,6 +24,8 @@ import { EdicaoAtrasada } from '@core/services/business/config/edicao-atrasada';
 import { KitConfigService } from '@core/services/business/config/kit-config.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { LOGIN_NO_401, SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
 import {
   BaseConfigTableComponent,
   ConfigTableColumn,
@@ -31,7 +34,7 @@ import { ConfigSimplesBase } from '@shared/components/config-dialogo/config-simp
 import { CampoOrdemComponent, RodapeDialogoComponent } from '@shared/components/config-dialogo/dialogo.components';
 import { ESTILOS_FORMULARIO } from '@shared/components/config-dialogo/formulario-config';
 import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
-import { forcaQueCarrega } from '@shared/kits/forca-que-carrega';
+import { fraseDeForca } from '@shared/kits/forca-que-carrega';
 import { PrecoComponent } from '@shared/preco/preco.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
@@ -55,14 +58,22 @@ const MAXIMO_DE_PECAS = 40;
     MessageModule,
     SelectModule,
     TextareaModule,
+    AjudaComponent,
     BaseConfigTableComponent,
+    DetalheGavetaComponent,
     CampoOrdemComponent,
     RodapeDialogoComponent,
     IconeItemComponent,
     PrecoComponent,
   ],
   providers: [ConfirmationService],
-  styles: ESTILOS_FORMULARIO,
+  styles: [ESTILOS_FORMULARIO, `
+    .nome-do-kit { vertical-align: middle; }
+    /* Sobra lugar para a seta: nome de duas linhas não a joga para baixo */
+    @media (max-width: 767px) {
+      .nome-do-kit { max-width: calc(100% - 24px); }
+    }
+  `],
   template: `
     @if (!hasGame()) {
       <p-message severity="warn" styleClass="mb-3 w-full">
@@ -70,8 +81,13 @@ const MAXIMO_DE_PECAS = 40;
       </p-message>
     }
 
+    <div class="flex align-items-start">
     <app-base-config-table
+      [comDetalhe]="true"
+      [abertoId]="detalheId()"
+      (onDetalhe)="abrirDetalhe($event)"
       titulo="Kits de aventureiro"
+      ajuda="config.kit.tela"
       subtitulo="Conjuntos de itens que o personagem recebe de uma vez."
       labelNovo="Criar kit"
       mensagemVazio="Nenhum kit ainda"
@@ -87,7 +103,7 @@ const MAXIMO_DE_PECAS = 40;
     >
       <ng-template #customCell let-item let-col="col">
         @if (col.field === 'nome') {
-          <span class="inline-flex align-items-center gap-2">
+          <span class="nome-do-kit inline-flex align-items-center gap-2">
             <app-icone-item [icone]="item.icone" />
             <span style="overflow-wrap: anywhere">{{ item.nome }}</span>
           </span>
@@ -96,6 +112,22 @@ const MAXIMO_DE_PECAS = 40;
         }
       </ng-template>
     </app-base-config-table>
+
+    <app-detalhe-gaveta
+      [editando]="drawerVisible()"
+      tipo="kit"
+      [jogoId]="currentGameId()"
+      [linhas]="detalheAberto()?.linhas ?? []"
+      [itens]="items()"
+      [daTela]="{ atributoCarga: atributoCarga() }"
+      [indice]="detalheAberto()?.indice ?? null"
+      [podeEditar]="true"
+      [moedas]="moedas()"
+      (indiceMudou)="irNoDetalhe($event)"
+      (editar)="openDrawer($event)"
+      (fechou)="fecharDetalhe()"
+    />
+    </div>
 
     <p-dialog
       [visible]="drawerVisible()"
@@ -197,7 +229,10 @@ const MAXIMO_DE_PECAS = 40;
               <span>Preço: <app-preco [valor]="precoTotal()" [moedas]="moedas()" /></span>
             }
             @if (fraseDeForca(); as frase) {
-              <span>{{ frase }}</span>
+              <span class="flex align-items-center gap-1">
+                {{ frase }}
+                <app-ajuda chave="config.kit.forca" />
+              </span>
             }
           </div>
 
@@ -228,7 +263,7 @@ export class KitsConfigComponent extends ConfigSimplesBase<KitConfig, KitConfigS
   protected readonly itens = signal<ItemConfigResumo[]>([]);
   private readonly raridades = signal<RaridadeItemConfig[]>([]);
   protected readonly moedas = signal<MoedaConfig[]>([]);
-  private readonly atributoCarga = signal<AtributoConfig | null>(null);
+  protected readonly atributoCarga = signal<AtributoConfig | null>(null);
   protected readonly pecas = signal<PecaDoKitDto[]>([]);
   private readonly emEdicao = signal<KitConfig | null>(null);
   protected readonly erroSalvar = signal<string | null>(null);
@@ -245,13 +280,13 @@ export class KitsConfigComponent extends ConfigSimplesBase<KitConfig, KitConfigS
   ]);
 
   protected readonly linhas = computed(() => {
-    const busca = this.searchQuery().toLowerCase().trim();
+    const busca = comparavel(this.searchQuery());
     return this.items()
-      .filter((k) => !busca || k.nome.toLowerCase().includes(busca))
+      .filter((k) => !busca || comparavel(k.nome).includes(busca))
       .map((k) => ({
         ...k,
         quantas: k.pecas.reduce((soma, p) => soma + p.quantidade, 0),
-        peso: `${PESO.format(k.pesoTotal)} kg`,
+        peso: `${PESO.format(k.pesoTotal)}\u00a0kg`,
         // Com total, a célula mostra o preço por moeda
         preco: k.pecas.some((p) => p.valor != null) ? 'Incompleto' : '—',
       }));
@@ -289,14 +324,9 @@ export class KitsConfigComponent extends ConfigSimplesBase<KitConfig, KitConfigS
     this.pecasNaTela().reduce((soma, p) => soma + (p.valor ?? 0) * p.quantidade, 0),
   );
 
-  protected readonly fraseDeForca = computed(() => {
-    if (!this.comPeso()) return '';
-    const atributo = this.atributoCarga();
-    // Em centésimos: a soma de decimais não pode pedir um ponto a mais
-    const peso = Math.round(this.pesoTotal() * 100) / 100;
-    const total = forcaQueCarrega(atributo?.formulaImpeto, peso);
-    return total === null ? '' : `Cabe em quem tem ${atributo!.nome} ${total}`;
-  });
+  protected readonly fraseDeForca = computed(() =>
+    this.comPeso() ? fraseDeForca(this.atributoCarga(), this.pesoTotal()) : '',
+  );
 
   protected readonly soMestre = computed(() => {
     const fechadas = new Set(this.raridades().filter((r) => !r.podeJogadorAdicionar).map((r) => r.id));

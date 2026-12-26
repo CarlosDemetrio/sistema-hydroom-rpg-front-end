@@ -33,6 +33,8 @@ const CHAVES_DO_AJUDA_MD = [
   'config.item.nivelMinimo',
   'config.item.peso',
   'config.item.tela',
+  'config.kit.forca',
+  'config.kit.tela',
   'config.membro.porcentagem',
   'config.membro.tela',
   'config.nivel.limitador',

@@ -12,6 +12,7 @@ import { AptidaoConfig } from '@core/models/aptidao-config.model';
 import { DadoProspeccaoConfig } from '@core/models/config.models';
 import { HabilidadeConfig } from '@core/models/habilidade-config.model';
 import { ItemConfigResponse, ItemConfigResumo } from '@core/models/item-config.model';
+import { KitConfig } from '@core/models/kit-config.model';
 import { MoedaConfig } from '@core/models/moeda-config.model';
 import { GAVETA } from '@shared/gaveta/gaveta';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
@@ -36,6 +37,7 @@ import { detalheSimples } from './detalhe-simples';
 import { detalheClasse } from './detalhe-classe';
 import { detalheHabilidade } from './detalhe-habilidade';
 import { detalheItem } from './detalhe-item';
+import { detalheKit } from './detalhe-kit';
 import { detalheRaca } from './detalhe-raca';
 import { detalheVantagem } from './detalhe-vantagem';
 import { ContextoDetalhe, DadosDaTela, Detalhe, Ligacao, TipoDetalhe } from './detalhe.model';
@@ -49,6 +51,7 @@ const MONTADORES: Partial<Record<TipoDetalhe, Montador>> = {
   raca: (r: Raca, c) => detalheRaca(r, c),
   classe: (r: ClassePersonagem, c) => detalheClasse(r, c),
   item: (r: ItemConfigResumo, c) => detalheItem(r, c),
+  kit: (r: KitConfig, c) => detalheKit(r, c),
   habilidade: (r: HabilidadeConfig, c) => detalheHabilidade(r, c),
   atributo: (r, c) => detalheAtributo(r, c),
   tipoAptidao: (r, c) => detalheTipoAptidao(r, c),
@@ -82,6 +85,7 @@ function registroDe(dados: DadosRegras | null, { tipo, id }: Ligacao): { id: num
     classe: dados?.classes,
     aptidao: dados?.aptidoes,
     tipoAptidao: dados?.tiposAptidao,
+    item: dados?.itens as ItemConfigResumo[] | undefined,
   };
   const lista = listas[tipo];
   return lista?.find((r) => r.id === id);
@@ -280,7 +284,7 @@ export class DetalheGavetaComponent {
       secoes: detalhe.secoes.map((s) => ({
         ...s,
         linhas: s.linhas?.map((l) =>
-          l.ligacao && !this.abre(l.ligacao) ? { texto: l.texto } : l,
+          l.ligacao && !this.abre(l.ligacao) ? { texto: l.texto, desenho: l.desenho } : l,
         ),
       })),
     };

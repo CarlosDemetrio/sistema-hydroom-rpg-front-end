@@ -109,6 +109,16 @@ export const AJUDA = {
     texto: 'É o catálogo que alimenta a mochila dos personagens. Um item equipado pode somar em valores da ficha.',
     exemplo: 'um anel de +1 em Força leva Força de 10 para 11.',
   },
+  'config.kit.tela': {
+    titulo: 'Kits de aventureiro',
+    texto: 'Um kit põe várias coisas na mochila de uma vez, cada uma como item separado. O preço é a soma das peças e serve de referência: nada sai da carteira.',
+    exemplo: 'corda, cantil e 2 tochas entram como itens soltos, que dá para gastar um a um.',
+  },
+  'config.kit.forca': {
+    titulo: 'Quem consegue carregar',
+    texto: 'É o menor valor do atributo de carga que aguenta o peso do kit com a mochila vazia. O que o personagem já leva conta à parte.',
+    exemplo: 'com 8 kg por ponto de Força, um kit de 15 kg cabe em quem tem Força 2.',
+  },
   'config.companheiroModelo.tela': {
     titulo: 'Modelos de companheiro',
     texto: 'Cadastre um animal ou capanga uma vez e crie quantos quiser. Mudar o modelo vale para os próximos.',

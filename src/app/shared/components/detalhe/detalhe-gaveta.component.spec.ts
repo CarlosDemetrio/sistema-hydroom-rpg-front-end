@@ -88,6 +88,29 @@ describe('DetalheGavetaComponent', () => {
     expect(titulo()).toBe('Visão');
   });
 
+  it('kit: a peça abre o item e "Voltar" leva de volta ao kit', () => {
+    const corda = { id: 5, nome: 'Corda', raridadeNome: 'Comum', tipoNome: 'Aventura', peso: 5, valor: 2, tags: [] };
+    TestBed.overrideProvider(FonteDetalheService, { useValue: {
+      regras: () => of({ itens: [corda] }), item: () => of({ ...corda, efeitos: [], requisitos: [], nivelMinimo: 1, descricao: 'De cânhamo' }),
+    } });
+    const peca = (itemConfigId: number, nome: string) => ({ itemConfigId, nome, quantidade: 2, peso: 5, valor: 2 });
+    const kit = { id: 1, nome: 'Viajante', pesoTotal: 10, valorTotal: 4, jogadorPodeAbrir: true, pecas: [peca(5, 'Corda'), peca(6, 'Sumido')] };
+    abrir(0);
+    setInput(fixture.componentInstance, 'tipo', 'kit');
+    setInput(fixture.componentInstance, 'linhas', [kit]);
+    setInput(fixture.componentInstance, 'itens', [kit]);
+    atualizar();
+    // Fora do catálogo não há o que abrir, mas o desenho e o nome ficam
+    expect(botao('2× Sumido')).toBeUndefined();
+    expect(tela().textContent).toContain('2× Sumido');
+    expect(tela().querySelectorAll('section app-icone-item')).toHaveLength(2);
+    tocar('2× Corda');
+    expect(titulo()).toBe('Corda');
+    expect(tela().textContent).toContain('De cânhamo');
+    tocar('Voltar para Viajante');
+    expect(titulo()).toBe('Viajante');
+  });
+
   it('na gaveta, Editar fecha antes de emitir', () => {
     vi.useFakeTimers();
     larga.set(false);
