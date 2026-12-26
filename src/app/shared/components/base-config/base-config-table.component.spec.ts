@@ -28,10 +28,12 @@ import { AcaoBarra, BarraAcoesComponent } from '../barra-acoes/barra-acoes.compo
 import { TelaCelular } from '../barra-acoes/tela-celular.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { EmptyStateComponent } from '../empty-state.component';
-import { registrarInputs, registrarOutputs } from '../distribuidor-pontos/signal-inputs.testing';
+import { registrarTags } from '@shared/tags/tags.testing';
+import { registrarInputs, registrarOutputs, setInput } from '../distribuidor-pontos/signal-inputs.testing';
 
 registrarInputs(EmptyStateComponent, ['icon', 'message', 'description', 'actionLabel']);
 registrarOutputs(EmptyStateComponent, ['action']);
+registrarTags();
 
 /** Abre o "Ações" da linha e devolve o item do menu (o menu vai para o body) */
 async function acao(fixture: { detectChanges(): void; whenStable(): Promise<unknown>; nativeElement: HTMLElement }, item: string, rotulo: string) {
@@ -994,5 +996,155 @@ describe('BaseConfigTableComponent — rótulo no celular', () => {
       e.textContent!.replace(/\s+/g, ' ').trim(),
     );
     expect(itens).toEqual(['CAB', 'Parte vital', 'Vida 25%', 'Bônus derivado 1 a 3']);
+  });
+});
+
+describe('BaseConfigTableComponent: agrupado', () => {
+  it('desenha o cabeçalho no meio da lista, sem paginação, e avisa quem fecha', async () => {
+    const muitos = Array.from({ length: 30 }, (_, i) => ({ id: i + 1, ordemExibicao: i, nome: `Item ${i}`, abreviacao: 'X' }));
+    const t = await renderTabela({ items: muitos });
+    const alternar = vi.fn();
+    t.fixture.componentInstance.alternarGrupo.subscribe(alternar);
+    setSignalInput(t.fixture.componentInstance, 'grupos', [
+      { grupoTag: 'Fogo', chave: 'fogo', quantidade: 30, aberto: true },
+      ...muitos,
+    ]);
+    t.fixture.detectChanges();
+    await t.fixture.whenStable();
+
+    const el = t.fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('p-paginator')).toBeNull();
+    expect(el.textContent).toContain('Item 29');
+    el.querySelector<HTMLButtonElement>('app-cabecalho-grupo button')!.click();
+    expect(alternar).toHaveBeenCalledWith('fogo');
+  });
+
+  it('grupos refeitos mantêm o botão do cabeçalho, e o foco nele', async () => {
+    const item = { id: 1, ordemExibicao: 1, nome: 'Item', abreviacao: 'X', chaveDaLinha: 'fogo:1' };
+    const cabecalho = () => ({ grupoTag: 'Fogo', chave: 'fogo', chaveDaLinha: 'grupo:fogo', quantidade: 1, aberto: true });
+    const t = await renderTabela({ items: [item] });
+    const atualizar = async () => {
+      t.fixture.detectChanges();
+      await t.fixture.whenStable();
+    };
+    setSignalInput(t.fixture.componentInstance, 'grupos', [cabecalho(), item]);
+    await atualizar();
+    const botao = (t.fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('app-cabecalho-grupo button')!;
+    botao.focus();
+    setSignalInput(t.fixture.componentInstance, 'grupos', [cabecalho()]);
+    await atualizar();
+    expect(document.activeElement).toBe(botao);
+  });
+});
+
+describe('BaseConfigTableComponent: detalhe pelo nome', () => {
+  const itens = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, nome: `Item ${i + 1}` }));
+
+  function montar(comDetalhe: boolean) {
+    TestBed.configureTestingModule({
+      imports: [BaseConfigTableComponent],
+      providers: [
+        ConfigLoadState,
+        MessageService,
+        { provide: CurrentGameService, useValue: { hasCurrentGame: () => false } },
+      ],
+    });
+    const fixture = TestBed.createComponent(BaseConfigTableComponent);
+    setInput(fixture.componentInstance, 'titulo', 'Vantagens');
+    setInput(fixture.componentInstance, 'items', itens);
+    setInput(fixture.componentInstance, 'columns', [{ field: 'nome', header: 'Nome' }]);
+    setInput(fixture.componentInstance, 'comDetalhe', comDetalhe);
+    fixture.detectChanges();
+    const emitidos: { linhas: { id: number }[]; indice: number }[] = [];
+    fixture.componentInstance.onDetalhe.subscribe((e) => emitidos.push(e));
+    const botoes = () =>
+      [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.abrir-detalhe')];
+    return { fixture, emitidos, botoes };
+  }
+
+  it('sem comDetalhe o nome não é botão', () => {
+    expect(montar(false).botoes()).toHaveLength(0);
+  });
+
+  it('tocar no nome emite a ordem mostrada e a posição, também na segunda página', () => {
+    const { fixture, emitidos, botoes } = montar(true);
+    botoes()[1].click();
+    expect(emitidos[0].indice).toBe(1);
+    expect(emitidos[0].linhas.map((l) => l.id)).toEqual(itens.map((i) => i.id));
+
+    setInput(fixture.componentInstance, 'items', itens.slice(2));
+    fixture.detectChanges();
+    botoes()[0].click();
+    expect(emitidos[1].linhas).toHaveLength(10);
+    expect(emitidos[1].indice).toBe(0);
+  });
+
+  it('a página acompanha a linha aberta no detalhe', () => {
+    const { fixture } = montar(true);
+    setInput(fixture.componentInstance, 'abertoId', 12);
+    fixture.detectChanges();
+    TestBed.tick();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('tr[aria-current="true"]')?.textContent).toContain('Item 12');
+  });
+
+  it('a linha aberta fica marcada e "Ações" não abre o detalhe', () => {
+    const { fixture, emitidos } = montar(true);
+    setInput(fixture.componentInstance, 'abertoId', 2);
+    fixture.detectChanges();
+    const tela = fixture.nativeElement as HTMLElement;
+    expect(tela.querySelector('tr[aria-current="true"]')?.textContent).toContain('Item 2');
+    tela.querySelector<HTMLButtonElement>('button[aria-label="Ações de Item 1"]')!.click();
+    expect(emitidos).toHaveLength(0);
+  });
+});
+
+describe('BaseConfigTableComponent: detalhe na lista agrupada', () => {
+  it('tocar no nome abre o registro tocado, na ordem da tela e sem repetir, e marca a linha', async () => {
+    const a = { id: 1, ordemExibicao: 1, nome: 'Alfa' };
+    const b = { id: 2, ordemExibicao: 2, nome: 'Beta' };
+    const t = await renderTabela({ items: [a, b] });
+    const emitidos: { linhas: { id: number }[]; indice: number }[] = [];
+    t.comp.onDetalhe.subscribe((e) => emitidos.push(e));
+    const grupo = (chave: string) => ({ grupoTag: chave, chave, chaveDaLinha: `grupo:${chave}`, quantidade: 1, aberto: true });
+    setSignalInput(t.comp, 'comDetalhe', true);
+    setSignalInput(t.comp, 'grupos', [
+      grupo('fogo'), { ...b, chaveDaLinha: 'fogo/2' },
+      grupo('gelo'), { ...a, chaveDaLinha: 'gelo/1' }, { ...b, chaveDaLinha: 'gelo/2' },
+    ]);
+    t.fixture.detectChanges();
+    await t.fixture.whenStable();
+    const el = t.fixture.nativeElement as HTMLElement;
+
+    el.querySelectorAll<HTMLButtonElement>('.abrir-detalhe')[1].click();
+    expect(emitidos[0].linhas.map((l) => l.id)).toEqual([2, 1]);
+    expect(emitidos[0].indice).toBe(1);
+
+    setSignalInput(t.comp, 'abertoId', 2);
+    t.fixture.detectChanges();
+    expect(el.querySelectorAll('tr[aria-current="true"]')).toHaveLength(2);
+  });
+});
+
+describe('BaseConfigTableComponent: apoio lido junto do nome no celular', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('o botão aponta para o texto de apoio, com id único mesmo com o registro em dois grupos', async () => {
+    TestBed.overrideProvider(TelaCelular, { useValue: { celular: signal(true), deitado: signal(false), larga: signal(false) } });
+    TestBed.overrideComponent(BaseConfigTableComponent, { remove: { imports: [BarraAcoesComponent] } });
+    const item = { id: 1, ordemExibicao: 1, nome: 'Alfa', abreviacao: 'XYZ' };
+    const t = await renderTabela({ items: [item] });
+    setSignalInput(t.comp, 'comDetalhe', true);
+    const grupo = (chave: string) => ({ grupoTag: chave, chave, chaveDaLinha: `grupo:${chave}`, quantidade: 1, aberto: true });
+    setSignalInput(t.comp, 'grupos', [
+      grupo('fogo'), { ...item, chaveDaLinha: 'fogo/1' },
+      grupo('gelo'), { ...item, chaveDaLinha: 'gelo/1' },
+    ]);
+    t.fixture.detectChanges();
+    await t.fixture.whenStable();
+    const el = t.fixture.nativeElement as HTMLElement;
+    const ids = [...el.querySelectorAll('.abrir-detalhe')].map((b) => b.getAttribute('aria-describedby'));
+    expect(new Set(ids).size).toBe(2);
+    for (const id of ids) expect(el.querySelector(`[id="${id}"]`)?.textContent).toContain('XYZ');
   });
 });

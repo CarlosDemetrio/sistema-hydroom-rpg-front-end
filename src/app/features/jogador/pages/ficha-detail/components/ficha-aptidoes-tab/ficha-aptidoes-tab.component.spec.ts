@@ -54,32 +54,25 @@ async function montar(aptidoes: FichaAptidaoResponse[], configs: unknown[] = [],
   setSignalInput(r.fixture.componentInstance, 'podeDarSorte', sorte);
   r.fixture.detectChanges();
   const texto = () => (r.container.textContent ?? '').replace(/\s+/g, ' ');
-  const abrir = async () => {
-    fireEvent.click(screen.getByRole('button', { name: /ver a/i }));
-    r.fixture.detectChanges();
-    await r.fixture.whenStable();
-  };
   const buscar = (termo: string) => {
     fireEvent.input(r.container.querySelector('input[type="search"]')!, { target: { value: termo } });
     r.fixture.detectChanges();
   };
-  return { ...r, texto, abrir, buscar };
+  return { ...r, texto, buscar };
 }
 
 describe('FichaAptidoesTabComponent', () => {
-  it('começa recolhido e diz quantas são', async () => {
+  it('lista à vista, sem sanfona', async () => {
     const { container } = await montar([aptidao(1, 'Atletismo'), aptidao(2, 'Furtividade')]);
-    const cabecalho = screen.getByRole('button', { name: /ver as 2 aptidões/i });
-    expect(cabecalho.getAttribute('aria-expanded')).toBe('false');
-    expect(container.querySelector('table')).toBeNull();
+    expect(container.querySelector('p-accordion')).toBeNull();
+    expect(container.querySelectorAll('li')).toHaveLength(2);
   });
 
-  it('aberto, mostra uma linha por aptidão agrupada pelo tipo do jogo', async () => {
-    const { texto, abrir, container } = await montar(
+  it('mostra uma linha por aptidão agrupada pelo tipo do jogo', async () => {
+    const { texto, container } = await montar(
       [aptidao(1, 'Atletismo'), aptidao(2, 'Lábia', 5)],
       [{ id: 1, tipoAptidaoNome: 'Físicas' }],
     );
-    await abrir();
     expect(container.querySelectorAll('li')).toHaveLength(2);
     expect(texto()).toContain('Físicas');
     expect(texto()).toContain('Outras');
@@ -87,14 +80,17 @@ describe('FichaAptidoesTabComponent', () => {
   });
 
   it('sem os tipos carregados não inventa grupo', async () => {
-    const { texto, abrir } = await montar([aptidao(1, 'Atletismo')]);
-    await abrir();
+    const { texto } = await montar([aptidao(1, 'Atletismo')]);
     expect(texto()).not.toContain('Outras');
   });
 
+  const muitas = (quantas: number) => [
+    aptidao(1, 'Atletismo'), aptidao(2, 'Lábia'),
+    ...Array.from({ length: quantas - 2 }, (_, i) => aptidao(i + 3, `Ofício ${i}`)),
+  ];
+
   it('a busca ignora acento e maiúscula e avisa quando não acha', async () => {
-    const { texto, abrir, buscar } = await montar([aptidao(1, 'Atletismo'), aptidao(2, 'Lábia')]);
-    await abrir();
+    const { texto, buscar } = await montar(muitas(9));
     buscar('labi');
     expect(texto()).toContain('Lábia');
     expect(texto()).not.toContain('Atletismo');
@@ -102,24 +98,32 @@ describe('FichaAptidoesTabComponent', () => {
     expect(texto()).toContain('Nenhuma aptidão com esse nome');
   });
 
+  it('até 8 não há busca; se a lista cai para 8 com texto digitado, o filtro sai junto', async () => {
+    const { container, fixture, buscar } = await montar(muitas(9));
+    buscar('labi');
+    setSignalInput(fixture.componentInstance, 'aptidoes', muitas(8));
+    fixture.detectChanges();
+
+    expect(container.querySelector('input[type="search"]')).toBeNull();
+    expect(container.querySelectorAll('li')).toHaveLength(8);
+  });
+
   it('sem aptidões explica o que falta', async () => {
     const { texto } = await montar([]);
     expect(texto()).toContain('Esta ficha ainda não tem aptidões');
-    expect(screen.queryByRole('button', { name: /ver as/i })).toBeNull();
+    expect(document.querySelector('input[type="search"]')).toBeNull();
   });
 
   it('quem não é Mestre não vê o botão de Sorte', async () => {
-    const { abrir } = await montar([aptidao(1, 'Atletismo')]);
-    await abrir();
+    await montar([aptidao(1, 'Atletismo')]);
     expect(document.querySelector('[aria-label^="Sorte de"]')).toBeNull();
   });
 
   it('a Sorte manda só a aptidão e a sorte', async () => {
-    const { abrir, fixture } = await montar([aptidao(1, 'Atletismo'), aptidao(2, 'Lábia')], [], true);
+    const { fixture } = await montar([aptidao(1, 'Atletismo'), aptidao(2, 'Lábia')], [], true);
     const comp = fixture.componentInstance as any;
     const alteradas = vi.fn();
     comp.aptidoesAlteradas.subscribe(alteradas);
-    await abrir();
     fireEvent.click(document.querySelector('[aria-label="Sorte de Lábia"]')!);
     comp.sorte.set(-2);
     comp.gravarSorte();
@@ -130,11 +134,10 @@ describe('FichaAptidoesTabComponent', () => {
   });
 
   it('resposta atrasada da Sorte não fecha a que foi aberta depois', async () => {
-    const { abrir, fixture } = await montar([aptidao(1, 'Atletismo'), aptidao(2, 'Lábia')], [], true);
+    const { fixture } = await montar([aptidao(1, 'Atletismo'), aptidao(2, 'Lábia')], [], true);
     const comp = fixture.componentInstance as any;
     const resposta = new Subject<unknown[]>();
     atualizarAptidoes.mockReturnValue(resposta);
-    await abrir();
     fireEvent.click(document.querySelector('[aria-label="Sorte de Lábia"]')!);
     comp.gravarSorte();
     comp.fecharSorte();
@@ -145,9 +148,8 @@ describe('FichaAptidoesTabComponent', () => {
   });
 
   it('Sorte fora de −999 a 999 é recusada, com o motivo, e o campo mostra o que vai', async () => {
-    const { abrir, fixture } = await montar([aptidao(1, 'Atletismo')], [], true);
+    const { fixture } = await montar([aptidao(1, 'Atletismo')], [], true);
     const comp = fixture.componentInstance as any;
-    await abrir();
     fireEvent.click(document.querySelector('[aria-label="Sorte de Atletismo"]')!);
     comp.sorte.set(5000);
     fixture.detectChanges();
@@ -166,16 +168,14 @@ describe('FichaAptidoesTabComponent', () => {
     expect(atualizarAptidoes).not.toHaveBeenCalled();
   });
 
-  it('tocar no total abre a conta, e a linha mostra o ajuste à parte', async () => {
-    const { abrir, fixture, texto } = await montar([aptidao(1, 'Atletismo', 5)]);
+  it('com as origens, a linha é só o nome e o total; o ajuste está na conta', async () => {
+    const { fixture, texto } = await montar([aptidao(1, 'Atletismo', 5)]);
     setSignalInput(fixture.componentInstance, 'origens', [{ id: 1, configId: 1, nome: 'Atletismo', total: 5, origens: [
       { origem: 'PONTOS', nome: 'Pontos', valor: 2, insolitus: false, formula: null, atributos: null },
       { origem: 'AJUSTE', nome: 'Bênção', valor: 2, insolitus: false, formula: null, atributos: null },
     ] }]);
     fixture.detectChanges();
-    await abrir();
-    expect(texto()).toContain('classe 1 · ajuste +2');
-    expect(texto()).not.toContain('outros');
+    expect(texto()).not.toContain('classe 1');
     fireEvent.click(document.querySelector('[aria-label="Atletismo: total 5. Ver de onde vem"]')!);
     fixture.detectChanges();
     await fixture.whenStable();
@@ -187,7 +187,6 @@ describe('FichaAptidoesTabComponent', () => {
     const r = await montar([{ ...aptidao(2, 'Lábia'), sorte: -100 }], [], true);
     const comp = r.fixture.componentInstance as any;
     const assentar = async () => { r.fixture.detectChanges(); await r.fixture.whenStable(); r.fixture.detectChanges(); };
-    await r.abrir();
     fireEvent.click(document.querySelector('[aria-label="Sorte de Lábia"]')!);
     await assentar();
     const campo = document.querySelector<HTMLInputElement>('#sorte-valor')!;
@@ -195,5 +194,21 @@ describe('FichaAptidoesTabComponent', () => {
 
     expect(campo.value).toBe('-50');
     expect(comp.sorte()).toBe(-50);
+  });
+
+  it('com as origens, o "Sorte" do Mestre fica na linha, antes do total', async () => {
+    const { fixture, container } = await montar([aptidao(1, 'Atletismo', 5)], [], true);
+    setSignalInput(fixture.componentInstance, 'origens', []);
+    fixture.detectChanges();
+    const botoes = [...container.querySelectorAll('li button')].map((b) => b.getAttribute('aria-label'));
+    expect(botoes).toEqual(['Sorte de Atletismo', 'Atletismo: total 5. Ver de onde vem']);
+    expect(container.querySelector('li .linha-secundaria')).toBeNull();
+  });
+
+  it('o "Sorte" do Mestre tem ícone, para parecer botão', async () => {
+    await montar([aptidao(1, 'Atletismo')], [], true);
+    const botao = document.querySelector('[aria-label="Sorte de Atletismo"]')!;
+    expect(botao.querySelector('i.pi-pencil[aria-hidden="true"]')).not.toBeNull();
+    expect(botao.textContent!.trim()).toBe('Sorte');
   });
 });

@@ -8,9 +8,10 @@ import { TestBed } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { Confirmation, ConfirmationService } from 'primeng/api';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { FichaAjuste } from '@core/models/ficha.model';
+import { prepararAjuda } from '@shared/ajuda/ajuda.testing';
 import { FichaAjustesComponent } from './ficha-ajustes.component';
 
 const URL = '/api/v1/fichas/7/ajustes';
@@ -34,7 +35,7 @@ const ajuste = (p: Partial<FichaAjuste> = {}): FichaAjuste => ({
   categoria: 'OUTROS', criadoPor: 'm@x', criadoEm: '2026-12-24T10:00:00', ...p,
 });
 
-async function montar(o: { mestre?: boolean; lista?: FichaAjuste[]; encerrada?: boolean; falha?: boolean } = {}) {
+async function montar(o: { mestre?: boolean; lista?: FichaAjuste[]; encerrada?: boolean; falha?: boolean; alvos?: unknown } = {}) {
   const view = await render(FichaAjustesComponent, {
     detectChangesOnRender: false,
     providers: [provideNoopAnimations(), provideHttpClient(), provideHttpClientTesting()],
@@ -42,7 +43,7 @@ async function montar(o: { mestre?: boolean; lista?: FichaAjuste[]; encerrada?: 
   const comp = view.fixture.componentInstance as any;
   setSignalInput(comp, 'fichaId', 7);
   setSignalInput(comp, 'isMestre', o.mestre ?? false);
-  setSignalInput(comp, 'alvos', ALVOS);
+  setSignalInput(comp, 'alvos', o.alvos ?? ALVOS);
   setSignalInput(comp, 'encerrada', o.encerrada ?? false);
   const alterados = vi.fn();
   comp.ajustesAlterados.subscribe(alterados);
@@ -65,15 +66,17 @@ async function montar(o: { mestre?: boolean; lista?: FichaAjuste[]; encerrada?: 
 }
 
 describe('FichaAjustesComponent', () => {
+  beforeAll(prepararAjuda);
   afterEach(() => TestBed.resetTestingModule());
 
   it('jogador lê os ajustes e não vê nenhum botão', async () => {
     const { texto, container } = await montar({ lista: [ajuste({ categoria: 'GLORIA', valor: 1 })] });
-    expect(texto()).toContain('Ajustes do Mestre');
+    expect(texto()).toContain('Glória');
     expect(texto()).toContain('Veneno');
-    expect(texto()).toContain('Vigor · Glória');
+    expect(texto()).toContain('Vigor');
     expect(texto()).toContain('+1');
-    expect(container.querySelector('button')).toBeNull();
+    // o único botão é o "?" de ajuda da Glória
+    expect(container.querySelector('button:not(.ajuda-gatilho)')).toBeNull();
   });
 
   it('jogador sem ajuste não vê o cartão', async () => {
@@ -254,5 +257,157 @@ describe('FichaAjustesComponent', () => {
 
     expect(campo.value).toBe('');
     expect(comp.form().valor).toBeNull();
+  });
+});
+
+const COM_BONUS = { ...ALVOS, bonus: [{ id: 9, nome: 'B.B.A' }] };
+const gloria = (p: Partial<FichaAjuste> = {}): FichaAjuste => ajuste({
+  id: 2, alvo: 'BONUS', alvoConfigId: 9, alvoNome: 'B.B.A', valor: 2, nome: 'Dragão', categoria: 'GLORIA', ...p,
+});
+
+describe('FichaAjustesComponent: Glória', () => {
+  beforeAll(prepararAjuda);
+  afterEach(() => TestBed.resetTestingModule());
+
+  const cartoes = (raiz: Element) => [...raiz.querySelectorAll('p-card')].map((c) => ({
+    titulo: c.querySelector('h3')?.textContent?.trim(),
+    texto: (c.textContent ?? '').replace(/\s+/g, ' '),
+  }));
+
+  it('Mestre anota a Glória com o payload exato', async () => {
+    const { comp, http, clicar, atualizar, texto } = await montar({ mestre: true, alvos: COM_BONUS });
+    await clicar('Anotar Glória');
+    expect(document.querySelector('#ajuste-alvo')).toBeNull();
+    expect(document.querySelector('#ajuste-tipo')).toBeNull();
+    expect(texto()).not.toContain('Negativo tira');
+    expect(document.querySelector<HTMLInputElement>('#ajuste-nome')!.placeholder).toBe('Ex.: venceu o dragão');
+    expect(texto()).toContain('Escolha o bônus.');
+    comp.mudar({ alvoConfigId: 9 });
+    await atualizar();
+    expect(texto()).toContain('Escreva o motivo.');
+    comp.mudar({ valor: 2 });
+    comp.mudar({ nome: 'Dragão' });
+    await atualizar();
+    await clicar('Salvar Glória');
+
+    const pedido = http.expectOne(URL);
+    expect(pedido.request.method).toBe('POST');
+    expect(pedido.request.body).toEqual({
+      alvo: 'BONUS', alvoConfigId: 9, valor: 2, nome: 'Dragão', categoria: 'GLORIA',
+    });
+  });
+
+  it('Glória vem antes, em cartão próprio, separada dos ajustes', async () => {
+    const { container, texto } = await montar({ mestre: true, alvos: COM_BONUS, lista: [ajuste(), gloria()] });
+    const [primeiro, segundo] = cartoes(container);
+    expect(primeiro.titulo).toBe('Glória');
+    expect(primeiro.texto).toContain('Dragão');
+    expect(primeiro.texto).not.toContain('Veneno');
+    expect(segundo.titulo).toBe('Ajustes do Mestre');
+    expect(segundo.texto).toContain('Veneno');
+    expect(segundo.texto).not.toContain('Dragão');
+    expect(texto()).not.toContain('· Glória');
+    expect(container.querySelector('app-ajuda')).not.toBeNull();
+  });
+
+  it('Mestre sem Glória vê só o cartão de ajustes', async () => {
+    const { container } = await montar({ mestre: true, alvos: COM_BONUS, lista: [ajuste()] });
+    expect(cartoes(container).map((c) => c.titulo)).toEqual(['Ajustes do Mestre']);
+  });
+
+  it('jogador com Glória e sem ajuste vê só "Glória", sem botões de mexer', async () => {
+    const { container } = await montar({ alvos: COM_BONUS, lista: [gloria()] });
+    expect(cartoes(container).map((c) => c.titulo)).toEqual(['Glória']);
+    for (const nome of [/Editar/, /Retirar/, 'Anotar Glória', 'Dar ajuste']) {
+      expect(screen.queryByRole('button', { name: nome })).toBeNull();
+    }
+  });
+
+  it('jogador sem nada não vê cartão', async () => {
+    const { container } = await montar({ alvos: COM_BONUS });
+    expect(cartoes(container)).toEqual([]);
+  });
+
+  it('com erro na leitura, não há cartão de Glória', async () => {
+    const { container } = await montar({ mestre: true, alvos: COM_BONUS, falha: true });
+    expect(cartoes(container).map((c) => c.titulo)).toEqual(['Ajustes do Mestre']);
+    expect(screen.queryByRole('button', { name: 'Anotar Glória' })).toBeNull();
+  });
+
+  it.each([0, -1, 1000])('valor %i não salva a Glória', async (valor) => {
+    const { comp, http, clicar, atualizar, texto } = await montar({ mestre: true, alvos: COM_BONUS });
+    await clicar('Anotar Glória');
+    comp.mudar({ alvoConfigId: 9, valor, nome: 'x' });
+    await atualizar();
+    expect(texto()).toContain('Informe um valor de 1 a 999.');
+    expect((screen.getByRole('button', { name: 'Salvar Glória' }) as HTMLButtonElement).disabled).toBe(true);
+    comp.salvar();
+    http.expectNone(URL);
+  });
+
+  it('editar Glória de bônus mantém a categoria', async () => {
+    const { comp, http, clicar, atualizar, texto } = await montar({ mestre: true, alvos: COM_BONUS, lista: [gloria()] });
+    await clicar('Editar Dragão');
+    expect(texto()).toContain('Editar Glória');
+    comp.mudar({ valor: 3 });
+    await atualizar();
+    await clicar('Salvar Glória');
+    const pedido = http.expectOne(`${URL}/2`);
+    expect(pedido.request.method).toBe('PUT');
+    expect(pedido.request.body).toEqual({
+      alvo: 'BONUS', alvoConfigId: 9, valor: 3, nome: 'Dragão', categoria: 'GLORIA',
+    });
+  });
+
+  it.each([
+    ['em Vigor', gloria({ alvo: 'ATRIBUTO', alvoConfigId: 3, alvoNome: 'Vigor' })],
+    ['negativa', gloria({ valor: -1 })],
+  ])('Glória %s abre o diálogo completo', async (_, antiga) => {
+    const { clicar, texto } = await montar({ mestre: true, alvos: COM_BONUS, lista: [antiga] });
+    await clicar('Editar Dragão');
+    expect(texto()).toContain('Editar ajuste');
+    expect(document.querySelector('#ajuste-alvo')).not.toBeNull();
+    expect(document.querySelector('#ajuste-tipo')).not.toBeNull();
+  });
+
+  it('retirar diz que é Glória e o que volta', async () => {
+    const { clicar, fixture } = await montar({ mestre: true, alvos: COM_BONUS, lista: [gloria()] });
+    let pedida: Confirmation | undefined;
+    const servico = fixture.debugElement.injector.get(ConfirmationService);
+    vi.spyOn(servico, 'confirm').mockImplementation((c) => {
+      pedida = c;
+      return servico;
+    });
+    await clicar('Retirar Dragão');
+    expect(pedida?.header).toBe('Retirar Glória');
+    expect(pedida?.acceptButtonProps?.label).toBe('Retirar Glória');
+    expect(pedida?.message).toBe('Retirar "Dragão"? B.B.A perde 2.');
+  });
+
+  it('em ficha encerrada a Glória só é lida', async () => {
+    const { container, texto } = await montar({ mestre: true, encerrada: true, alvos: COM_BONUS, lista: [gloria()] });
+    expect(texto()).toContain('Dragão');
+    for (const nome of [/Editar/, /Retirar/, 'Anotar Glória', 'Dar ajuste']) {
+      expect(screen.queryByRole('button', { name: nome })).toBeNull();
+    }
+    expect(cartoes(container)).toHaveLength(2);
+  });
+
+  it('jogo sem bônus não tem o botão', async () => {
+    await montar({ mestre: true });
+    expect(screen.queryByRole('button', { name: 'Anotar Glória' })).toBeNull();
+  });
+
+  it('erro do servidor fica no diálogo da Glória', async () => {
+    const { comp, http, clicar, atualizar, texto } = await montar({ mestre: true, alvos: COM_BONUS });
+    await clicar('Anotar Glória');
+    comp.mudar({ alvoConfigId: 9, nome: 'Dragão' });
+    await atualizar();
+    await clicar('Salvar Glória');
+    http.expectOne(URL).flush({ message: 'Ficha encerrada.' }, { status: 422, statusText: 'x' });
+    await atualizar();
+    expect(texto()).toContain('Ficha encerrada.');
+    expect(comp.aberto()).toBe(true);
+    expect(comp.form().nome).toBe('Dragão');
   });
 });

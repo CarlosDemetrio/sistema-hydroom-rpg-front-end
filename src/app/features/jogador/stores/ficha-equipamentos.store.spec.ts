@@ -381,7 +381,7 @@ describe('FichaEquipamentosStore', () => {
 
       it('nada mudou: o aviso de sempre', () => {
         perder(inventarioMock.equipados[0].duracaoAtual!);
-        expect(toast.error).toHaveBeenCalledWith('', 'Sem conexão', 4000);
+        expect(toast.error).toHaveBeenCalledWith('', 'Sem conexão', 4000, 'rodape');
 
         perder(inventarioMock.equipados[0].duracaoAtual!, 502);
         expect(toast.error).toHaveBeenCalledWith('O servidor não respondeu. Confira antes de repetir.');

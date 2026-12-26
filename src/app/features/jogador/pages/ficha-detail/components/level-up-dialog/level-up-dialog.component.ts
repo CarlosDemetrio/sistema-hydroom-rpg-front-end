@@ -16,6 +16,7 @@ import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { Dialog, DialogModule } from 'primeng/dialog';
 import { MessageModule } from 'primeng/message';
+import { ProgressBarModule } from 'primeng/progressbar';
 import { SkeletonModule } from 'primeng/skeleton';
 import { StepperModule } from 'primeng/stepper';
 
@@ -24,6 +25,8 @@ import { Ficha, FichaResumo } from '@core/models/ficha.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ToastService } from '@services/toast.service';
+import { AuthService } from '@services/auth.service';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import {
   DistribuidorPontosComponent,
@@ -60,6 +63,7 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
     DistribuidorPontosComponent,
     EmptyStateComponent,
     MessageModule,
+    ProgressBarModule,
     SkeletonModule,
     StepperModule,
     StepVantagensComponent,
@@ -75,14 +79,6 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
       top: 0;
       z-index: 2;
       background: var(--p-dialog-background);
-    }
-
-    /* Os três passos cabem em 360 px com o rótulo embaixo do número */
-    @media (max-width: 767.98px) {
-      :host ::ng-deep .p-step-header {
-        flex-direction: column;
-        gap: 7px;
-      }
     }
   `,
   template: `
@@ -131,11 +127,35 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
         </div>
       } @else if (passos().length === 0) {
         <p class="m-0 text-center py-4">Nível {{ nivel() }}! Nada para distribuir desta vez.</p>
+        @if (cheias(); as frase) {
+          <p class="m-0 text-center font-semibold" role="status">{{ frase }}</p>
+        }
       } @else {
+        @if (cheias(); as frase) {
+          <p class="mt-0 mb-1 font-semibold">{{ frase }}</p>
+        }
         <p class="mt-0 mb-2" data-testid="efeito">{{ efeito() }}</p>
+        @if (agora(); as atual) {
+          <p class="mt-0 mb-2" role="status">{{ atual }}</p>
+        }
+        @if (naoSobem(); as aviso) {
+          <p class="text-sm text-color-secondary mt-0 mb-2">{{ aviso }}</p>
+        }
         <p class="text-sm text-color-secondary mt-0 mb-3">{{ ganhos() }}</p>
 
         @if (!ajuste() || passos().length > 1) {
+          @if (celular()) {
+            <div class="flex align-items-center gap-3 mb-2">
+              <span class="font-semibold white-space-nowrap">Passo {{ indice() + 1 }} de {{ passos().length }}: {{ rotulo(passo()!) }}</span>
+              <p-progressbar
+                class="flex-1"
+                [value]="((indice() + 1) * 100) / passos().length"
+                [showValue]="false"
+                [style]="{ height: '6px' }"
+                aria-hidden="true"
+              />
+            </div>
+          } @else {
           <p-stepper [value]="indice() + 1" [linear]="true">
             <p-step-list>
               @for (p of passos(); track p; let i = $index) {
@@ -143,6 +163,7 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
               }
             </p-step-list>
           </p-stepper>
+          }
         }
 
         @switch (passo()) {
@@ -233,7 +254,14 @@ export class LevelUpDialogComponent implements OnInit {
     maximos: this.partes.ligada('ESSENCIA', this.jogoId()) ? 'vida e de essência' : 'vida',
     pontos: this.partes.ligada('APTIDOES', this.jogoId())
       ? '3 de atributo, 3 de aptidão, 2 de vantagem' : '3 de atributo, 2 de vantagem',
+    atual: this.somam()
+      ? 'o que ele ganhar agora entra também no que você tem'
+      : 'os pontos atuais continuam como estavam',
   }));
+  protected readonly celular = inject(TelaCelular).celular;
+  private readonly auth = inject(AuthService);
+  /** Só o servidor sabe: regra ligada depois da subida, dívida de pontos e morte não somam */
+  private readonly somam = computed(() => this.resumo()?.pontosSomamNoAtual === true);
   private configApi = inject(ConfigApiService);
   private toastService = inject(ToastService);
   private confirmationService = inject(ConfirmationService);
@@ -360,24 +388,85 @@ export class LevelUpDialogComponent implements OnInit {
     return snapshot && regras ? aplicarDistribuicao(snapshot, this.mudancas(), regras) : null;
   });
 
+  private readonly comEssencia = computed(
+    () => this.partes.ligada('ESSENCIA', this.jogoId()) && !!this.previa()?.essencia,
+  );
+
   /** Vida e essência antes e depois, e os ímpetos que a distribuição mudou */
   protected readonly efeito = computed(() => {
     const antes = this.inicio()?.snapshot;
     const depois = this.previa();
     if (!antes || !depois) return '';
-    const partes = [
-      `Vida ${antes.vida.vidaTotal} → ${depois.vida.vidaTotal}`,
-    ];
-    if (antes.essencia && depois.essencia) {
-      partes.push(`Essência ${antes.essencia.total} → ${depois.essencia.total}`);
+    const partes = [`Vida máxima ${antes.vida.vidaTotal} → ${depois.vida.vidaTotal}`];
+    if (this.comEssencia() && antes.essencia && depois.essencia) {
+      partes.push(`Essência máxima ${antes.essencia.total} → ${depois.essencia.total}`);
     }
+    const decimal = (n: number) => menos(n.toLocaleString('pt-BR'));
     for (const atributo of depois.atributos) {
       const era = antes.atributos.find((a) => a.fichaAtributoId === atributo.fichaAtributoId);
       if (era && era.impeto !== atributo.impeto) {
-        partes.push(`Ímpeto de ${atributo.nome} ${menos(era.impeto)} → ${menos(atributo.impeto)}`);
+        partes.push(`Ímpeto de ${atributo.nome} ${decimal(era.impeto)} → ${decimal(atributo.impeto)}`);
       }
     }
     return partes.join(' · ');
+  });
+
+  /**
+   * Quando os pontos somam, o que o máximo ganha entra no que a pessoa tem agora. É a prévia da
+   * conta do servidor. Com pontos a retirar a conta dele é outra: não se prevê.
+   */
+  private readonly atuais = computed(() => {
+    const resumo = this.resumo();
+    const gravado = this.snapshot();
+    const depois = this.previa();
+    const aoAbrir = this.inicio()?.resumo;
+    const retirando =
+      !!aoAbrir && (aoAbrir.pontosAtributoDisponiveis < 0 || aoAbrir.pontosAptidaoDisponiveis < 0);
+    if (!this.somam() || retirando || !resumo || !gravado || !depois) return null;
+    const prever = (tem: number, maximoGravado: number, maximo: number) => {
+      const antes = Math.max(0, maximoGravado);
+      const novo = Math.max(0, maximo);
+      return { tem: novo > antes ? tem + novo - antes : Math.min(tem, novo), maximo: novo };
+    };
+    const vida = prever(resumo.vidaAtual, gravado.vida.vidaTotal, depois.vida.vidaTotal);
+    const essencia =
+      this.comEssencia() && gravado.essencia && depois.essencia && resumo.essenciaAtual !== null
+        ? prever(resumo.essenciaAtual, gravado.essencia.total, depois.essencia.total)
+        : null;
+    return { vida, essencia };
+  });
+
+  protected readonly cheias = computed(() => {
+    const atuais = this.atuais();
+    if (!atuais || this.ajuste()) return '';
+    const { vida, essencia } = atuais;
+    if (vida.tem < vida.maximo || (essencia && essencia.tem < essencia.maximo)) return '';
+    return essencia ? 'Vida e essência cheias' : 'Vida cheia';
+  });
+
+  protected readonly agora = computed(() => {
+    const atuais = this.atuais();
+    // "Cheias" já diz o que a linha diria
+    if (!atuais || this.cheias()) return '';
+    const { vida, essencia } = atuais;
+    const texto = `Agora: vida ${menos(vida.tem)} de ${vida.maximo}`;
+    return essencia ? `${texto} · essência ${menos(essencia.tem)} de ${essencia.maximo}` : texto;
+  });
+
+  /** Sem somar, o máximo sobe e o atual fica: só quando algum máximo mudou */
+  protected readonly naoSobem = computed(() => {
+    const antes = this.inicio()?.snapshot;
+    const depois = this.previa();
+    if (this.somam() || !antes || !depois) return '';
+    const comEssencia = this.comEssencia();
+    const mudou =
+      antes.vida.vidaTotal !== depois.vida.vidaTotal ||
+      (comEssencia && antes.essencia?.total !== depois.essencia?.total);
+    if (!mudou) return '';
+    const quem = this.auth.isMestre() ? 'ele' : 'você';
+    return comEssencia
+      ? `A vida e a essência que ${quem} tem agora não sobem junto.`
+      : `A vida que ${quem} tem agora não sobe junto.`;
   });
 
   protected readonly ganhos = computed(() => {

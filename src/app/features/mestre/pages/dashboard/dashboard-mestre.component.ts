@@ -15,6 +15,7 @@ import {
   ViewChild,
   viewChild,
 } from '@angular/core';
+import { FotoUsuarioComponent } from '@shared/components/foto-usuario/foto-usuario.component';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ConfirmationService } from 'primeng/api';
@@ -23,9 +24,13 @@ import { CheckboxModule } from 'primeng/checkbox';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { Dialog, DialogModule } from 'primeng/dialog';
 import { TextareaModule } from 'primeng/textarea';
+import { IconFieldModule } from 'primeng/iconfield';
+import { InputIconModule } from 'primeng/inputicon';
 import { InputNumberModule } from 'primeng/inputnumber';
+import { InputTextModule } from 'primeng/inputtext';
 import { ProgressBarModule } from 'primeng/progressbar';
 import { SkeletonModule } from 'primeng/skeleton';
+import { SelectModule } from 'primeng/select';
 import { TagModule } from 'primeng/tag';
 import { firstValueFrom, Observable } from 'rxjs';
 
@@ -42,6 +47,12 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { LinhaVisivelDirective } from './linha-visivel.directive';
 import { PainelLeituraService } from './painel-leitura.service';
+import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
+import { NumeroDeTesteComponent } from '@shared/components/parcelas/numero-de-teste.component';
+import { NumeroAberto } from '@shared/components/parcelas/bonus-da-ficha.component';
+import { ListaEstreitaDirective } from './lista-estreita.directive';
+import { BonusAbertoComponent } from '../../bonus-na-linha/bonus-aberto.component';
+import { BonusNaLinhaService } from '../../bonus-na-linha/bonus-na-linha.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { Moeda } from '@core/models/carteira.model';
 import { CarteiraApiService } from '@core/services/api/carteira-api.service';
@@ -74,6 +85,8 @@ interface Grupo {
   fichas: Ficha[];
 }
 
+const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
 /**
  * Painel da sessão do Mestre: pedidos esperando, o grupo com vida e essência e
  * XP para um ou vários sem abrir ficha.
@@ -82,9 +95,10 @@ interface Grupo {
   selector: 'app-dashboard-mestre',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [ConfirmationService],
+  providers: [ConfirmationService, BonusNaLinhaService],
   imports: [
     VOLTAR_FECHA,
+    FotoUsuarioComponent,
     PainelDinheiroComponent,
     PainelCondicoesComponent,
     PainelVidaComponent,
@@ -96,10 +110,18 @@ interface Grupo {
     ConfirmDialogModule,
     DialogModule,
     TextareaModule,
+    IconFieldModule,
+    InputIconModule,
     InputNumberModule,
+    InputTextModule,
     ProgressBarModule,
     SkeletonModule,
+    SelectModule,
     TagModule,
+    BonusAbertoComponent,
+    ListaEstreitaDirective,
+    GavetaDaContaComponent,
+    NumeroDeTesteComponent,
     AjudaComponent,
     BarraAcoesComponent,
     EmptyStateComponent,
@@ -116,6 +138,8 @@ interface Grupo {
     }
 
     .nome {
+      /* Sem lugar ao lado, a etiqueta do estado desce em vez de partir o nome */
+      min-width: 6rem;
       display: flex;
       flex-direction: column;
       justify-content: center;
@@ -134,8 +158,25 @@ interface Grupo {
       border: 1px solid var(--p-text-color);
     }
 
+    .medidores {
+      display: flex;
+      gap: 14px;
+    }
+
     .medidor {
       flex: 1 1 8rem;
+      min-width: 0;
+    }
+
+    .colunas {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 37rem), 1fr));
+      column-gap: 14px;
+      align-items: start;
+    }
+
+    .lista {
+      container: lista / inline-size;
       min-width: 0;
     }
 
@@ -143,7 +184,6 @@ interface Grupo {
       display: flex;
       align-items: center;
       gap: 7px;
-      width: 100%;
       min-height: 44px;
       padding: 0;
       border: 0;
@@ -156,12 +196,86 @@ interface Grupo {
 
     @media (min-width: 992px) {
       .identidade {
-        flex: 0 0 16rem;
+        width: 14rem;
+      }
+
+      .pedidos {
+        flex: none;
+        width: 20rem;
+      }
+
+      /* Vida em cima de Essência, cada uma numa linha */
+      .medidores {
+        flex-direction: column;
+        gap: 0;
+      }
+
+      .medidor {
+        display: flex;
+        flex: none;
+        align-items: center;
+        gap: 7px;
+      }
+
+      .rotulo {
+        flex: none;
+        min-width: 8.5rem;
+        margin: 0 !important;
+        white-space: nowrap;
+      }
+
+      .barra {
+        flex: 1;
+        min-width: 0;
+      }
+    }
+
+    /* Lista estreita (duas ao lado dos pedidos): sobra barra */
+    @container lista (max-width: 700px) {
+      .identidade {
+        width: 10rem;
+      }
+
+      /* Nome em duas linhas sem a linha passar de 74 px */
+      .identidade .nome .text-xl {
+        line-height: 1.1 !important;
+      }
+
+      .rotulo {
+        line-height: 1.25;
+      }
+
+      /* Respiro entre a barra da Vida e o texto da Essência */
+      .medidores {
+        row-gap: 4px;
+      }
+
+      /* Com "Bônus" na linha, a barra só cabe embaixo do número */
+      .medidor {
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 2px;
+      }
+
+      .barra {
+        flex: none;
+      }
+    }
+
+    @container lista (min-width: 1000px) {
+      .medidores {
+        flex-direction: row;
+        gap: 28px;
+      }
+
+      .medidor:has(.barra) {
+        flex: 1 1 0;
       }
     }
   `,
   template: `
-    <div class="p-3 md:p-5" style="max-width: 1280px">
+    <div class="p-3 md:p-5" style="max-width: 1600px">
       <header class="flex flex-wrap align-items-center justify-content-end gap-2 md:gap-3 mb-3">
         <h1 class="min-w-0 text-3xl md:text-4xl font-semibold m-0" style="flex: 1 1 14rem; overflow-wrap: anywhere">
           Sessão @if (nomeDoJogo()) { · {{ nomeDoJogo() }} }
@@ -188,6 +302,9 @@ interface Grupo {
             @if (acaoDinheiro(); as dinheiro) {
               <p-button [label]="dinheiro.rotulo" icon="pi pi-wallet" severity="secondary" [outlined]="true"
                 [disabled]="!!dinheiro.desabilitada" (onClick)="dinheiro.executar()" />
+              @if (dinheiro.desabilitada) {
+                <span class="text-sm text-color-secondary">{{ dinheiro.desabilitada }}</span>
+              }
             }
             <p-button
               [label]="acaoXp().rotulo"
@@ -228,16 +345,19 @@ interface Grupo {
           />
         </div>
       } @else {
-        <div class="grid">
+        <div class="flex flex-column lg:flex-row gap-3">
           @if (temPedidos()) {
-            <section class="col-12 lg:col-4 lg:flex-order-2" aria-label="Esperando você">
+            <section class="pedidos lg:flex-order-2" aria-label="Esperando você">
               <div class="titulo flex align-items-center">
                 <h2 class="text-2xl font-semibold m-0">Esperando você ({{ totalPedidos() }})</h2>
               </div>
               <ul class="list-none p-0 m-0">
                 @for (pedido of entradas(); track pedido.id) {
                   <li class="flex flex-wrap align-items-center gap-2 py-2 border-bottom-1 surface-border">
-                    <span class="flex-1 font-semibold" style="min-width: 10rem; overflow-wrap: anywhere">{{ pedido.nomeUsuario }} quer entrar</span>
+                    <div class="flex-1 flex align-items-center gap-2" style="min-width: 10rem">
+                      <app-foto-usuario class="flex-shrink-0" [nome]="pedido.nomeUsuario" [foto]="pedido.fotoUrl" />
+                      <span class="flex-1 min-w-0 font-semibold" style="overflow-wrap: anywhere">{{ pedido.nomeUsuario }} quer entrar</span>
+                    </div>
                     <p-button
                       label="Aprovar"
                       severity="secondary"
@@ -285,13 +405,18 @@ interface Grupo {
             </section>
           }
 
-          <section
-            class="col-12 lg:flex-order-1"
-            [class.lg:col-8]="temPedidos()"
-            aria-label="Personagens"
-          >
+          <section class="flex-1 min-w-0 lg:flex-order-1" aria-label="Personagens">
             <div class="titulo flex align-items-center gap-3">
               <h2 class="flex-1 text-2xl font-semibold m-0">Personagens ({{ emJogo().length }})</h2>
+              @if (bonus.abertas().size > 1) {
+                <p-button [label]="'Fechar os ' + bonus.abertas().size + ' abertos'" severity="secondary" [text]="true"
+                  [style]="{ 'min-height': '44px' }" (onClick)="bonus.fecharTodas()" />
+              }
+              @if (opcoesDeComparar().length) {
+                <div class="hidden md:block">
+                  <ng-container *ngTemplateOutlet="mostrarEmTodos" />
+                </div>
+              }
               @if (emJogo().length > 0) {
                 <label class="alvo gap-2" for="painel-todos">
                   <p-checkbox
@@ -306,6 +431,10 @@ interface Grupo {
               }
             </div>
 
+            @if (opcoesDeComparar().length && tela.celular()) {
+              <ng-container *ngTemplateOutlet="mostrarEmTodos" />
+            }
+
             @if (fichas().every((f) => f.isNpc)) {
               <app-empty-state
                 icon="pi pi-users"
@@ -314,28 +443,38 @@ interface Grupo {
               />
             }
 
-            <ul class="list-none p-0 m-0">
-              @for (ficha of emJogo(); track ficha.id) {
-                <ng-container *ngTemplateOutlet="linha; context: { $implicit: ficha, podeReceber: true }" />
-              }
-            </ul>
+            <ng-container *ngTemplateOutlet="listas; context: { $implicit: emJogo(), podeReceber: true }" />
 
             @for (grupo of grupos(); track grupo.id) {
-              <button
-                type="button"
-                class="grupo mt-3"
-                [attr.aria-expanded]="abertos().has(grupo.id)"
-                (click)="alternar(grupo)"
-              >
-                <i class="pi" [class.pi-chevron-right]="!abertos().has(grupo.id)" [class.pi-chevron-down]="abertos().has(grupo.id)" aria-hidden="true"></i>
-                <span class="text-xl font-semibold">{{ grupo.titulo }} ({{ grupo.fichas.length }})</span>
-              </button>
+              <div class="flex flex-wrap align-items-center column-gap-3 mt-3">
+                <button
+                  type="button"
+                  class="grupo"
+                  [attr.aria-expanded]="abertos().has(grupo.id)"
+                  (click)="alternar(grupo)"
+                >
+                  <i class="pi" [class.pi-chevron-right]="!abertos().has(grupo.id)" [class.pi-chevron-down]="abertos().has(grupo.id)" aria-hidden="true"></i>
+                  <span class="text-xl font-semibold">{{ grupo.titulo }} ({{ grupo.fichas.length }})</span>
+                </button>
+                @if (grupo.id === 'npcs' && grupo.fichas.length > 8 && abertos().has(grupo.id)) {
+                  <p-iconfield class="block w-full md:w-20rem">
+                    <p-inputicon class="pi pi-search" />
+                    <input pInputText type="search" class="w-full" aria-label="Buscar NPC" placeholder="Buscar NPC"
+                      autocomplete="off" style="min-height: 44px" [value]="buscaNpc()"
+                      (input)="buscaNpc.set($any($event.target).value)" />
+                  </p-iconfield>
+                }
+              </div>
               @if (abertos().has(grupo.id)) {
-                <ul class="list-none p-0 m-0">
-                  @for (ficha of grupo.fichas; track ficha.id) {
-                    <ng-container *ngTemplateOutlet="linha; context: { $implicit: ficha, podeReceber: grupo.id === 'npcs' }" />
-                  }
-                </ul>
+                <ng-container *ngTemplateOutlet="listas; context: {
+                  $implicit: grupo.id === 'npcs' ? npcsAchados() : grupo.fichas, podeReceber: grupo.id === 'npcs' }" />
+                @if (grupo.id === 'npcs' && npcsAchados().length === 0) {
+                  <div class="flex flex-wrap align-items-center gap-2">
+                    <span role="status">Nenhum NPC com “{{ buscaNpc() }}”</span>
+                    <p-button label="Limpar busca" severity="secondary" [text]="true" [style]="{ 'min-height': '44px' }"
+                      (onClick)="buscaNpc.set('')" />
+                  </div>
+                }
               }
             }
           </section>
@@ -343,13 +482,34 @@ interface Grupo {
       }
     </div>
 
-    <ng-template #linha let-ficha let-podeReceber="podeReceber">
+    <ng-template #mostrarEmTodos>
+      <p-select class="w-full md:w-16rem" [options]="opcoesDeComparar()" [group]="true" optionLabel="nome"
+        optionValue="chave" placeholder="Mostrar em todos" ariaLabel="Mostrar em todos" [showClear]="true"
+        appendTo="body" [ngModel]="comparado()" (ngModelChange)="comparado.set($event)" />
+    </ng-template>
+
+    <!-- Mais de 4: duas listas independentes, metade em cada; sem lugar para duas, uma continua a outra -->
+    <ng-template #listas let-fichas let-podeReceber="podeReceber">
+      <div class="colunas">
+        @for (coluna of colunas(fichas); track $index) {
+          <ul class="lista list-none p-0 m-0" appListaEstreita #medida="listaEstreita">
+            @for (ficha of coluna; track ficha.id) {
+              <ng-container *ngTemplateOutlet="linha; context: { $implicit: ficha, podeReceber: podeReceber, estreita: medida.estreita() }" />
+            }
+          </ul>
+        }
+      </div>
+    </ng-template>
+
+    <ng-template #linha let-ficha let-podeReceber="podeReceber" let-estreita="estreita">
       <li
-        class="flex flex-wrap lg:flex-nowrap align-items-center gap-2 lg:gap-3 py-2 border-bottom-1 surface-border"
+        class="py-1 border-bottom-1 surface-border"
         [attr.aria-label]="ficha.nome"
         (appLinhaVisivel)="aVista(ficha.id, $event)"
       >
-        <div class="identidade flex flex-1 align-items-center gap-2 min-w-0">
+        <!-- O que abrir embaixo da linha entra depois deste bloco, dentro do li -->
+        <div class="flex flex-wrap lg:flex-nowrap align-items-center row-gap-1 column-gap-2 lg:column-gap-3">
+        <div class="identidade flex flex-wrap flex-1 lg:flex-none align-items-center column-gap-2 min-w-0">
           @if (podeReceber) {
             <label class="alvo" [for]="'painel-ficha-' + ficha.id">
               <p-checkbox
@@ -361,51 +521,68 @@ interface Grupo {
               />
             </label>
           }
-          <a class="nome flex-1 min-w-0 no-underline text-color" [routerLink]="['/mestre/fichas', ficha.id]">
-            <span class="text-xl font-semibold">{{ ficha.nome }}</span>
+          <a class="nome flex-1 no-underline text-color" [routerLink]="['/mestre/fichas', ficha.id]">
+            <span class="text-xl font-semibold line-height-2">{{ ficha.nome }}</span>
             @if (ficha.titulo) {
               <span class="block text-sm text-color-secondary" style="overflow-wrap: anywhere">{{ ficha.titulo }}</span>
             }
-            <span class="text-sm text-color-secondary">
+            <span class="text-sm text-color-secondary line-height-2">
               Nv {{ linhas()[ficha.id]?.resumo?.nivel ?? ficha.nivel }}
               @if (jogadores().get(ficha.jogadorId); as jogador) {
                 · {{ jogador }}
+              }
+              @if (caido(ficha)) {
+                · <span class="font-semibold" style="color: var(--app-perda)">Caído</span>
               }
             </span>
           </a>
           @if (ficha.status === 'RASCUNHO') {
             <p-tag value="Rascunho" severity="warn" />
           } @else if (ficha.status === 'MORTA') {
-            <p-tag value="Morta" severity="danger" />
+            <p-tag [value]="rotuloDaMorte(ficha)" severity="danger" />
           } @else if (ficha.status === 'ABANDONADA') {
             <p-tag value="Abandonada" severity="secondary" />
           }
         </div>
 
+        @if (comparadoDe(ficha); as numero) {
+          <div class="flex-none text-center flex-order-1" style="width: 76px">
+            <app-numero-de-teste [nome]="numero.nome" [valor]="numero.total" [dado]="dado()" [compacto]="true"
+              (abrir)="bonus.abrirConta(jogoId()!, ficha, numero)" />
+            <span class="block text-sm text-color-secondary white-space-nowrap overflow-hidden text-overflow-ellipsis">{{ numero.nome }}</span>
+          </div>
+        }
+
         <div class="w-full lg:w-auto lg:flex-1 min-w-0 flex-order-2 lg:flex-order-1">
           @if (linhas()[ficha.id]; as estado) {
             @if (estado.resumo; as resumo) {
-              <div class="flex gap-3">
+              <div class="medidores">
                 <div class="medidor">
-                  <span class="block text-sm mb-1"><i class="pi pi-heart mr-1" aria-hidden="true"></i>Vida {{ resumo.vidaAtual }}/{{ resumo.vidaTotal }}</span>
-                  <p-progressbar
-                    [value]="porcentagem(resumo.vidaAtual, resumo.vidaTotal)"
-                    [showValue]="false"
-                    color="var(--app-vida, var(--p-red-500))"
-                    [style]="{ height: '7px' }"
-                    [attr.aria-label]="'Vida de ' + ficha.nome"
-                  />
+                  <span class="rotulo block text-sm mb-1"><i class="pi pi-heart mr-1" aria-hidden="true"></i>Vida {{ resumo.vidaAtual }}/{{ resumo.vidaTotal }}</span>
+                  @if (ficha.status !== 'MORTA') {
+                    <p-progressbar
+                      class="barra"
+                      [value]="porcentagem(resumo.vidaAtual, resumo.vidaTotal)"
+                      [showValue]="false"
+                      color="var(--app-vida, var(--p-red-500))"
+                      [style]="{ height: '7px' }"
+                      [attr.aria-label]="'Vida de ' + ficha.nome"
+                    />
+                  }
                 </div>
                 @if (resumo.essenciaTotal !== null) {
                   <div class="medidor">
-                    <span class="block text-sm mb-1"><i class="pi pi-bolt mr-1" aria-hidden="true"></i>Essência {{ resumo.essenciaAtual }}/{{ resumo.essenciaTotal }}</span>
-                    <p-progressbar
-                      [value]="porcentagem(resumo.essenciaAtual!, resumo.essenciaTotal)"
-                      [showValue]="false"
-                      color="var(--app-essencia, var(--p-primary-color))"
-                      [style]="{ height: '7px' }"
-                      [attr.aria-label]="'Essência de ' + ficha.nome"
-                    />
+                    <span class="rotulo block text-sm mb-1"><i class="pi pi-bolt mr-1" aria-hidden="true"></i>Essência {{ resumo.essenciaAtual }}/{{ resumo.essenciaTotal }}</span>
+                    @if (ficha.status !== 'MORTA') {
+                      <p-progressbar
+                        class="barra"
+                        [value]="porcentagem(resumo.essenciaAtual!, resumo.essenciaTotal)"
+                        [showValue]="false"
+                        color="var(--app-essencia, var(--p-primary-color))"
+                        [style]="{ height: '7px' }"
+                        [attr.aria-label]="'Essência de ' + ficha.nome"
+                      />
+                    }
                   </div>
                 }
               </div>
@@ -456,11 +633,19 @@ interface Grupo {
           }
         </div>
 
-        @if (podeReceber) {
-          <div class="w-full lg:w-auto flex justify-content-end gap-2 flex-order-3">
+        <div class="acoes flex w-full lg:w-auto justify-content-end gap-2 flex-order-3">
+          <button pButton type="button" severity="secondary" [text]="true" class="gap-2 mr-auto lg:mr-0"
+            style="min-height: 44px" [disabled]="!linhas()[ficha.id]?.resumo"
+            [attr.aria-label]="'Bônus de ' + ficha.nome" [attr.aria-expanded]="bonus.abertas().has(ficha.id)"
+            [attr.aria-controls]="'painel-bonus-' + ficha.id" (click)="bonus.alternar(jogoId()!, ficha.id)">
+            <span>Bônus</span>
+            <i class="pi" [class.pi-chevron-down]="!bonus.abertas().has(ficha.id)"
+              [class.pi-chevron-up]="bonus.abertas().has(ficha.id)" aria-hidden="true"></i>
+          </button>
+          @if (podeReceber) {
             <p-button
               label="XP"
-              icon="pi pi-plus"
+              [icon]="estreita ? '' : 'pi pi-plus'"
               severity="secondary"
               [text]="true"
               [ariaLabel]="'Dar XP a ' + ficha.nome"
@@ -469,14 +654,22 @@ interface Grupo {
             />
             <p-button
               label="Dano ou cura"
-              icon="pi pi-heart"
+              [icon]="estreita ? '' : 'pi pi-heart'"
               [outlined]="true"
               [ariaLabel]="'Dano ou cura em ' + ficha.nome"
               [style]="{ 'min-height': '44px' }"
               (onClick)="abrirVida(ficha)"
             />
-          </div>
-        }
+          }
+        </div>
+        </div>
+        <div [id]="'painel-bonus-' + ficha.id">
+          @if (bonus.abertas().has(ficha.id) && linhas()[ficha.id]?.resumo; as resumo) {
+            <div class="py-2">
+              <app-bonus-aberto [ficha]="ficha" [jogoId]="jogoId()!" [resumo]="resumo" />
+            </div>
+          }
+        </div>
       </li>
     </ng-template>
 
@@ -533,13 +726,18 @@ interface Grupo {
             aria-describedby="painel-xp-motivo-ajuda" [disabled]="!!enviando() || houveFalha()"
             [ngModel]="motivoXp()" [ngModelOptions]="{ standalone: true }"
             (ngModelChange)="motivoXp.set($event)"></textarea>
-          <small id="painel-xp-motivo-ajuda" class="text-color-secondary">Aparece no histórico do jogador.</small>
+          <small id="painel-xp-motivo-ajuda" class="text-color-secondary">{{
+              soParaNpcs() ? 'Aparece no histórico de XP.' : 'Aparece no histórico do jogador.' }}</small>
         </div>
 
         <div>
           <span class="block text-sm text-color-secondary mb-1">Quem recebe ({{ destinatarios().length }})</span>
           <p class="m-0" style="overflow-wrap: anywhere">{{ nomes(destinatarios()) }}</p>
         </div>
+
+        @if (recuperaAoSubir()) {
+          <p class="m-0">Quem subir de nível recupera vida e essência.</p>
+        }
 
         @if (!houveFalha() && avisoAnterior()) {
           <p class="m-0" role="status">{{ avisoAnterior() }}</p>
@@ -576,6 +774,10 @@ interface Grupo {
 
     <p-confirmDialog />
 
+    @if (bonus.jaAbriu()) {
+      <app-gaveta-da-conta [conta]="bonus.conta()" [dado]="bonus.dado()" [de]="bonus.de()" [daFicha]="bonus.daFicha()" (fechar)="bonus.fecharConta()" />
+    }
+
     @if (alvosDoDinheiro(); as alvos) {
       <app-painel-dinheiro [moedas]="moedas()" [alvos]="alvos" (fechar)="alvosDoDinheiro.set(null)"
         (resultado)="aoDarDinheiro($event)" />
@@ -604,6 +806,7 @@ export class DashboardMestreComponent {
   private readonly confirmacao = inject(ConfirmationService);
   private readonly toast = inject(ToastService);
   protected readonly tela = inject(TelaCelular);
+  protected readonly bonus = inject(BonusNaLinhaService);
 
   protected readonly jogoId = this.jogoAtual.currentGameId;
   protected readonly nomeDoJogo = computed(() => this.jogoAtual.currentGame()?.nome ?? '');
@@ -646,6 +849,53 @@ export class DashboardMestreComponent {
     return grupos.filter((g) => g.fichas.length > 0);
   });
   protected readonly abertos = signal<ReadonlySet<Grupo['id']>>(new Set());
+  protected readonly buscaNpc = signal('');
+  /** Só muda o que se vê: a seleção e o XP continuam valendo para os escondidos */
+  protected readonly npcsAchados = computed(() => {
+    const npcs = this.grupos().find((g) => g.id === 'npcs')?.fichas ?? [];
+    const busca = semAcento(this.buscaNpc().trim());
+    // Com 8 ou menos o campo some, e o que ficou escrito não pode esconder ninguém
+    return npcs.length > 8 && busca ? npcs.filter((f) => semAcento(f.nome).includes(busca)) : npcs;
+  });
+
+  /** Um bônus ou aptidão à vista em todas as linhas: `b:nome` ou `a:nome` */
+  protected readonly comparado = signal<string | null>(null);
+  protected readonly opcoesDeComparar = computed(() => {
+    const resumos = Object.values(this.linhas()).flatMap((l) => (l.resumo ? [l.resumo] : []));
+    const jogoId = this.jogoId();
+    const grupo = (rotulo: string, tipo: 'a' | 'b', nomes: string[]) =>
+      ({ label: rotulo, items: [...new Set(nomes)].map((nome) => ({ nome, chave: `${tipo}:${nome}` })) });
+    return [
+      grupo('Bônus', 'b', resumos.flatMap((r) => Object.keys(r.bonusTotais ?? {}))),
+      grupo('Aptidões', 'a', jogoId && this.partes.ligada('APTIDOES', jogoId)
+        ? resumos.flatMap((r) => (r.origens?.aptidoes ?? []).map((a) => a.nome))
+        : []),
+    ].filter((g) => g.items.length > 0);
+  });
+  protected readonly dado = computed(() => {
+    const jogoId = this.jogoId();
+    return jogoId ? this.partes.dadoDosTestes(jogoId) : null;
+  });
+
+  protected comparadoDe(ficha: Ficha): NumeroAberto | null {
+    const chave = this.comparado();
+    const resumo = chave ? this.linhas()[ficha.id]?.resumo : undefined;
+    if (!chave || !resumo) return null;
+    const nome = chave.slice(2);
+    if (chave.startsWith('a:')) {
+      const aptidao = resumo.origens?.aptidoes?.find((a) => a.nome === nome);
+      return aptidao ? { ...aptidao, tipo: 'APTIDAO' } : null;
+    }
+    const total = resumo.bonusTotais?.[nome];
+    return total === undefined ? null
+      : { tipo: 'BONUS', nome, total, origens: resumo.origens?.bonus?.find((b) => b.nome === nome)?.origens ?? [] };
+  }
+
+  protected colunas(fichas: Ficha[]): Ficha[][] {
+    if (fichas.length <= 4) return [fichas];
+    const metade = Math.ceil(fichas.length / 2);
+    return [fichas.slice(0, metade), fichas.slice(metade)];
+  }
 
   protected readonly selecionados = signal<ReadonlySet<number>>(new Set());
   protected readonly todosMarcados = computed(
@@ -659,6 +909,10 @@ export class DashboardMestreComponent {
   private readonly dialogoXp = viewChild<Dialog>('dialogoXp');
   protected readonly dialogoAberto = signal(false);
   protected readonly destinatarios = signal<number[]>([]);
+  protected readonly soParaNpcs = computed(() => {
+    const npcs = new Set(this.fichas().filter((f) => f.isNpc).map((f) => f.id));
+    return this.destinatarios().length > 0 && this.destinatarios().every((id) => npcs.has(id));
+  });
   protected readonly falhas = signal<number[]>([]);
   /** O lote terminou com alguém de fora: o diálogo passa a ser o do resultado */
   protected readonly houveFalha = signal(false);
@@ -701,7 +955,7 @@ export class DashboardMestreComponent {
       rotulo: marcados.size > 0 ? `Dinheiro (${alvos.length})` : 'Dinheiro',
       icone: 'pi pi-wallet',
       desabilitada: alvos.length > 0 ? undefined
-        : soNpcs ? 'NPC não recebe dinheiro por aqui' : 'Nenhum personagem em jogo',
+        : soNpcs ? 'NPC não entra' : 'Nenhum personagem em jogo',
       executar: () => this.alvosDoDinheiro.set(alvos.map(({ id, nome }) => ({ id, nome }))),
     };
   });
@@ -726,6 +980,10 @@ export class DashboardMestreComponent {
 
   // Condições temporárias: com a parte desligada somem as etiquetas e as ações
   private readonly partes = inject(PartesJogoService);
+  protected readonly recuperaAoSubir = computed(() => {
+    const jogoId = this.jogoId();
+    return !!jogoId && this.partes.subirRecupera(jogoId);
+  });
   @ViewChild(PainelCondicoesComponent) private painelCondicoes?: PainelCondicoesComponent;
   protected readonly condicoesLigadas = computed(() => {
     const jogoId = this.jogoId();
@@ -827,6 +1085,7 @@ export class DashboardMestreComponent {
   private esperando = false;
 
   constructor() {
+    this.bonus.usarResumos((id) => this.linhas()[id]?.resumo);
     const tempo = inject(TempoRealService);
     toObservable(this.jogoId)
       .pipe(
@@ -885,6 +1144,9 @@ export class DashboardMestreComponent {
     this.resolvendo.set(new Set());
     this.selecionados.set(new Set());
     this.abertos.set(new Set());
+    this.buscaNpc.set('');
+    this.bonus.limpar();
+    this.comparado.set(null);
     this.subiu.set({});
     this.naoEnviados.set(new Set());
     this.dialogoAberto.set(false);
@@ -913,7 +1175,10 @@ export class DashboardMestreComponent {
     const epoca = this.epoca;
     const ciclo = ++this.ciclo;
     this.ultimoCiclo = Date.now();
-    if (pedida) this.esperando = false;
+    if (pedida) {
+      this.esperando = false;
+      this.bonus.relerVantagens(jogoId);
+    }
     this.atualizando.set(true);
     // Na tela de erro, a tentativa de fundo não troca a mensagem por esqueleto
     if (this.erro() && pedida) {
@@ -960,6 +1225,9 @@ export class DashboardMestreComponent {
         this.ultimaLeitura.set(new Date(Date.now()).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
         if (this.cicloComFalha !== ciclo) this.semConexao.set(false);
         const existem = new Set(fichas.map((f) => f.id));
+        this.bonus.manter(existem);
+        // Linha aberta fora da vista também atualiza os números
+        this.bonus.abertas().forEach((id) => !this.visiveis.has(id) && this.lerLinha(id));
         this.visiveis.forEach((id) => existem.has(id) && this.lerLinha(id));
       },
       error: (erro) => {
@@ -1095,6 +1363,18 @@ export class DashboardMestreComponent {
   protected tentarLinha(fichaId: number): void {
     this.esperando = false;
     this.lerLinha(fichaId);
+  }
+
+  protected caido(ficha: Ficha): boolean {
+    const resumo = this.linhas()[ficha.id]?.resumo;
+    return ficha.status !== 'MORTA' && !!resumo && resumo.vidaTotal > 0 && resumo.vidaAtual === 0;
+  }
+
+  /** O gênero é texto do Mestre: só concorda quando é um destes dois */
+  protected rotuloDaMorte(ficha: Ficha): string {
+    const genero = ficha.generoNome?.trim().toLowerCase();
+    if (genero === 'feminino') return 'Morta';
+    return genero === 'masculino' ? 'Morto' : 'Fora de combate: morte';
   }
 
   protected porcentagem(atual: number, total: number): number {

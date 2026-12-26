@@ -5,7 +5,7 @@ import { Component, inject, signal, OnInit, ChangeDetectionStrategy } from '@ang
 import { Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
-import { FotoUsuarioComponent } from '@shared/components/foto-usuario/foto-usuario.component';
+import { FotoAtual, TrocarFotoComponent } from './trocar-foto.component';
 import { DividerModule } from 'primeng/divider';
 import { TagModule } from 'primeng/tag';
 import { InputTextModule } from 'primeng/inputtext';
@@ -19,6 +19,7 @@ interface UsuarioDetalhado {
   nome: string;
   email: string;
   fotoPerfil?: string;
+  fotoPropria?: boolean;
   role: 'MESTRE' | 'JOGADOR';
   ativo: boolean;
   dataCriacao: string;
@@ -32,15 +33,14 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [ConfirmationService],
-  imports: [VOLTAR_FECHA, VoltarDaTelaDirective, ConfirmDialogModule, ButtonModule, FotoUsuarioComponent, DividerModule, TagModule, InputTextModule, FormsModule],
+  imports: [VOLTAR_FECHA, VoltarDaTelaDirective, ConfirmDialogModule, ButtonModule, TrocarFotoComponent, DividerModule, TagModule, InputTextModule, FormsModule],
   template: `
     <p-confirmDialog key="saida" />
     <div class="flex justify-content-center p-3">
       <div class="perfil w-full flex flex-column gap-4">
-        <div class="flex flex-column align-items-center gap-2">
-          <app-foto-usuario tamanho="xlarge" [nome]="usuario()?.nome" [foto]="usuario()?.fotoPerfil" />
-          <span class="text-xs text-color-secondary">Foto gerenciada pelo Google</span>
-        </div>
+        @if (usuario(); as u) {
+          <app-trocar-foto [nome]="u.nome" [foto]="u.fotoPerfil" [propria]="!!u.fotoPropria" (mudou)="trocouFoto($event)" />
+        }
 
         <!-- Nome com edição inline -->
         <div class="flex flex-column gap-2">
@@ -174,6 +174,10 @@ export class ProfileComponent implements OnInit {
           this.router.navigate(['/dashboard']);
         }
       });
+  }
+
+  trocouFoto(foto: FotoAtual): void {
+    this.usuario.update((u) => u && { ...u, ...foto });
   }
 
   iniciarEdicaoNome(): void {

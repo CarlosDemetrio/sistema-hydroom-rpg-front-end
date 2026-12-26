@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
-import { DialogModule } from 'primeng/dialog';
+import { Dialog, DialogModule } from 'primeng/dialog';
 import { DrawerModule } from 'primeng/drawer';
 
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
@@ -34,6 +34,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
       </p-drawer>
     } @else {
       <p-dialog
+        #janela
         appendTo="body"
         [header]="titulo()"
         [visible]="true"
@@ -43,7 +44,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
         [closable]="!travada()"
         [closeOnEscape]="!travada()"
         [style]="{ width: '30rem' }"
-        (visibleChange)="$event || pedirParaFechar()"
+        (visibleChange)="$event || aoFecharJanela(janela)"
       >
         <ng-container *ngTemplateOutlet="corpo" />
         <ng-template #footer><ng-container *ngTemplateOutlet="acoes" /></ng-template>
@@ -58,6 +59,12 @@ export class JanelaDaCarteiraComponent {
   fechar = output<void>();
 
   protected readonly tela = inject(TelaCelular);
+
+  /** O p-dialog liga o Esc só ao abrir, não relê o closeOnEscape e fecha por conta própria: desfaz */
+  protected aoFecharJanela(janela: Dialog): void {
+    if (this.travada()) janela.visible = true;
+    else this.fechar.emit();
+  }
 
   protected pedirParaFechar(): void {
     if (!this.travada()) this.fechar.emit();

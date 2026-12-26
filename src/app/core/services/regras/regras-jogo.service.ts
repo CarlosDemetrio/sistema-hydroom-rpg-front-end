@@ -4,6 +4,9 @@ import { Router } from '@angular/router';
 import { AsyncSubject, EMPTY, Observable, Subscription, catchError, defer, finalize, map, of, shareReplay, switchMap, tap } from 'rxjs';
 
 import { ModoCusto, RegrasCalculo } from '@core/calculo/calculo-ficha';
+import { ClassePontosConfig } from '@core/models/classe-pontos-config.model';
+import { ClasseVantagemPreDefinida } from '@core/models/classe-vantagem-predefinida.model';
+import { RacaPontosConfig, RacaVantagemPreDefinida } from '@core/models/config.models';
 import { ConfigStore, RegrasDoJogo } from '@core/stores/config.store';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
@@ -15,17 +18,20 @@ import { environment } from '@env/environment';
 const FORA_DO_STORE = [
   'habilidades', 'modoCustoVantagem', 'itens', 'raridadesItem', 'tiposItem', 'moedas', 'condicoes', 'npcDificuldades',
   'classeEquipamentos', 'racaEquipamentos', 'classeDinheiro', 'racaDinheiro', 'regras', 'faixasCarga',
+  'racaVantagens', 'classeVantagens', 'racaPontos', 'classePontos',
 ] as const;
 
-export type DadosRegras = RegrasDoJogo & {
+interface ComTipo {
   habilidades: unknown[];
   modoCustoVantagem?: ModoCusto;
-  /** Sub-registros de classe e raça, lidos pela lista por dono. */
-  classePontos?: unknown;
-  classeVantagens?: unknown;
-  racaPontos?: unknown;
-  racaVantagens?: unknown;
-} & { [nome in Exclude<(typeof FORA_DO_STORE)[number], 'habilidades' | 'modoCustoVantagem'>]?: unknown };
+  racaVantagens?: RacaVantagemPreDefinida[];
+  classeVantagens?: ClasseVantagemPreDefinida[];
+  racaPontos?: RacaPontosConfig[];
+  classePontos?: ClassePontosConfig[];
+}
+
+export type DadosRegras = RegrasDoJogo & ComTipo
+  & { [nome in Exclude<(typeof FORA_DO_STORE)[number], keyof ComTipo>]?: unknown };
 
 interface PacoteRegras extends DadosRegras {
   versao: number;

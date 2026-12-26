@@ -2,12 +2,22 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { of, throwError } from 'rxjs';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { By } from '@angular/platform-browser';
+import { TrocarFotoComponent } from './trocar-foto.component';
 import { ProfileComponent } from './profile.component';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
-import { MessageService } from 'primeng/api';
+import { ConfirmationService, MessageService } from 'primeng/api';
+import { PREPARAR_FOTO } from '@shared/imagem/preparar-imagem';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
+import { FotoUsuarioComponent } from '@shared/components/foto-usuario/foto-usuario.component';
+import { registrarInputs, registrarOutputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+
+// JIT: sem isto o pai não passa valores aos input() das peças
+registrarInputs(FotoUsuarioComponent, ['nome', 'foto', 'tamanho']);
+registrarInputs(TrocarFotoComponent, ['nome', 'foto', 'propria']);
+registrarOutputs(TrocarFotoComponent, ['mudou']);
 
 const mockUsuario = {
   id: 1,
@@ -21,18 +31,25 @@ const mockUsuario = {
 };
 
 describe('ProfileComponent', () => {
-  let http: { get: ReturnType<typeof vi.fn>; put: ReturnType<typeof vi.fn> };
+  let http: Record<'get' | 'put' | 'post' | 'delete', ReturnType<typeof vi.fn>>;
+  let preparar: ReturnType<typeof vi.fn>;
   let router: { navigate: ReturnType<typeof vi.fn> };
-  let authService: { mudancasPorEnviar: () => number; logout: ReturnType<typeof vi.fn>; currentUser: ReturnType<typeof vi.fn> };
+  let authService: { mudancasPorEnviar: () => number; logout: ReturnType<typeof vi.fn>; currentUser: ReturnType<typeof vi.fn>;
+    setCurrentUser: ReturnType<typeof vi.fn>; getUserInfo: ReturnType<typeof vi.fn> };
   let toastService: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
-    http = { get: vi.fn(), put: vi.fn() };
+    http = { get: vi.fn(), put: vi.fn(), post: vi.fn(), delete: vi.fn() };
+    URL.createObjectURL = vi.fn(() => 'blob:previa');
+    URL.revokeObjectURL = vi.fn();
+    preparar = vi.fn(async (arquivo: File) => ({ arquivo, miniatura: new File(['m'], 'mini.jpg') }));
     router = { navigate: vi.fn() };
     authService = {
       mudancasPorEnviar: () => 0,
       logout: vi.fn().mockReturnValue(of(null)),
-      currentUser: vi.fn().mockReturnValue(null),
+      currentUser: vi.fn().mockReturnValue({ id: 1, nome: 'Carlos Demétrio', email: 'carlos@test.com', imagemUrl: 'https://g/a.png' }),
+      setCurrentUser: vi.fn(),
+      getUserInfo: vi.fn(),
     };
     toastService = { success: vi.fn(), error: vi.fn() };
 
@@ -46,6 +63,7 @@ describe('ProfileComponent', () => {
         { provide: AuthService, useValue: authService },
         { provide: ToastService, useValue: toastService },
         MessageService,
+        { provide: PREPARAR_FOTO, useValue: preparar },
       ],
     });
   });
@@ -80,12 +98,12 @@ describe('ProfileComponent', () => {
     expect(element.textContent).toContain('carlos@test.com');
   });
 
-  it('exibe nota de foto gerenciada pelo Google', () => {
+  it('diz que a foto é a da conta Google quando não há foto própria', () => {
+    http.get.mockReturnValue(of({ ...mockUsuario, fotoPerfil: 'https://g/a.png', fotoPropria: false }));
     const fixture = TestBed.createComponent(ProfileComponent);
     fixture.detectChanges();
 
-    const element = fixture.nativeElement as HTMLElement;
-    expect(element.textContent).toContain('Foto gerenciada pelo Google');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Foto da sua conta Google');
   });
 
   it('navega para /dashboard se o carregamento do perfil falhar', () => {
@@ -309,7 +327,7 @@ describe('ProfileComponent', () => {
     await fixture.whenStable();
     const element = fixture.nativeElement as HTMLElement;
 
-    expect(element.querySelector('input')?.getAttribute('autocomplete')).toBe('name');
+    expect(element.querySelector('#perfil-nome')?.getAttribute('autocomplete')).toBe('name');
     const textos = Array.from(element.querySelectorAll('button')).map(b => b.textContent?.trim());
     expect(textos).toContain('Salvar');
     expect(textos).toContain('Cancelar');
@@ -325,5 +343,136 @@ describe('ProfileComponent', () => {
 
     expect(fixture.componentInstance.editandoNome()).toBe(true);
     expect(fixture.componentInstance.nomeEditavel).toBe('Carlos Novo');
+  });
+
+  // ---------------------------------------------------------------------------
+  // Foto (FE-101)
+  // ---------------------------------------------------------------------------
+
+  describe('foto', () => {
+    const propria = '/api/v1/usuarios/1/foto/arquivo?v=2';
+    const arquivo = new File(['x'], 'eu.jpg', { type: 'image/jpeg' });
+
+    function tela(dados: object = {}) {
+      http.get.mockReturnValue(of({ ...mockUsuario, ...dados }));
+      const fixture = montar();
+      const el = fixture.nativeElement as HTMLElement;
+      const botao = (rotulo: string) =>
+        [...el.querySelectorAll('button')].find((b) => b.textContent!.trim() === rotulo);
+      const atualizar = async () => {
+        await new Promise((r) => setTimeout(r));
+        fixture.detectChanges();
+      };
+      const foto = () => fixture.debugElement.query(By.directive(TrocarFotoComponent)).componentInstance;
+      const escolher = async (f = arquivo) => {
+        foto().aoEscolher({ files: [f] });
+        await atualizar();
+      };
+      const src = () => el.querySelector('app-foto-usuario img')?.getAttribute('src');
+      return { fixture, el, botao, atualizar, escolher, src };
+    }
+
+    it('sem foto própria só oferece "Trocar foto"', () => {
+      const t = tela({ fotoPropria: false });
+      expect(t.botao('Trocar foto')).toBeDefined();
+      expect(t.botao('Usar a do Google')).toBeUndefined();
+    });
+
+    it('escolher mostra a prévia e não envia nada até "Salvar foto"', async () => {
+      const t = tela({ fotoPropria: false });
+
+      await t.escolher();
+
+      expect(preparar).toHaveBeenCalledWith(arquivo);
+      expect(t.src()).toBe('blob:previa');
+      expect(t.botao('Salvar foto')).toBeDefined();
+      expect(http.post).not.toHaveBeenCalled();
+    });
+
+    it('"Cancelar" volta à foto de antes', async () => {
+      const t = tela({ fotoPerfil: 'https://g/a.png', fotoPropria: false });
+      await t.escolher();
+
+      t.botao('Cancelar')!.click();
+      await t.atualizar();
+
+      expect(t.src()).toBe('https://g/a.png');
+      expect(t.botao('Salvar foto')).toBeUndefined();
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:previa');
+    });
+
+    it('salvar envia arquivo e miniatura, e o cabeçalho muda na hora', async () => {
+      http.post.mockReturnValue(of({ url: propria, urlMiniatura: propria + '&tamanho=miniatura' }));
+      const t = tela({ fotoPropria: false });
+      await t.escolher();
+
+      t.botao('Salvar foto')!.click();
+      await t.atualizar();
+
+      const [url, corpo] = http.post.mock.calls[0];
+      expect(url).toBe('/api/v1/usuarios/me/foto');
+      expect((corpo as FormData).has('arquivo')).toBe(true);
+      expect((corpo as FormData).has('miniatura')).toBe(true);
+      expect(authService.setCurrentUser).toHaveBeenCalledWith(expect.objectContaining({ id: 1, imagemUrl: propria }));
+      expect(t.src()).toBe(propria);
+      expect(t.botao('Usar a do Google')).toBeDefined();
+    });
+
+    it('falha no envio mostra o motivo e mantém a prévia', async () => {
+      http.post.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+      const t = tela();
+      await t.escolher();
+
+      t.botao('Salvar foto')!.click();
+      await t.atualizar();
+
+      expect(t.el.textContent).toContain('Sem conexão com o servidor.');
+      expect(t.src()).toBe('blob:previa');
+      expect(t.botao('Salvar foto')).toBeDefined();
+    });
+
+    it('arquivo acima de 40 MB é recusado sem preparar', async () => {
+      const t = tela();
+      const grande = new File(['x'], 'g.jpg', { type: 'image/jpeg' });
+      Object.defineProperty(grande, 'size', { value: 41 * 1024 * 1024 });
+
+      await t.escolher(grande);
+
+      expect(preparar).not.toHaveBeenCalled();
+      expect(t.el.textContent).toContain('A imagem passa de 40 MB');
+    });
+
+    it('foto que não abre é recusada: nada de prévia nem de envio', async () => {
+      preparar.mockRejectedValue(new Error('não abre'));
+      const t = tela({ fotoPerfil: 'https://g/a.png' });
+
+      await t.escolher();
+
+      expect(t.el.textContent).toContain('Não foi possível abrir essa imagem');
+      expect(t.botao('Salvar foto')).toBeUndefined();
+      expect(t.src()).toBe('https://g/a.png');
+      expect(http.post).not.toHaveBeenCalled();
+    });
+
+    it('"Usar a do Google" confirma, apaga e relê quem sou', async () => {
+      http.delete.mockReturnValue(of(undefined));
+      authService.getUserInfo.mockReturnValue(of({ ...mockUsuario, imagemUrl: 'https://g/a.png' }));
+      const t = tela({ fotoPerfil: propria, fotoPropria: true });
+      const confirmar = vi
+        .spyOn(t.fixture.debugElement.query(By.directive(TrocarFotoComponent)).injector.get(ConfirmationService), 'confirm')
+        .mockImplementation(function (this: ConfirmationService, c) {
+          c.accept!();
+          return this;
+        });
+
+      t.botao('Usar a do Google')!.click();
+      await t.atualizar();
+
+      expect(confirmar).toHaveBeenCalled();
+      expect(http.delete).toHaveBeenCalledWith('/api/v1/usuarios/me/foto', expect.anything());
+      expect(authService.getUserInfo).toHaveBeenCalled();
+      expect(t.src()).toBe('https://g/a.png');
+      expect(t.botao('Usar a do Google')).toBeUndefined();
+    });
   });
 });

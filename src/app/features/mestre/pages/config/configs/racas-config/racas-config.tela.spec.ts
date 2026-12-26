@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 /**
  * Tela de Raças com o template real (sem a tabela e o filho, que têm spec próprio).
@@ -23,6 +24,11 @@ import { ToastService } from '@services/toast.service';
 import { preencher } from '@shared/ajuda/ajuda.component';
 import { AJUDA } from '@shared/ajuda/ajuda.textos';
 import { prepararAjuda, tocarNaAjuda } from '@shared/ajuda/ajuda.testing';
+import { CampoImagemComponent } from '@shared/components/campo-imagem/campo-imagem.component';
+import { registrarInputs, registrarOutputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+
+registrarInputs(CampoImagemComponent, ['cadastro', 'idDoCadastro', 'nome', 'imagem', 'entregarDepois']);
+registrarOutputs(CampoImagemComponent, ['mudou']);
 
 const raca = {
   id: 1, jogoId: 10, nome: 'Elfo', descricao: '', ordemExibicao: 1,
@@ -421,5 +427,89 @@ describe('Aparência da raça (FE-33)', () => {
 
       expect(api.listEquipamentosIniciais).toHaveBeenCalledWith('raca', 2);
     });
+  });
+});
+
+describe('RacasConfigComponent: imagem', () => {
+  const imagem = { url: '/img/1', urlMiniatura: '/img/1/mini' };
+  const campo = () => document.querySelector('app-campo-imagem');
+
+  it('o campo só aparece na edição', async () => {
+    const t = await montar();
+
+    t.comp.openDrawer();
+    await t.atualizar();
+    expect(campo()).toBeNull();
+
+    t.comp.openDrawer(t.comp.items()[0]);
+    await t.atualizar();
+    expect(campo()?.textContent).toContain('Escolher imagem');
+  });
+
+  it('pôr imagem atualiza a tela e a lista, sem marcar o formulário nem ir no salvar', async () => {
+    const t = await montar();
+    t.comp.openDrawer(t.comp.items()[0]);
+    await t.atualizar();
+    const antes = t.service.loadItems.mock.calls.length;
+
+    const filho = t.fixture.debugElement.query(By.directive(CampoImagemComponent));
+    filho.componentInstance.mudou.emit(imagem);
+    await t.atualizar();
+
+    expect(campo()!.querySelector('img')?.getAttribute('src')).toBe('/img/1');
+    expect(t.comp.items()[0].imagem).toEqual(imagem);
+    expect(t.comp.form.dirty).toBe(false);
+    expect(t.service.loadItems.mock.calls.length).toBe(antes);
+
+    t.comp.save();
+    expect(t.service.updateItem.mock.calls[0][1]).not.toHaveProperty('imagem');
+  });
+
+  it('envio que termina com o diálogo fechado ainda chega à lista', async () => {
+    const t = await montar();
+    t.comp.openDrawer(t.comp.items()[0]);
+    await t.atualizar();
+    const entregar = t.fixture.debugElement
+      .query(By.directive(CampoImagemComponent))
+      .componentInstance.entregarDepois();
+
+    t.comp.closeDrawer();
+    await t.atualizar();
+    entregar(1, imagem);
+
+    expect(t.comp.items()[0].imagem).toEqual(imagem);
+  });
+
+  it('depois de renomear e salvar, o campo usa o nome novo', async () => {
+    const t = await montar();
+    t.service.updateItem.mockReturnValue(of({ ...raca, nome: 'Elfo Alto' }));
+    t.comp.openDrawer(t.comp.items()[0]);
+    await t.atualizar();
+    t.service.loadItems.mockReturnValue(of([{ ...raca, nome: 'Elfo Alto' }]));
+    t.comp.form.patchValue({ nome: 'Elfo Alto' });
+    t.comp.save();
+    await t.atualizar();
+
+    const filho = t.fixture.debugElement.query(By.directive(CampoImagemComponent));
+    expect(filho.componentInstance.nome()).toBe('Elfo Alto');
+  });
+
+  it('envio que falha depois de fechar o diálogo vira aviso', async () => {
+    const t = await montar();
+    const injetor = t.fixture.debugElement.injector;
+    const resposta = new Subject<unknown>();
+    Object.assign(injetor.get(ConfigApiService), { enviarImagem: () => resposta });
+    t.comp.openDrawer(t.comp.items()[0]);
+    await t.atualizar();
+    const filho = t.fixture.debugElement.query(By.directive(CampoImagemComponent)).componentInstance;
+    filho.preparar = async (arquivo: File) => ({ arquivo });
+    filho.aoEscolher({ files: [new File(['x'], 'foto.jpg', { type: 'image/jpeg' })] });
+    await t.atualizar();
+
+    t.comp.closeDrawer();
+    await t.atualizar();
+    resposta.error(new HttpErrorResponse({ status: 0 }));
+
+    expect(injetor.get(ToastService).error).toHaveBeenCalledWith(`${raca.nome}: Sem conexão com o servidor.`);
   });
 });

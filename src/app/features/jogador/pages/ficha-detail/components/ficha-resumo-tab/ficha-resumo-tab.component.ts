@@ -1,14 +1,7 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  effect,
-  inject,
-  input,
-  output,
-  signal,
-  untracked,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked, Injector } from '@angular/core';
+import { FichaNumeroSorteComponent } from '../ficha-numero-sorte/ficha-numero-sorte.component';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { dadoDaFicha } from '@shared/components/parcelas/dado-da-ficha';
 import { RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { MessageModule } from 'primeng/message';
@@ -56,17 +49,23 @@ import { menos } from '@shared/sinal-de-menos';
     ProgressBarModule,
     RouterLink,
     SkeletonModule,
+    FichaNumeroSorteComponent,
   ],
   template: `
     <div class="p-3 flex flex-column gap-3">
+      @if (parte() !== 'numeros') {
       @if (identificacao(); as linha) {
         <p class="m-0 identificacao">{{ linha }}</p>
       }
+      }
 
+      @if (parte() !== 'personagem') {
       @for (aviso of avisarExcesso() ? pontosAMais() : []; track aviso) {
         <p-message severity="warn">{{ aviso }}</p-message>
       }
+      }
 
+      @if (parte() !== 'numeros') {
       <section aria-label="Nível e experiência">
         <div class="flex align-items-center flex-wrap gap-1">
           <span class="font-semibold">Nível {{ resumo().nivel }} · {{ xp() }} XP</span>
@@ -139,7 +138,9 @@ import { menos } from '@shared/sinal-de-menos';
           (xpCorrigido)="xpCorrigido.emit()"
         />
       }
+      }
 
+      @if (parte() !== 'personagem') {
       <div class="grade grade--numeros">
         <div class="quadro">
           <span class="secundario">Vida</span>
@@ -167,7 +168,9 @@ import { menos } from '@shared/sinal-de-menos';
           </div>
         }
       </div>
+      }
 
+      @if (parte() !== 'numeros') {
       @if (ficha() && !npcDeOutro()) {
         <app-ficha-ajustes
           [fichaId]="ficha()!.id"
@@ -191,10 +194,19 @@ import { menos } from '@shared/sinal-de-menos';
         />
       }
 
+      @if (ficha(); as f) {
+        @if (resumo().numeroSorte !== undefined && podeEditar() && !npcDeOutro()) {
+          <app-ficha-numero-sorte [fichaId]="f.id" [jogoId]="f.jogoId" [numero]="resumo().numeroSorte!"
+            [encerrada]="f.status === 'MORTA' || f.status === 'ABANDONADA'" (mudou)="ajustesAlterados.emit()" />
+        }
+      }
+
       @if (aparencia(); as dados) {
         <app-ficha-quem-e [aparencia]="dados" [podeEditar]="podeEditar()" (editar)="editarAparencia.emit()" />
       }
+      }
 
+      @if (parte() !== 'personagem') {
       @if (npcDeOutro()) {
         <section>
           <h3 class="titulo">Atributos</h3>
@@ -233,9 +245,10 @@ import { menos } from '@shared/sinal-de-menos';
           </div>
         }
       </section>
+      }
     </div>
 
-    <app-gaveta-da-conta [conta]="contaAberta()" (fechar)="aberto.set(null)" />
+    <app-gaveta-da-conta [conta]="contaAberta()" [daFicha]="daFicha()" (fechar)="aberto.set(null)" />
   `,
   styles: `
     .identificacao,
@@ -326,6 +339,8 @@ export class FichaResumoTabComponent {
   private loader = inject(ConfigLoaderService);
 
   resumo = input.required<FichaResumo>();
+  /** Na aba Ficha em partes, cada uma mostra só o seu */
+  readonly parte = input<'tudo' | 'numeros' | 'personagem'>('tudo');
   /** Identificação do personagem; o jogo dela diz de onde vêm os níveis. */
   ficha = input<Ficha | null>(null);
   /** Os atributos ficam na aba de atributos; mantido enquanto o pai ainda o envia. */
@@ -434,6 +449,15 @@ export class FichaResumoTabComponent {
   protected readonly contaAberta = computed(() => {
     const bonus = this.contas().get(this.aberto() ?? '');
     return bonus ? contaDoNumero(bonus) : null;
+  });
+  private readonly injector = inject(Injector);
+  protected readonly daFicha = computed(() => {
+    const resumo = this.resumo();
+    const jogoId = this.ficha()?.jogoId;
+    // Buscado só com ascensão: sem ela não há o que perguntar às regras
+    const comProspeccao = !!resumo.renascimento?.dadoAscensao && !!jogoId
+      && this.injector.get(PartesJogoService).ligada('PROSPECCAO', jogoId);
+    return dadoDaFicha(resumo, comProspeccao);
   });
   protected readonly contaDaVida = computed(() => {
     const vida = this.resumo().origens?.vida;

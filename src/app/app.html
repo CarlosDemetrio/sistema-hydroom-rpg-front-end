@@ -25,5 +25,10 @@
   [baseZIndex]="9999"
   [preventOpenDuplicates]="true"
   [breakpoints]="{ '640px': { width: 'calc(100vw - 40px)' } }"
-  style="--p-toast-info-background: var(--app-apoio)"
+  style="
+    --p-toast-info-background: var(--app-apoio);
+    --p-toast-success-background: color-mix(in srgb, var(--p-green-500) 16%, var(--app-surface-card));
+    --p-toast-warn-background: color-mix(in srgb, var(--p-yellow-500) 16%, var(--app-surface-card));
+    --p-toast-error-background: color-mix(in srgb, var(--p-red-500) 16%, var(--app-surface-card));
+  "
 ></p-toast>

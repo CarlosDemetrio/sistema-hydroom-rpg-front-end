@@ -53,9 +53,15 @@ export const currentGameGuard: CanActivateFn = (route, state) => {
     }
     if (jogoDaFicha) {
       const opcoes = contextService.contextOptions();
-      if (opcoes.some(o => (data['roles'] as string[]).includes(o.type))) return true;
+      const papeis = data['roles'] as string[];
+      if (opcoes.some(o => papeis.includes(o.type))) return true;
       // Sem nenhum jogo aprovado não há ficha para abrir (o ADMIN tem a opção dele, sem jogo)
       if (!opcoes.length) return listaDeJogos();
+      // Link no papel errado: a mesma ficha na área do papel que a pessoa tem
+      const outra = papeis.includes('MESTRE') ? 'jogador' : 'mestre';
+      if (authService.currentUser()?.tipoUsuario !== 'ADMIN' && opcoes.some(o => o.type === outra.toUpperCase())) {
+        return router.parseUrl(state.url.replace(/^\/(mestre|jogador)\//, `/${outra}/`));
+      }
     }
     return runInInjectionContext(injector, () => roleGuard(route, state)) as GuardResult;
   };

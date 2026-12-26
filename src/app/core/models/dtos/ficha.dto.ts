@@ -28,6 +28,7 @@ export interface NpcCreateDto {
   presencaId?: number | null;
   descricao?: string;
   visivelGlobalmente?: boolean;
+  tags?: string[];
 }
 
 /**

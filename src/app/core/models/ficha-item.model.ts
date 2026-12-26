@@ -1,5 +1,6 @@
 import { Carga } from './carga.model';
 import { AlvoAjuste } from './ficha.model';
+import { ImagemCadastro } from './imagem-cadastro.model';
 
 /**
  * Modelos de FichaItem.
@@ -45,6 +46,9 @@ export interface FichaItemResponse {
   dados?: { nome: string | null; dado: string }[];
   podeEquipar?: boolean;
   motivos?: string[];
+  /** Vem do cadastro do item; item próprio do personagem não tem */
+  descricao?: string | null;
+  imagem?: ImagemCadastro | null;
 }
 
 export interface ItemEfeitoProprio extends ItemEfeitoProprioDto {

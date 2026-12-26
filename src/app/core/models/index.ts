@@ -1,4 +1,5 @@
 // Core entities
+export * from './imagem-cadastro.model';
 export * from './user.model';
 export * from './jogo.model';
 export * from './participante.model';

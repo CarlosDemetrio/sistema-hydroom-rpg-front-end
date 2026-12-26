@@ -119,7 +119,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
           break;
         case 0:
           // Uma linha e pouco tempo: no celular o aviso fica por cima da tela, e dos botões dela
-          avisarSemServidor(() => toast.error('', 'Sem conexão', 4000));
+          avisarSemServidor(() => toast.error('', 'Sem conexão', 4000, 'rodape'));
           break;
         case 404:
           toast.warning(error.error?.message ?? 'Recurso não encontrado.');

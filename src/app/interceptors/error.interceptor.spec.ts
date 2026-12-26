@@ -250,7 +250,7 @@ describe('errorInterceptor', () => {
 
       // uma linha e pouco tempo: no celular o aviso não pode cobrir o botão
       vi.advanceTimersByTime(1500);
-      expect(toastService.error).toHaveBeenCalledWith('', 'Sem conexão', 4000);
+      expect(toastService.error).toHaveBeenCalledWith('', 'Sem conexão', 4000, 'rodape');
       expect(router.navigate).not.toHaveBeenCalled();
     });
   });

@@ -12,7 +12,7 @@ import {
 import { DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { Subscription, forkJoin } from 'rxjs';
 import { ButtonDirective, ButtonIcon, ButtonLabel } from 'primeng/button';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
@@ -22,7 +22,7 @@ import { MessageModule } from 'primeng/message';
 import { SelectModule } from 'primeng/select';
 import { SkeletonModule } from 'primeng/skeleton';
 import { ConfigApiService } from '@core/services/api/config-api.service';
-import { ItemConfigResumo } from '@core/models/item-config.model';
+import { ItemConfigResponse, ItemConfigResumo } from '@core/models/item-config.model';
 import { RaridadeItemConfig } from '@core/models/raridade-item-config.model';
 import {
   AdicionarFichaItemRequest,
@@ -31,6 +31,10 @@ import {
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
+import { DetalheConteudoComponent } from '@shared/components/detalhe/detalhe-conteudo.component';
+import { detalheItem } from '@shared/components/detalhe/detalhe-item';
+import { FonteDetalheService } from '@shared/components/detalhe/fonte-detalhe.service';
+import { DadosRegras } from '@core/services/regras/regras-jogo.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /**
@@ -60,6 +64,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
     SelectModule,
     SkeletonModule,
     AjudaComponent,
+    DetalheConteudoComponent,
   ],
   styles: `
     .opcao {
@@ -144,6 +149,16 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
               {{ item.raridadeNome }}@if (comPeso()) { · {{ item.peso | number: '1.0-2' }} kg }
             </span>
           </div>
+          <app-detalhe-conteudo [detalhe]="detalhe()" />
+          @if (itemCompleto() === null) {
+            <div class="flex flex-column align-items-start gap-2" role="alert">
+              <span class="text-sm">Não foi possível carregar o que o item faz. Dá para adicionar mesmo assim.</span>
+              <button pButton type="button" [outlined]="true" (click)="carregarDetalhe(item.id)">
+                <i pButtonIcon class="pi pi-refresh" aria-hidden="true"></i>
+                <span pButtonLabel>Tentar de novo</span>
+              </button>
+            </div>
+          }
           <div class="flex flex-column gap-2">
             <label for="quantidadeItem" class="font-semibold">Quantidade</label>
             <p-inputnumber
@@ -398,6 +413,29 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
   protected proprioPeso = signal<number | null>(null);
 
   private readonly partes = inject(PartesJogoService);
+  private readonly fonte = inject(FonteDetalheService);
+
+  /** `undefined` ainda carrega, `null` falhou */
+  protected itemCompleto = signal<ItemConfigResponse | null | undefined>(undefined);
+  private readonly dadosDoJogo = signal<DadosRegras | null>(null);
+  private readonly moeda = signal('');
+  private leituraDoItem?: Subscription;
+  private apoioPedido = false;
+
+  /** O que o item faz, o que exige e quanto custa, antes de adicionar */
+  protected detalhe = computed(() => {
+    const item = this.itemSelecionado();
+    if (!item) return null;
+    return detalheItem(item, {
+      dados: this.dadosDoJogo(),
+      porNivel: false,
+      ligada: (parte) => this.partes.ligada(parte, this.jogoId()),
+      podeEditar: false,
+      jogador: !this.isMestre(),
+      moeda: this.moeda(),
+      itemCompleto: this.itemCompleto(),
+    });
+  });
   /** O catálogo do jogo continua com peso: quem esconde é a tela */
   protected comPeso = computed(() => this.partes.ligada('PESO_CARGA', this.jogoId()));
 
@@ -455,6 +493,28 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
     this.itemSelecionado.set(item);
     this.quantidade.set(1);
     this.notas.set('');
+    this.carregarApoioDoDetalhe();
+    this.carregarDetalhe(item.id);
+  }
+
+  protected carregarDetalhe(itemId: number): void {
+    this.leituraDoItem?.unsubscribe();
+    this.itemCompleto.set(undefined);
+    this.leituraDoItem = this.fonte.item(this.jogoId(), itemId).subscribe({
+      next: (completo) => this.itemCompleto.set(completo),
+      error: () => this.itemCompleto.set(null),
+    });
+  }
+
+  /** Nomes dos alvos e da moeda: uma vez por abertura, e sem eles o diálogo segue */
+  private carregarApoioDoDetalhe(): void {
+    if (this.apoioPedido) return;
+    this.apoioPedido = true;
+    this.fonte.regras(this.jogoId()).subscribe((dados) => this.dadosDoJogo.set(dados));
+    this.configApi.listMoedas(this.jogoId()).subscribe({
+      next: (moedas) => this.moeda.set(moedas.find((m) => m.precoCatalogo)?.nome ?? ''),
+      error: () => this.moeda.set(''),
+    });
   }
 
   protected abrirProprio(): void {

@@ -44,6 +44,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { semAcento } from '@shared/components/distribuidor-pontos/distribuidor-pontos.component';
 import { descricaoAlemDaConta, efeitosEmTexto } from '@shared/components/desvantagem/desvantagem';
 import { GAVETA } from '@shared/gaveta/gaveta';
+import { Doadores, lerDoadores, quemDeu } from '../../../quem-deu';
 import { StepVantagensComponent } from '../../../ficha-form/steps/step-vantagens/step-vantagens.component';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
@@ -570,6 +571,8 @@ export class FichaVantagensTabComponent {
   /** Muda ao abrir e ao fechar: resposta de um diálogo já fechado não mexe no atual */
   private sessao = 0;
   private readonly rascunho = signal(false);
+  private readonly doadores = signal<Doadores | null>(null);
+  private leuDoadores = false;
 
   private readonly compradas = signal<FichaVantagemResponse[]>([]);
   private readonly disponiveis = signal<VantagemDisponivel[]>([]);
@@ -719,6 +722,12 @@ export class FichaVantagensTabComponent {
         this.compradas.set(compradas);
         this.disponiveis.set(disponiveis);
         this.configs.set(configs);
+        if (!this.leuDoadores && compradas.some((v) => (v as { origem?: string | null }).origem === 'SISTEMA')) {
+          this.leuDoadores = true;
+          lerDoadores(this.configApi, ficha)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe((doadores) => this.doadores.set(doadores));
+        }
       }),
       takeUntilDestroyed(this.destroyRef),
     );
@@ -809,6 +818,10 @@ export class FichaVantagensTabComponent {
   protected origem(linha: Linha): string | null {
     if (linha.insolitus) return 'Dado pelo Mestre';
     if (linha.desvantagem && linha.minha.origem === 'JOGADOR') return 'Escolhida na criação';
+    if (linha.minha.origem === 'SISTEMA') {
+      const de = quemDeu(linha.minha.vantagemConfigId, this.doadores());
+      if (de) return `D${de.slice(1)}`;
+    }
     return ORIGENS[linha.minha.origem ?? ''] ?? null;
   }
 

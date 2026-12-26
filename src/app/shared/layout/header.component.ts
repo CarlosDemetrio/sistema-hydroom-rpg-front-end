@@ -1,7 +1,7 @@
 import { ConfirmationService } from 'primeng/api';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { confirmarSaida } from '@shared/confirmar-saida';
-import { Component, computed, inject, input, OnInit, output, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, computed, effect, inject, input, OnInit, output, signal, untracked, ChangeDetectionStrategy } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationStart, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -16,8 +16,9 @@ import { MenuItem } from 'primeng/api';
 import { AparenciaComponent } from '@shared/components/aparencia/aparencia.component';
 import { AuthService } from '@services/auth.service';
 import { AdminApiService } from '@core/services/api/admin-api.service';
+import { IaApiService } from '@core/services/api/ia-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
-import { ContextService } from '@core/services/context.service';
+import { ContextService, ContextOption } from '@core/services/context.service';
 import { JogoBusinessService } from '@core/services/business/jogo-business.service';
 import { filter } from 'rxjs';
 import { GuiaPrimeirosPassosComponent } from '@shared/ajuda/guia-primeiros-passos.component';
@@ -102,7 +103,8 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
               <ng-template #selectedItem let-opt>
                 <span class="flex align-items-center gap-2 min-w-0">
                   <span class="font-semibold white-space-nowrap overflow-hidden text-overflow-ellipsis">{{ opt.label }}</span>
-                  <p-tag class="flex-shrink-0" [value]="opt.tagLabel" [severity]="opt.tagSeverity"></p-tag>
+                  <p-tag class="flex-shrink-0 papel-escolhido" [class.so-no-computador]="!doisPapeis(opt)"
+                    [value]="opt.tagLabel" [severity]="opt.tagSeverity"></p-tag>
                 </span>
               </ng-template>
               <ng-template #item let-opt>
@@ -152,7 +154,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
             @if (contextService.isAdminInAlternateContext()) {
               <span class="hidden lg:inline text-xs font-semibold" title="Administrador em contexto alternativo">ADM</span>
             }
-            <span class="relative">
+            <span class="relative inline-flex">
               <app-foto-usuario
                 tamanho="large"
                 [nome]="authService.currentUser()?.nome"
@@ -160,7 +162,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
               />
               <!-- Contas esperando o administrador liberar, sem precisar abrir o menu -->
               @if (pendentes()) {
-                <span class="absolute bottom-0 right-0" style="transform: translate(55%, 55%);">
+                <span class="absolute bottom-0 right-0" style="transform: translate(20%, 20%);">
                   <p-badge [value]="pendentes()" severity="warn" />
                 </span>
               }
@@ -203,6 +205,19 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
     }
   `,
   styles: [`
+    /* No celular a etiqueta do papel sai da vista e fica para o leitor de tela */
+    @media (max-width: 767.98px) {
+      .so-no-computador {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+    }
+
     /* Faixa verde do topo: tokens do toolbar e dos botões de texto, sem repintar o PrimeNG */
     .topo {
       --p-toolbar-background: var(--app-faixa);
@@ -254,6 +269,7 @@ export class HeaderComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly guia = inject(GuiaService);
   private readonly adminApi = inject(AdminApiService);
+  private readonly iaApi = inject(IaApiService);
 
   readonly mostrarMenu = input(true);
   readonly menuToggle = output<void>();
@@ -265,6 +281,12 @@ export class HeaderComponent implements OnInit {
   protected readonly alvoDeToque = { minHeight: '44px', minWidth: '44px' };
 
   /** Chave do contexto ativo para o seletor. */
+  /** Só com dois papéis no mesmo jogo o papel distingue a escolha; no celular o nome precisa do espaço */
+  protected doisPapeis(opcao: ContextOption): boolean {
+    return opcao.jogoId !== undefined
+      && this.contextService.contextOptions().filter((o) => o.jogoId === opcao.jogoId).length > 1;
+  }
+
   protected readonly activeContextKey = computed(() => this.contextService.activeContext()?.key ?? null);
 
   protected readonly pendentes = computed(() =>
@@ -274,6 +296,9 @@ export class HeaderComponent implements OnInit {
     const usuario = this.authService.currentUser();
     return usuario?.role === 'MESTRE' || usuario?.tipoUsuario === 'ADMIN';
   });
+
+  /** Em qualquer jogo, não só no atual. */
+  private readonly ehMestreDeAlgum = computed(() => this.contextService.contextOptions().some(o => o.type === 'MESTRE'));
 
   protected readonly userMenuItems = computed<MenuItem[]>(() => [
     {
@@ -286,6 +311,11 @@ export class HeaderComponent implements OnInit {
       icon: 'pi pi-palette',
       command: () => this.aparenciaAberta.set(true)
     },
+    ...(this.ehMestreDeAlgum() && this.iaApi.ligada() ? [{
+      label: 'IAs conectadas',
+      icon: 'pi pi-sparkles',
+      command: () => this.router.navigate(['/ia/conectadas'])
+    }] : []),
     ...(this.authService.currentUser()?.tipoUsuario === 'ADMIN' ? [
       { separator: true },
       {
@@ -310,6 +340,10 @@ export class HeaderComponent implements OnInit {
   ]);
 
   constructor() {
+    effect(() => {
+      if (this.ehMestreDeAlgum()) untracked(() => this.iaApi.atualizarEstado());
+    });
+
     // Sair da tela com o guia aberto o fecha; a home tem o próprio diálogo.
     this.router.events.pipe(
       filter(e => e instanceof NavigationStart && this.guiaAqui()),

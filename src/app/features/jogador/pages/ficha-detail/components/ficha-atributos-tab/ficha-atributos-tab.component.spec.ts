@@ -97,15 +97,24 @@ describe('FichaAtributosTabComponent', () => {
     expect(texto()).not.toContain('a mais');
   });
 
-  it('a linha mostra o ajuste e a condição, e assim fecha com o total', async () => {
-    const { texto } = await montar({
-      atributos: [{ ...atributo(1, 'FOR'), total: 2 }, { ...atributo(2, 'VIG'), total: 3 }],
-      origens: [{ id: 2, configId: 2, nome: 'Atributo VIG', total: 3, origens: [
-        { origem: 'CONDICAO', nome: 'Excesso de peso', valor: -1, insolitus: false, formula: null, atributos: null },
-      ] }],
-    });
+  it('sem as origens, a linha mostra o ajuste, e assim fecha com o total', async () => {
+    const { texto } = await montar({ atributos: [{ ...atributo(1, 'FOR'), total: 2 }] });
     expect(texto()).toContain('base 3 · nível 1 · outros 0 · ajuste −2 · ímpeto');
-    expect(texto()).toContain('base 3 · nível 1 · outros 0 · condição −1 · ímpeto');
+  });
+
+  it('com as origens, uma linha só: nome, ímpeto e total; as parcelas ficam na conta', async () => {
+    const { container, texto } = await montar({ atributos: [atributo(1, 'FOR'), atributo(2, 'VIG')], origens: [] });
+    expect(texto()).toContain('Atributo FOR (FOR)');
+    expect(texto()).toContain('ímpeto 2,0');
+    expect(texto()).not.toContain('base 3');
+    expect(container.querySelectorAll('li')[0].querySelectorAll('.linha-secundaria')).toHaveLength(0);
+  });
+
+  it('com as origens, um "?" só, no título, explica o total e o ímpeto', async () => {
+    const { container } = await montar({ atributos: [atributo(1, 'FOR'), atributo(2, 'VIG')], origens: [] });
+    expect(container.querySelectorAll('li [data-ajuda]')).toHaveLength(0);
+    const chaves = [...container.querySelectorAll('[data-ajuda]')].map((e) => e.getAttribute('data-ajuda'));
+    expect(chaves).toEqual(['ficha.atributosComImpeto']);
   });
 });
 

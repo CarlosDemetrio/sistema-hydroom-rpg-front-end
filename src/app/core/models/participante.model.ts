@@ -14,6 +14,8 @@ export interface Participante {
   jogoId: number;
   usuarioId: number;
   nomeUsuario: string;
+  /** Própria (relativa) ou a do Google (absoluta); sem nenhuma, nula. */
+  fotoUrl?: string | null;
   role: RoleJogo;
   status: StatusParticipante;
   dataCriacao: string;

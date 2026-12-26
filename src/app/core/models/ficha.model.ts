@@ -84,6 +84,8 @@ export interface Ficha {
    * Presente apenas em fichas com isNpc=true.
    */
   visivelGlobalmente?: boolean;
+  /** Tags do NPC. Só o Mestre recebe: nula para o Jogador */
+  tags?: string[] | null;
   /**
    * Para o Jogador autenticado: indica se ele tem acesso granular aos stats do NPC.
    * Presente apenas quando o Jogador lista fichas e o NPC não é visível globalmente.
@@ -95,6 +97,21 @@ export interface Ficha {
   titulo?: string | null;
 }
 
+export interface DadoDeRenascimento {
+  id: number;
+  nome: string;
+  faces: number;
+}
+
+export interface Renascimento {
+  renascimentos: number;
+  ascensoes: number;
+  limiteRenascimentos: number;
+  limiteAscensoes: number;
+  dadoProspeccao: DadoDeRenascimento | null;
+  dadoAscensao: DadoDeRenascimento | null;
+}
+
 /**
  * Resumo calculado de uma ficha (GET /api/v1/fichas/{id}/resumo)
  *
@@ -103,6 +120,9 @@ export interface Ficha {
  * vida/essência cheia, o backend retorna o mesmo valor que vidaTotal/essenciaTotal.
  */
 export interface FichaResumo {
+  /** Nulo com a parte desligada e no NPC visto por jogador; servidor antigo não manda */
+  renascimento?: Renascimento | null;
+  numeroSorte?: number | null;
   id: number;
   nome: string;
   nivel: number;
@@ -121,6 +141,8 @@ export interface FichaResumo {
   /** Totais antes do corte em zero; servidor antigo não manda */
   vidaBruta?: number;
   essenciaBruta?: number | null;
+  /** Os próximos pontos distribuídos entram no atual; servidor antigo não manda */
+  pontosSomamNoAtual?: boolean | null;
   /** Pontos de vantagem disponíveis para gastar. Calculado pelo backend (Spec 012/T5). */
   pontosVantagemDisponiveis: number;
   /** Pontos de atributo disponíveis para distribuir. Calculado pelo backend (Spec 012/T5). */

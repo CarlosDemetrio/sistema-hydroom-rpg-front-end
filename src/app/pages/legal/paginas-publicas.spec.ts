@@ -41,6 +41,8 @@ describe('Páginas públicas (FE-86)', () => {
 
     expect(tela).toContain('as imagens continuam no cache do navegador');
     expect(tela).toContain('Se a sessão apenas vencer, nada disso é apagado');
+    expect(tela).toContain('vê o seu nome e a sua foto');
+    expect(tela).toContain('inclusive a foto de perfil');
     expect(tela).toContain('qualquer conta liberada vê o seu nome na lista de jogos');
     expect(tela).toContain('Se você pede para entrar em um jogo, o Mestre vê o seu nome');
   });

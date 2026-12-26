@@ -57,6 +57,17 @@ describe('PartesJogoService', () => {
     expect(servico().modoCusto(1)).toBe('POR_NIVEL');
   });
 
+  it('guarda se subir de nível recupera; sem o campo (servidor antigo), não', () => {
+    const partes = servico();
+    expect(partes.subirRecupera(1)).toBe(false);
+    ler(partes, { subirNivelRecupera: true });
+    expect(partes.subirRecupera(1)).toBe(true);
+    ler(partes, {});
+    expect(partes.subirRecupera(1)).toBe(false);
+    ler(partes, { subirNivelRecupera: true });
+    expect(servico().subirRecupera(1)).toBe(true);
+  });
+
   it('pedidos ao mesmo tempo viram um só; depois de respondido, pede de novo', () => {
     const partes = servico();
     let respostas = 0;
@@ -164,5 +175,19 @@ describe('PartesJogoService', () => {
     TestBed.tick();
     expect(partes.ligada('ESSENCIA')).toBe(true);
     expect(localStorage.getItem('regras:1')).toBeNull();
+  });
+
+  it('o dado dos testes: d20 sem resposta, o do jogo quando vem, nulo com a parte desligada', () => {
+    const partes = servico();
+    expect(partes.dadoDosTestes(1)).toBe(20);
+    ler(partes, { dadoTeste: 12 });
+    expect(partes.dadoDosTestes(1)).toBe(12);
+    ler(partes, { partes: { DADO_TESTE: false }, dadoTeste: 12 });
+    expect(partes.dadoDosTestes(1)).toBeNull();
+    ler(partes, { dadoTeste: null });
+    expect(partes.dadoDosTestes(1)).toBe(20);
+    ler(partes, { dadoTeste: 8 });
+    // Outra visita: vale o que ficou no aparelho
+    expect(servico().dadoDosTestes(1)).toBe(8);
   });
 });

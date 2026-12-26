@@ -28,6 +28,7 @@ import { MarkdownPipe } from '@shared/pipes/markdown.pipe';
 import { AnotacaoCardComponent } from '../anotacao-card/anotacao-card.component';
 import { ESTILOS_TEXTO, quemVe } from '../anotacao-card/anotacao-texto';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { RecargaDeConta } from '@core/services/dono-da-aba';
 
 type ModoDialog = 'criar' | 'editar';
 
@@ -350,6 +351,7 @@ const ESPERA_DO_ENVIO_MS = 20_000;
   ],
 })
 export class FichaAnotacoesTabComponent {
+  private readonly recarga = inject(RecargaDeConta);
   fichaId = input.required<number>();
   userRole = input.required<'MESTRE' | 'JOGADOR'>();
   userId = input.required<number>();
@@ -686,7 +688,7 @@ export class FichaAnotacoesTabComponent {
   }
 
   protected avisarAoSair(evento: Event): void {
-    if (this.temTextoNaoSalvo()) evento.preventDefault();
+    if (!this.recarga.emCurso && this.temTextoNaoSalvo()) evento.preventDefault();
   }
 
   private temTextoNaoSalvo(): boolean {

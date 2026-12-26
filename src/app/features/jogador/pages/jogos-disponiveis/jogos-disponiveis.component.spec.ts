@@ -13,6 +13,8 @@ import { JogosDisponiveisComponent } from './jogos-disponiveis.component';
 import { JogoPublico, JogosPublicosService } from './jogos-publicos.service';
 import { JogosApiService } from '@core/services/api/jogos-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
+import { ContextService } from '@core/services/context.service';
+import { AuthService } from '@services/auth.service';
 import { ParticipanteBusinessService } from '@core/services/business/participante-business.service';
 import { ToastService } from '@services/toast.service';
 import { JogoResumo } from '@core/models/jogo.model';
@@ -64,6 +66,9 @@ async function montar(opcoes: Opcoes = {}) {
   };
   const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
   const router = { navigate: vi.fn() };
+  const auth = { getUserInfo: vi.fn(() => of({})), currentUser: () => null, saiu: () => false };
+  const opcao = { key: '7-JOGADOR', type: 'JOGADOR', jogoId: 7 };
+  const contexto = { contextOptions: () => [opcao], selecionar: vi.fn() };
   const jogo = { currentGameId: signal(jogoAtual), selectGame: vi.fn(), jogoPerdido: signal<number | null>(opcoes.perdido ?? null) };
 
   const resultado = await render(JogosDisponiveisComponent, {
@@ -80,6 +85,8 @@ async function montar(opcoes: Opcoes = {}) {
       { provide: CurrentGameService, useValue: jogo },
       { provide: ToastService, useValue: toast },
       { provide: Router, useValue: router },
+      { provide: AuthService, useValue: auth },
+      { provide: ContextService, useValue: contexto },
     ],
   });
   const atualizar = () => resultado.fixture.detectChanges();
@@ -87,7 +94,7 @@ async function montar(opcoes: Opcoes = {}) {
     fireEvent.click(screen.getByRole('button', { name: nome }));
     atualizar();
   };
-  return { ...resultado, api, publicos, participantes, toast, router, jogo, atualizar, tocar };
+  return { ...resultado, api, publicos, participantes, toast, router, jogo, auth, contexto, opcao, atualizar, tocar };
 }
 
 describe('JogosDisponiveisComponent', () => {
@@ -134,7 +141,7 @@ describe('JogosDisponiveisComponent', () => {
     expect(screen.getByText('Aguardando o Mestre')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Pedir para entrar' })).toBeNull();
     expect(tela.toast.success).toHaveBeenCalledWith(
-      'Pedido enviado ao Mestre Rita. O jogo agora está em Meus jogos, no alto da tela.',
+      'Pedido enviado ao Mestre Rita.', undefined, undefined, 'rodape',
     );
   });
 
@@ -453,5 +460,85 @@ describe('JogosDisponiveisComponent', () => {
 
     expect(screen.getByText('Mesa 1')).toBeTruthy();
     expect(campo().value).toBe('');
+  });
+
+  describe('jogo de entrada direta (FE-160)', () => {
+    const direto: JogoPublico = { ...aberto, entradaComAprovacao: false };
+    const meuDireto: JogoResumo = { ...meuJogo, id: 7, nome: aberto.nome, entradaComAprovacao: false };
+
+    it('"Entrar no jogo" entra, atualiza a pessoa e o seletor, e só então abre', async () => {
+      const tela = await montar({ abertos: [direto] });
+      tela.participantes.solicitarParticipacao.mockReturnValue(of({ status: 'APROVADO' }));
+
+      tela.tocar(/Entrar no jogo/);
+
+      expect(tela.participantes.solicitarParticipacao).toHaveBeenCalledWith(7);
+      expect(tela.auth.getUserInfo).toHaveBeenCalled();
+      expect(tela.contexto.selecionar).toHaveBeenCalledWith(tela.opcao);
+      expect(tela.router.navigate).toHaveBeenCalledWith(['/jogador/fichas']);
+      expect(tela.auth.getUserInfo.mock.invocationCallOrder[0])
+        .toBeLessThan(tela.router.navigate.mock.invocationCallOrder[0]);
+    });
+
+    it('se o servidor responder PENDENTE, mostra o pedido enviado e não navega', async () => {
+      const tela = await montar({ abertos: [direto] });
+      pedidoGravado(tela);
+
+      tela.tocar(/Entrar no jogo/);
+
+      expect(screen.getByText('Aguardando o Mestre')).toBeTruthy();
+      expect(tela.router.navigate).not.toHaveBeenCalled();
+    });
+
+    it.each([['com a chave ligada', true], ['em servidor antigo, sem o campo', undefined]])(
+      '%s, continua "Pedir para entrar"', async (_caso, entradaComAprovacao) => {
+        await montar({ abertos: [{ ...aberto, entradaComAprovacao }] });
+
+        expect(screen.getByRole('button', { name: /Pedir para entrar/ })).toBeTruthy();
+        expect(screen.queryByRole('button', { name: /Entrar no jogo/ })).toBeNull();
+      });
+
+    it('toque duplo envia uma vez', async () => {
+      const tela = await montar({ abertos: [direto] });
+      tela.participantes.solicitarParticipacao.mockReturnValue(new Subject());
+
+      const botao = screen.getByRole('button', { name: /Entrar no jogo/ });
+      fireEvent.click(botao);
+      fireEvent.click(botao);
+
+      expect(tela.participantes.solicitarParticipacao).toHaveBeenCalledTimes(1);
+    });
+
+    it('recusa do servidor (banido): não navega e relê a situação', async () => {
+      const tela = await montar({ abertos: [direto] });
+      tela.participantes.solicitarParticipacao.mockReturnValue(throwError(() => ({ status: 403 })));
+
+      tela.tocar(/Entrar no jogo/);
+
+      expect(tela.router.navigate).not.toHaveBeenCalled();
+      expect(tela.api.listJogos.mock.calls.length).toBeGreaterThan(1);
+    });
+
+    it.each(['PENDENTE', 'REJEITADO'] as const)('pedido %s em Meus jogos mostra "Entrar no jogo"', async (status) => {
+      const tela = await montar({ meus: [meuDireto], status });
+      tela.participantes.solicitarParticipacao.mockReturnValue(of({ status: 'APROVADO' }));
+
+      tela.tocar(/Entrar no jogo/);
+
+      expect(tela.router.navigate).toHaveBeenCalledWith(['/jogador/fichas']);
+    });
+
+    it('pedido pendente sem o campo continua aguardando o Mestre', async () => {
+      await montar({ meus: [{ ...meuDireto, entradaComAprovacao: undefined }], status: 'PENDENTE' });
+
+      expect(screen.getByText('Aguardando o Mestre')).toBeTruthy();
+      expect(screen.queryByRole('button', { name: /Entrar no jogo/ })).toBeNull();
+    });
+
+    it('banido não ganha o botão', async () => {
+      await montar({ meus: [meuDireto], status: 'BANIDO' });
+
+      expect(screen.queryByRole('button', { name: /Entrar no jogo/ })).toBeNull();
+    });
   });
 });

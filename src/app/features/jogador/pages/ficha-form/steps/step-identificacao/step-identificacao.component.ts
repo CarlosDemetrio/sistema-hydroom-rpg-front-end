@@ -33,6 +33,7 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { EfeitosEscolhaComponent } from '../efeitos-escolha/efeitos-escolha.component';
 import { FormPasso1 } from '../../ficha-wizard.types';
 import { AparenciaCamposComponent } from './aparencia-campos.component';
+import { DetalheCadastroComponent } from '@shared/components/detalhe-cadastro/detalhe-cadastro.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 type Referencia = 'raca' | 'classe' | 'genero' | 'indole' | 'presenca';
@@ -79,6 +80,7 @@ const juntar = (nomes: string[]) =>
     AjudaComponent,
     AparenciaCamposComponent,
     EfeitosEscolhaComponent,
+    DetalheCadastroComponent,
   ],
   styles: `
     /* O botão de abrir a descrição não é um .p-button: fora da regra global de toque */
@@ -206,6 +208,9 @@ const juntar = (nomes: string[]) =>
           @if (excluidos().has('raca')) {
             <p-message severity="warn" variant="simple" size="small">{{ avisos.raca }}</p-message>
           }
+          @if (racaEscolhida(); as r) {
+            <app-detalhe-cadastro class="mt-2" [nome]="r.nome" [imagem]="r.imagem" [descricao]="r.descricao" />
+          }
           <app-efeitos-escolha [raca]="racaEscolhida()" [nivelFicha]="nivelFicha()" />
         </div>
 
@@ -243,6 +248,9 @@ const juntar = (nomes: string[]) =>
               Nenhuma classe permitida para esta raça.
               {{ isMestre() ? 'Ajuste as classes da raça.' : 'Fale com o Mestre.' }}
             </p-message>
+          }
+          @if (classeEscolhida(); as c) {
+            <app-detalhe-cadastro class="mt-2" [nome]="c.nome" [descricao]="c.descricao" />
           }
           <app-efeitos-escolha [classe]="classeEscolhida()" [nivelFicha]="nivelFicha()" />
         </div>

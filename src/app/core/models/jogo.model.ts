@@ -23,6 +23,8 @@ export interface JogoResumo {
   /** Array para suporte a dual role (Mestre + Jogador no mesmo jogo); fallback para [meuRole] */
   meuRoles?: string[];
   criadoEm?: string;
+  /** Falso: conta liberada entra direto. Ausente em servidor antigo. */
+  entradaComAprovacao?: boolean;
 }
 
 /**

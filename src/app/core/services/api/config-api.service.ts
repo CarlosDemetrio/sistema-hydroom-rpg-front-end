@@ -65,12 +65,33 @@ import { environment } from '@env/environment';
  * Operações CRUD completas por tipo + reordenação batch (/reordenar).
  * Apenas MESTRE pode criar/editar/deletar. MESTRE e JOGADOR podem listar.
  */
+import { CadastroComImagem, ImagemCadastro } from '@core/models/imagem-cadastro.model';
+
 @Injectable({ providedIn: 'root' })
 export class ConfigApiService {
   private http = inject(HttpClient);
   private configUrl = `${environment.apiUrl}/configuracoes`;
   /** Rotas `${this.jogosUrl}/...` não têm `/v1`, mas em produção a API fica em outro host */
   private jogosUrl = `${environment.apiUrl.replace(/\/v1$/, '')}/jogos`;
+
+  // ===== Imagem de raça e de item =====
+
+  /** POST /api/v1/configuracoes/{racas|itens}/{id}/imagem. O Content-Type fica com o navegador */
+  enviarImagem(
+    cadastro: CadastroComImagem,
+    id: number,
+    imagem: { arquivo: File; miniatura?: File },
+    context?: HttpContext,
+  ): Observable<ImagemCadastro> {
+    const formData = new FormData();
+    formData.append('arquivo', imagem.arquivo);
+    if (imagem.miniatura) formData.append('miniatura', imagem.miniatura);
+    return this.http.post<ImagemCadastro>(`${this.configUrl}/${cadastro}/${id}/imagem`, formData, { context });
+  }
+
+  tirarImagem(cadastro: CadastroComImagem, id: number, context?: HttpContext): Observable<void> {
+    return this.http.delete<void>(`${this.configUrl}/${cadastro}/${id}/imagem`, { context });
+  }
 
   private readonly store = inject(ConfigStore);
   private readonly injector = inject(Injector);

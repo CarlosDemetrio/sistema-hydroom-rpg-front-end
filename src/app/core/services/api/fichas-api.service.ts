@@ -120,6 +120,14 @@ export class FichasApiService {
   }
 
   /**
+   * PUT /api/v1/fichas/{id}/tags
+   * Troca as tags de um NPC (apenas MESTRE). Lista vazia limpa.
+   */
+  atualizarTags(fichaId: number, tags: string[], context?: HttpContext): Observable<Ficha> {
+    return this.http.put<Ficha>(`${this.baseUrl}/fichas/${fichaId}/tags`, { tags }, { context });
+  }
+
+  /**
    * GET /api/v1/fichas/{id}
    * Busca ficha por ID.
    */
@@ -315,6 +323,13 @@ export class FichasApiService {
    */
   atualizarAptidoes(fichaId: number, dto: AtualizarAptidaoDto[]): Observable<FichaAptidaoResponse[]> {
     return this.http.put<FichaAptidaoResponse[]>(`${this.baseUrl}/fichas/${fichaId}/aptidoes`, dto);
+  }
+
+  /** Nulo tira o número. O erro fica com quem chamou */
+  definirNumeroSorte(fichaId: number, numero: number | null): Observable<FichaResumo> {
+    return this.http.put<FichaResumo>(`${this.baseUrl}/fichas/${fichaId}/numero-sorte`, { numero }, {
+      context: new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true),
+    });
   }
 
   // ==================== AJUSTES DO MESTRE ====================

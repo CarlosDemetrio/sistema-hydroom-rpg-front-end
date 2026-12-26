@@ -29,6 +29,14 @@ import { BaseConfigComponent } from '@shared/components/base-config/base-config.
 import { ConfigLoadState } from '@shared/components/base-config/config-load-state.service';
 import { TABELA_EM_CARTOES } from '@shared/styles/tabela-em-cartoes.styles';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { AuthService } from '@services/auth.service';
+import { Agrupamento, ehGrupo, registrosNaTela, trilhaDaLinha } from '@shared/tags/agrupar';
+import { CabecalhoGrupoComponent } from '@shared/tags/cabecalho-grupo.component';
+import { CampoTagsComponent } from '@shared/tags/campo-tags.component';
+import { FiltroTagsComponent } from '@shared/tags/filtro-tags.component';
+import { achaPorTag, tagsUsadas, temTodas, textoDasTags } from '@shared/tags/tags';
+import { CampoImagemComponent } from '@shared/components/campo-imagem/campo-imagem.component';
+import { ImagemCadastro } from '@core/models/imagem-cadastro.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ItemConfigService } from '@core/services/business/config/item-config.service';
 import {
@@ -75,12 +83,15 @@ interface SelectOption {
  *
  * Endpoint: /api/v1/configuracoes/itens
  */
+import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
+
 @Component({
   selector: 'app-itens-config',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     VOLTAR_FECHA,
+    DetalheGavetaComponent,
     AjudaComponent,
     FormsModule,
     ReactiveFormsModule,
@@ -100,6 +111,10 @@ interface SelectOption {
     TooltipModule,
     MessageModule,
     RouterLink,
+    CampoImagemComponent,
+    CampoTagsComponent,
+    FiltroTagsComponent,
+    CabecalhoGrupoComponent,
   ],
   providers: [ConfirmationService],
   styles: [
@@ -127,6 +142,8 @@ interface SelectOption {
   `,
   ],
   template: `
+      <div class="flex align-items-start">
+      <div class="min-w-0" style="flex: 1000 1 0%">
 
 
       @if (!hasGame()) {
@@ -189,11 +206,14 @@ interface SelectOption {
           <input
             pInputText
             [(ngModel)]="filtroBusca"
-            placeholder="Buscar por nome..."
-            aria-label="Buscar item por nome"
+            placeholder="Buscar por nome ou tag..."
+            aria-label="Buscar item por nome ou tag"
             (input)="aplicarFiltros()"
             class="w-full md:w-14rem"
           />
+          <app-filtro-tags class="w-full md:w-30rem" [opcoes]="tagsDoJogo()" [selecionadas]="filtroTags"
+            (mudou)="mudarFiltroTags($event)" [agrupado]="agrupado()" [total]="itensFiltrados().length"
+            (agrupar)="agrupamento.ligar($event)" />
           @if (filtroAtivo()) {
             @if (!tela.celular()) {
               <p-button
@@ -237,10 +257,13 @@ interface SelectOption {
       <!-- Tabela -->
       @if (!carga.erro()) {
         <p-table
-          [value]="itensFiltrados()"
+          [value]="linhas()"
+          [rowTrackBy]="trilhaDaLinha"
           [loading]="loadingTable() || carga.carregando()"
-          [paginator]="itensFiltrados().length > 10"
-          [rows]="10"
+          [paginator]="!agrupado() && itensFiltrados().length > 10"
+          [rows]="linhasPorPagina()"
+          [first]="primeiraLinha()"
+          (onPage)="primeiraLinha.set($event.first); linhasPorPagina.set($event.rows)"
           [rowsPerPageOptions]="[10, 25, 50]"
           styleClass="p-datatable-sm"
         >
@@ -258,7 +281,14 @@ interface SelectOption {
             </tr>
           </ng-template>
           <ng-template #body let-item>
-            <tr>
+            @if (ehGrupo(item)) {
+              <tr>
+                <td colspan="7">
+                  <app-cabecalho-grupo [grupo]="item" (alternar)="agrupamento.alternar($event)" />
+                </td>
+              </tr>
+            } @else {
+            <tr [class.p-datatable-row-selected]="item.id === detalheId()" [attr.aria-current]="item.id === detalheId() ? 'true' : null">
               <td data-label="Raridade">
                 <div class="flex align-items-center gap-2">
                   <div
@@ -268,7 +298,22 @@ interface SelectOption {
                   <span class="text-sm font-semibold">{{ item.raridadeNome }}</span>
                 </div>
               </td>
-              <td class="font-semibold" data-label="Nome">{{ item.nome }}</td>
+              <td class="font-semibold" data-label="Nome">
+                <div class="flex-1 min-w-0" style="overflow-wrap: anywhere">
+                  <button
+                    type="button"
+                    class="block w-full bg-transparent border-none p-0 text-left cursor-pointer"
+                    style="font: inherit; color: inherit; min-height: 48px"
+                    [attr.aria-label]="'Detalhes de ' + item.nome"
+                    (click)="abrirDetalheDoItem(item)"
+                  >
+                    {{ item.nome }}&nbsp;<i class="pi pi-angle-right text-sm" aria-hidden="true"></i>
+                  </button>
+                  @if (item.tags?.length) {
+                    <span class="block text-sm font-normal text-color-secondary">{{ textoDasTags(item.tags) }}</span>
+                  }
+                </div>
+              </td>
               <td data-label="Tipo">
                 <p-tag
                   [value]="getCategoriaLabel(item.categoria)"
@@ -307,6 +352,7 @@ interface SelectOption {
                 </div>
               </td>
             </tr>
+            }
           </ng-template>
           <ng-template #emptymessage>
             <tr>
@@ -340,6 +386,22 @@ interface SelectOption {
         </p-table>
       }
 
+
+      </div>
+      <app-detalhe-gaveta
+        [editando]="dialogVisible()"
+        tipo="item"
+        [jogoId]="currentGameId()"
+        [linhas]="detalheAberto()?.linhas ?? []"
+        [itens]="items()"
+        [indice]="detalheAberto()?.indice ?? null"
+        [podeEditar]="true"
+        [moeda]="nomeMoeda()"
+        (indiceMudou)="irNoDetalhe($event)"
+        (editar)="editItem($event)"
+        (fechou)="fecharDetalhe()"
+      />
+      </div>
 
     @if (tela.celular() && hasGame() && !carga.erro()) {
       <app-barra-acoes [principal]="acaoNovo" [mais]="maisAcoes()" />
@@ -579,6 +641,24 @@ interface SelectOption {
                     [autoResize]="true"
                   ></textarea>
                 </div>
+
+                <app-campo-tags inputId="item-tags" formControlName="tags" [sugestoes]="tagsDoJogo()"
+                  ajudaTexto="Os jogadores também veem. Não escreva segredos." />
+
+                <!-- Imagem: envia na hora, fora do formulário -->
+                <!-- Fechar não destrói o conteúdo do diálogo: é este @if que solta o campo -->
+                @if (editMode() && dialogVisible()) {
+                  <app-campo-imagem
+                    cadastro="itens"
+                    [idDoCadastro]="currentEditId()!"
+                    [nome]="nomeDoItem()"
+                    [imagem]="imagemDoItem()"
+                    (mudou)="aoMudarImagem(currentEditId()!, $event)"
+                    [entregarDepois]="imagemChegou"
+                  />
+                } @else if (!editMode()) {
+                  <small class="text-color-secondary">Depois de criar, abra o item para pôr uma imagem.</small>
+                }
 
               </div>
 
@@ -899,6 +979,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
   protected override service = inject(ItemConfigService);
   private readonly configApi = inject(ConfigApiService);
   private readonly partes = inject(PartesJogoService);
+  private readonly authService = inject(AuthService);
   /** Campo escondido continua no formulário: salvar mantém o valor gravado */
   protected comPeso = computed(() => this.partes.ligada('PESO_CARGA', this.currentGameId()));
   protected comDesgaste = computed(() => this.partes.ligada('DURABILIDADE', this.currentGameId()));
@@ -981,11 +1062,17 @@ export class ItensConfigComponent extends BaseConfigComponent<
   protected filtroRaridadeId: number | null = null;
   protected filtroCategoria: CategoriaItem | null = null;
   protected filtroBusca = '';
+  protected filtroTags: string[] = [];
+  protected readonly textoDasTags = textoDasTags;
+  protected readonly ehGrupo = ehGrupo;
+  readonly agrupamento = new Agrupamento('itens', () => `${this.authService.currentUser()?.id}:${this.currentGameId()}`);
+  protected readonly tagsDoJogo = computed(() => tagsUsadas(this.items()));
   protected readonly filtrosAplicados = signal<{
     raridadeId: number | null;
     categoria: CategoriaItem | null;
     busca: string;
-  }>({ raridadeId: null, categoria: null, busca: '' });
+    tags: string[];
+  }>({ raridadeId: null, categoria: null, busca: '', tags: [] });
 
   // ---- Formulário de novo efeito ----
   protected novoEfeitoTipo = signal<TipoItemEfeito | null>(null);
@@ -1084,7 +1171,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
 
   protected readonly filtroAtivo = computed(() => {
     const f = this.filtrosAplicados();
-    return f.raridadeId != null || f.categoria != null || f.busca !== '';
+    return f.raridadeId != null || f.categoria != null || f.busca !== '' || f.tags.length > 0;
   });
 
   protected readonly itensFiltrados = computed(() => {
@@ -1092,10 +1179,17 @@ export class ItensConfigComponent extends BaseConfigComponent<
     return this.items().filter((item) => {
       if (f.raridadeId != null && item.raridadeId !== f.raridadeId) return false;
       if (f.categoria != null && item.categoria !== f.categoria) return false;
-      if (f.busca && !item.nome.toLowerCase().includes(f.busca.toLowerCase())) return false;
+      if (f.busca && !item.nome.toLowerCase().includes(f.busca.toLowerCase()) && !achaPorTag(item, f.busca)) return false;
+      if (!temTodas(item, f.tags)) return false;
       return true;
     });
   });
+
+  protected readonly trilhaDaLinha = trilhaDaLinha;
+  protected readonly agrupado = computed(() => this.agrupamento.ligado() && this.tagsDoJogo().length > 0);
+  protected readonly linhas = computed(() =>
+    this.agrupado() ? this.agrupamento.linhas(this.itensFiltrados()) : this.itensFiltrados(),
+  );
 
   protected readonly podeAdicionarEfeito = computed(() => {
     const tipo = this.novoEfeitoTipo();
@@ -1137,6 +1231,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
       propriedades:  [''],
       descricao:     ['', [Validators.maxLength(2000)]],
       ordemExibicao: [null, [Validators.min(1)]],
+      tags:          [[]],
     });
   }
 
@@ -1178,6 +1273,19 @@ export class ItensConfigComponent extends BaseConfigComponent<
     this.limparFiltros();
   }
 
+  protected readonly imagemDoItem = signal<ImagemCadastro | null>(null);
+  /** O nome salvo, para a confirmação: o do formulário pode estar sendo digitado */
+  protected readonly nomeDoItem = signal('');
+
+  /** A imagem já foi salva no servidor: só a tela acompanha, sem mexer no formulário */
+  protected aoMudarImagem(itemId: number, imagem: ImagemCadastro | null): void {
+    this.items.update((itens) => itens.map((i) => (i.id === itemId ? { ...i, imagem } : i)));
+    if (this.currentEditId() === itemId) this.imagemDoItem.set(imagem);
+  }
+
+  protected readonly imagemChegou = (itemId: number, imagem: ImagemCadastro | null) =>
+    this.aoMudarImagem(itemId, imagem);
+
   // ---- openDialog ----
 
   override openDialog(): void {
@@ -1187,9 +1295,26 @@ export class ItensConfigComponent extends BaseConfigComponent<
     this.activeTab.set('dados');
     this.efeitos.set([]);
     this.requisitos.set([]);
-    this.form.reset({ nivelMinimo: 1, peso: 0, ordemExibicao: this.proximaOrdem() });
+    this.form.reset({ nivelMinimo: 1, peso: 0, ordemExibicao: this.proximaOrdem(), tags: [] });
     this.raridadeSelecionadaId.set(null);
+    this.imagemDoItem.set(null);
+    this.nomeDoItem.set('');
     this.dialogVisible.set(true);
+  }
+
+  protected readonly linhasPorPagina = signal(10);
+  protected readonly primeiraLinha = signal(0);
+
+  /** "Próximo" no detalhe atravessa páginas: a lista vai junto */
+  override irNoDetalhe(indice: number): void {
+    super.irNoDetalhe(indice);
+    const posicao = this.itensFiltrados().findIndex((item) => item.id === this.detalheId());
+    if (posicao >= 0) this.primeiraLinha.set(posicao - (posicao % this.linhasPorPagina()));
+  }
+
+  protected abrirDetalheDoItem(item: ItemConfigResumo): void {
+    const linhas = this.agrupado() ? registrosNaTela<ItemConfigResumo>(this.linhas()) : [...this.itensFiltrados()];
+    this.abrirDetalhe({ linhas, indice: linhas.findIndex((linha) => linha.id === item.id) });
   }
 
   protected editItem(item: ItemConfigResumo): void {
@@ -1217,8 +1342,11 @@ export class ItensConfigComponent extends BaseConfigComponent<
             propriedades:  full.propriedades,
             descricao:     full.descricao,
             ordemExibicao: full.ordemExibicao,
+            tags:          full.tags ?? [],
           });
           this.raridadeSelecionadaId.set(full.raridadeId);
+          this.imagemDoItem.set(full.imagem ?? null);
+          this.nomeDoItem.set(full.nome);
           this.dialogVisible.set(true);
         },
         error: () => this.loadingTable.set(false),
@@ -1464,14 +1592,21 @@ export class ItensConfigComponent extends BaseConfigComponent<
       raridadeId: this.filtroRaridadeId,
       categoria:  this.filtroCategoria,
       busca:      this.filtroBusca,
+      tags:       this.filtroTags,
     });
+  }
+
+  protected mudarFiltroTags(tags: string[]): void {
+    this.filtroTags = tags;
+    this.aplicarFiltros();
   }
 
   protected limparFiltros(): void {
     this.filtroRaridadeId = null;
     this.filtroCategoria = null;
     this.filtroBusca = '';
-    this.filtrosAplicados.set({ raridadeId: null, categoria: null, busca: '' });
+    this.filtroTags = [];
+    this.filtrosAplicados.set({ raridadeId: null, categoria: null, busca: '', tags: [] });
   }
 
   // ===== Helpers de display =====

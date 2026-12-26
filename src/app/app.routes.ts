@@ -24,8 +24,8 @@ const sairDoMural = (tela: MuralPaginaComponent) => tela.podeSair();
 export const CONFIG_ROUTES: Routes = [
   {
     path: '',
-    redirectTo: 'atributos',
-    pathMatch: 'full'
+    pathMatch: 'full',
+    loadComponent: () => import('./features/mestre/pages/config/config-inicio.component').then(m => m.ConfigInicioComponent)
   },
   {
     path: 'regras',
@@ -185,6 +185,22 @@ export const routes: Routes = [
         canActivate: [parteGuard],
         data: { parte: 'ROLAR_DADOS' },
         loadComponent: () => import('./features/dados/dados.component').then(m => m.DadosComponent)
+      },
+      // Fora do currentGameGuard: a lista junta as IAs de todos os jogos da pessoa
+      {
+        path: 'ia/conectadas',
+        loadComponent: () => import('./features/ia/ias-conectadas.component').then(m => m.IasConectadasComponent)
+      },
+      // É o link que a IA dá: a proposta pode ser de outro jogo, e quem confere o Mestre é o servidor
+      {
+        path: 'ia/propostas/:id',
+        loadComponent: () => import('./features/ia/proposta-ia.component').then(m => m.PropostaIaComponent)
+      },
+      {
+        path: 'ia/propostas',
+        canActivate: [currentGameGuard],
+        data: { roles: ['MESTRE'] },
+        loadComponent: () => import('./features/ia/propostas-ia.component').then(m => m.PropostasIaComponent)
       },
 
       // Valem para o papel do cadastro, com qualquer jogo atual ou nenhum:
@@ -358,6 +374,10 @@ export const routes: Routes = [
               import('./features/admin/pages/usuarios/admin-usuarios.component').then(
                 m => m.AdminUsuariosComponent,
               ),
+          },
+          {
+            path: 'ia',
+            loadComponent: () => import('./features/admin/pages/ia/admin-ia.component').then(m => m.AdminIaComponent),
           },
         ],
       },

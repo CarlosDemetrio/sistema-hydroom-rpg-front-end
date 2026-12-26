@@ -1,0 +1,165 @@
+import { TestBed } from '@angular/core/testing';
+import { ComponentFixture } from '@angular/core/testing';
+import { signal } from '@angular/core';
+
+import type { DadoRolado } from '@core/calculo/sorteio';
+import { ThemeService } from '@services/theme.service';
+import { MesaDeDadosComponent } from './mesa-de-dados.component';
+
+const falso = vi.hoisted(() => ({
+  tem3d: true,
+  semArquivo: false,
+  mesas: 0,
+  rolar: vi.fn(),
+  pular: vi.fn(),
+  fecha: vi.fn(),
+}));
+
+vi.mock('./desenho-dados', () => ({
+  get TEM_3D() {
+    if (falso.semArquivo) throw new Error('arquivo não baixou');
+    return falso.tem3d;
+  },
+  MesaA: class {
+    constructor() { falso.mesas++; }
+    rolar = falso.rolar;
+    pular = falso.pular;
+    fecha = falso.fecha;
+  },
+}));
+
+const dado = (faces: number, valor = 1): DadoRolado => ({ faces, valor, fora: false });
+
+describe('MesaDeDadosComponent', () => {
+  let fixture: ComponentFixture<MesaDeDadosComponent>;
+  let mesa: MesaDeDadosComponent;
+  const temaId = signal('escama');
+  let reduzido = false;
+  const vibrar = vi.fn();
+
+  beforeEach(() => {
+    Object.assign(falso, { tem3d: true, semArquivo: false, mesas: 0 });
+    for (const f of [falso.rolar, falso.pular, falso.fecha, vibrar]) f.mockReset();
+    falso.rolar.mockResolvedValue(undefined);
+    reduzido = false;
+    temaId.set('escama');
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: reduzido && q.includes('reduced-motion') }));
+    Object.defineProperty(navigator, 'vibrate', { value: vibrar, configurable: true });
+    TestBed.configureTestingModule({
+      providers: [{ provide: ThemeService, useValue: { temaId, isDarkMode: signal(true) } }],
+    });
+    fixture = TestBed.createComponent(MesaDeDadosComponent);
+    fixture.detectChanges();
+    mesa = fixture.componentInstance;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it('passa os números exatamente como foram sorteados e vibra no fim', async () => {
+    const dados = [dado(20, 17), dado(100, 100), dado(10, 10)];
+    await mesa.rolar(dados);
+    expect(falso.rolar).toHaveBeenCalledWith(dados, 'escama', false);
+    expect(vibrar).toHaveBeenCalledWith(12);
+    expect(mesa.rolando).toBe(false);
+  });
+
+  it('usa a mesma mesa em duas rolagens', async () => {
+    await mesa.rolar([dado(6)]);
+    await mesa.rolar([dado(8)]);
+    expect(falso.mesas).toBe(1);
+    expect(falso.rolar).toHaveBeenCalledTimes(2);
+  });
+
+  it('com movimento reduzido pede o resultado direto, sem vibrar', async () => {
+    reduzido = true;
+    await mesa.rolar([dado(6)]);
+    expect(falso.rolar.mock.calls[0][2]).toBe(true);
+    expect(vibrar).not.toHaveBeenCalled();
+  });
+
+  it('resolve sem desenhar quando não há WebGL2', async () => {
+    falso.tem3d = false;
+    await mesa.rolar([dado(6)]);
+    expect(falso.mesas).toBe(0);
+  });
+
+  it('resolve quando o arquivo não baixa', async () => {
+    falso.semArquivo = true;
+    await mesa.rolar([dado(6)]);
+    expect(falso.mesas).toBe(0);
+    expect(mesa.rolando).toBe(false);
+  });
+
+  it('resolve quando a biblioteca dá erro', async () => {
+    falso.rolar.mockRejectedValue(new Error('quebrou'));
+    await mesa.rolar([dado(6)]);
+    expect(mesa.rolando).toBe(false);
+  });
+
+  it('não desenha 13 peças (d100 conta duas) nem um d37, e limpa a mesa', async () => {
+    await mesa.rolar([dado(6)]);
+    await mesa.rolar([...Array.from({ length: 11 }, () => dado(6)), dado(100)]);
+    await mesa.rolar([dado(6), dado(37)]);
+    expect(falso.rolar).toHaveBeenCalledTimes(1);
+    expect(falso.fecha).toHaveBeenCalledTimes(2);
+  });
+
+  it('desenha 12 peças', async () => {
+    await mesa.rolar([...Array.from({ length: 10 }, () => dado(6)), dado(100)]);
+    expect(falso.rolar).toHaveBeenCalledTimes(1);
+  });
+
+  it('pular durante o download resolve já, e o dado aparece parado quando chega', async () => {
+    const promessa = mesa.rolar([dado(6)]);
+    mesa.pular();
+    expect(mesa.rolando).toBe(false);
+    await promessa;
+    await vi.waitFor(() => expect(falso.rolar).toHaveBeenCalled());
+    expect(falso.rolar.mock.calls[0][2]).toBe(true);
+    expect(vibrar).not.toHaveBeenCalled();
+  });
+
+  it('resolve depois de 4 segundos mesmo que o desenho nunca termine', async () => {
+    falso.rolar.mockReturnValue(new Promise(() => undefined));
+    vi.useFakeTimers();
+    let resolvido = false;
+    void mesa.rolar([dado(6)]).then(() => { resolvido = true; });
+    await vi.advanceTimersByTimeAsync(3999);
+    expect(resolvido).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(resolvido).toBe(true);
+    expect(mesa.rolando).toBe(false);
+  });
+
+  it('resolve ao ser destruída no meio e fecha o desenho', async () => {
+    falso.rolar.mockReturnValue(new Promise(() => undefined));
+    const promessa = mesa.rolar([dado(6)]);
+    await vi.waitFor(() => expect(falso.rolar).toHaveBeenCalled());
+    fixture.destroy();
+    await promessa;
+    expect(falso.fecha).toHaveBeenCalled();
+  });
+
+  it('resolve quando a aba do navegador some', async () => {
+    falso.rolar.mockReturnValue(new Promise(() => undefined));
+    const promessa = mesa.rolar([dado(6)]);
+    await vi.waitFor(() => expect(falso.rolar).toHaveBeenCalled());
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await promessa;
+    expect(falso.pular).toHaveBeenCalled();
+    vi.restoreAllMocks();
+  });
+
+  it('redesenha parado, com o mesmo número, quando o tema muda', async () => {
+    const dados = [dado(20, 7)];
+    await mesa.rolar(dados);
+    temaId.set('runa');
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(falso.rolar).toHaveBeenCalledTimes(2));
+    expect(falso.rolar.mock.calls[1]).toEqual([dados, 'runa', true]);
+  });
+});

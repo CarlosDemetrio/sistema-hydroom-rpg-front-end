@@ -1,31 +1,152 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import {
+  ChangeDetectionStrategy, Component, ElementRef, NgZone, OnDestroy, OnInit, ViewChild, effect, inject, untracked,
+} from '@angular/core';
 
 import type { DadoRolado } from '@core/calculo/sorteio';
+import { ThemeService } from '@services/theme.service';
+import type { MesaA } from './desenho-dados';
+
+const PRAZO_MS = 4000;
+const PECAS_MAXIMAS = 12;
+const DESENHAVEIS = [2, 4, 6, 8, 10, 12, 20, 100];
+
+/** Ou a jogada inteira cabe na mesa, ou nada: nunca só parte dos dados. O d100 são duas peças. */
+function cabe(dados: DadoRolado[]): boolean {
+  const pecas = dados.reduce((s, d) => s + (d.faces === 100 ? 2 : 1), 0);
+  return pecas <= PECAS_MAXIMAS && dados.every((d) => DESENHAVEIS.includes(d.faces));
+}
+
+interface Lance { dados: DadoRolado[]; direto: boolean }
 
 /**
- * Onde a animação dos dados se encaixa. Recebe os dados já sorteados (não sorteia nada) e
- * resolve quando terminou. Ainda não há desenho: termina na hora.
+ * A mesa da animação. Recebe os dados já sorteados e avisa quando terminou: a promessa
+ * sempre resolve, com ou sem desenho.
  */
 @Component({
   selector: 'app-mesa-de-dados',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: '',
-  styles: ':host { display: contents; }',
+  host: { '(document:visibilitychange)': 'aoEsconder()' },
+  styles: `
+    :host { display: block; }
+    .palco { position: relative; height: 232px; cursor: pointer; }
+    @media (min-width: 992px) { .palco { height: 400px; } }
+    :host ::ng-deep canvas { display: block; position: absolute !important; inset: 0; }
+  `,
+  template: `<div #palco class="palco surface-card border-1 surface-border border-round overflow-hidden" aria-hidden="true"></div>`,
 })
-export class MesaDeDadosComponent {
-  /** Há animação em curso */
+export class MesaDeDadosComponent implements OnInit, OnDestroy {
+  private readonly tema = inject(ThemeService);
+  private readonly zona = inject(NgZone);
+  @ViewChild('palco', { static: true }) private palco!: ElementRef<HTMLElement>;
+
+  private carregando?: Promise<MesaA | null>;
+  private mesa?: MesaA;
+  private lance?: Lance;
+  private acabar: (() => void) | null = null;
+  private naMesa?: DadoRolado[];
+  private tamanho = '';
+  private observador?: ResizeObserver;
+  private morta = false;
+
+  constructor() {
+    effect(() => {
+      this.tema.temaId();
+      this.tema.isDarkMode();
+      untracked(() => this.redesenhar());
+    });
+  }
+
   get rolando(): boolean {
-    return false;
+    return this.acabar !== null;
   }
 
-  /** A promessa resolve sempre, inclusive se pular ou a tela fechar */
-  rolar(_dados: DadoRolado[]): Promise<void> {
-    return Promise.resolve();
+  ngOnInit(): void {
+    if (typeof ResizeObserver === 'undefined') return;
+    const el = this.palco.nativeElement;
+    this.observador = new ResizeObserver(() => {
+      if (this.rolando && `${el.clientWidth}x${el.clientHeight}` !== this.tamanho) this.pular();
+    });
+    this.observador.observe(el);
   }
 
-  /** Vai direto para o fim */
+  rolar(dados: DadoRolado[]): Promise<void> {
+    this.pular();
+    const el = this.palco.nativeElement;
+    this.tamanho = `${el.clientWidth}x${el.clientHeight}`;
+    const lance = (this.lance = {
+      dados,
+      direto: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
+    });
+    return new Promise((resolver) => {
+      const prazo = setTimeout(() => this.pular(), PRAZO_MS);
+      const acabar = () => {
+        clearTimeout(prazo);
+        if (this.acabar === acabar) this.acabar = null;
+        resolver();
+      };
+      this.acabar = acabar;
+      void this.zona.runOutsideAngular(() => this.desenhar(lance))
+        .then((desenhou) => {
+          if (desenhou && !lance.direto) navigator.vibrate?.(12);
+        })
+        // sem desenho, o resultado aparece direto
+        .catch(() => undefined)
+        .finally(acabar);
+    });
+  }
+
+  /** Resolve já; o dado que ainda não chegou aparece parado. */
   pular(): void {
-    // nada a pular enquanto não há animação
+    const acabar = this.acabar;
+    if (!acabar) return;
+    this.lance!.direto = true;
+    this.mesa?.pular();
+    acabar();
+  }
+
+  protected aoEsconder(): void {
+    if (document.hidden) this.pular();
+  }
+
+  ngOnDestroy(): void {
+    this.morta = true;
+    this.observador?.disconnect();
+    this.acabar?.();
+    this.mesa?.fecha();
+  }
+
+  private async desenhar(lance: Lance): Promise<boolean> {
+    if (!cabe(lance.dados)) {
+      this.naMesa = undefined;
+      this.mesa?.fecha();
+      return false;
+    }
+    const mesa = await this.carregar();
+    if (!mesa || this.morta || lance !== this.lance) return false;
+    this.naMesa = lance.dados;
+    await mesa.rolar(lance.dados, this.tema.temaId(), lance.direto);
+    return true;
+  }
+
+  private carregar(): Promise<MesaA | null> {
+    this.carregando ??= import('./desenho-dados')
+      .then(({ TEM_3D, MesaA }) => {
+        if (!TEM_3D || this.morta) return null;
+        return (this.mesa = new MesaA(this.palco.nativeElement));
+      })
+      .catch((erro) => {
+        this.carregando = undefined;
+        throw erro;
+      });
+    return this.carregando;
+  }
+
+  private redesenhar(): void {
+    const dados = this.naMesa;
+    if (!dados || this.morta) return;
+    this.pular();
+    const lance = (this.lance = { dados, direto: true });
+    this.zona.runOutsideAngular(() => this.desenhar(lance)).catch(() => undefined);
   }
 }
