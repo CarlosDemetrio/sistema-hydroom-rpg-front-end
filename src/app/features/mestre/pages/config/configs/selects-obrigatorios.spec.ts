@@ -23,6 +23,9 @@ import { PontosVantagemConfigComponent } from './pontos-vantagem-config/pontos-v
 import { ProspeccaoConfigComponent } from './prospeccao-config/prospeccao-config.component';
 import { TiposItemConfigComponent } from './tipos-item-config/tipos-item-config.component';
 import { VantagensConfigComponent } from './vantagens-config/vantagens-config.component';
+import { registrarPreco } from '@shared/preco/moedas.testing';
+
+registrarPreco();
 
 /** Qualquer leitura de apoio devolve lista vazia; sem tipo de aptidão a tela nem deixa salvar */
 const api = new Proxy({} as Record<string, unknown>, {

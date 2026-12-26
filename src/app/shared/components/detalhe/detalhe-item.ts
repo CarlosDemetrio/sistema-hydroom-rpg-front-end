@@ -1,5 +1,6 @@
 import { kg } from '../carga/carga';
 import { ItemConfigResponse, ItemConfigResumo, ItemEfeitoResponse, ItemRequisitoResponse } from '@core/models/item-config.model';
+import { MoedaConfig } from '@core/models/moeda-config.model';
 import { Parte } from '@core/services/regras/partes.catalogo';
 import { precoEmMoedas } from '@shared/preco/preco-em-moedas';
 import { comSinal } from '../parcelas/parcelas.component';
@@ -107,6 +108,9 @@ function doServidor(contexto: ContextoDetalhe): SecaoDetalhe[] {
   ];
 }
 
+const linhaDoPreco = (valor: number | null | undefined, moedas: MoedaConfig[]): LinhaDetalhe[] =>
+  valor == null ? [] : [{ texto: `Preço: ${precoEmMoedas(valor, moedas)}`, preco: { rotulo: 'Preço', valor, moedas } }];
+
 export function detalheItem(resumo: ItemConfigResumo | ItemConfigResponse, contexto: ContextoDetalhe): Detalhe {
   const item = { ...resumo, ...contexto.itemCompleto };
   return {
@@ -121,11 +125,13 @@ export function detalheItem(resumo: ItemConfigResumo | ItemConfigResponse, conte
       ...doServidor(contexto),
       {
         titulo: 'Preço e duração',
-        linhas: linhas(
-          item.valor != null && `Preço: ${precoEmMoedas(item.valor, contexto.moedas ?? [])}`,
-          contexto.ligada('DURABILIDADE') && !!contexto.itemCompleto?.duracaoPadrao
-            && `Durabilidade: ${contexto.itemCompleto.duracaoPadrao}`,
-        ),
+        linhas: [
+          ...linhaDoPreco(item.valor, contexto.moedas ?? []),
+          ...linhas(
+            contexto.ligada('DURABILIDADE') && !!contexto.itemCompleto?.duracaoPadrao
+              && `Durabilidade: ${contexto.itemCompleto.duracaoPadrao}`,
+          ),
+        ],
       },
       { titulo: 'Propriedades', linhas: linhas(item.propriedades) },
       { titulo: 'Tags', linhas: linhas(item.tags?.join(' · ')) },

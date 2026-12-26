@@ -35,15 +35,21 @@ import { CondicoesConfigComponent } from './configs/condicoes-config/condicoes-c
 import { MoedasConfigComponent } from './configs/moedas-config/moedas-config.component';
 import { NpcDificuldadesConfigComponent } from './configs/npc-dificuldades-config/npc-dificuldades-config.component';
 import { CompanheiroModelosConfigComponent } from './configs/companheiro-modelos-config/companheiro-modelos-config.component';
+import { KitsConfigComponent } from './configs/kits-config/kits-config.component';
 import { RaridadesItemConfigComponent } from './configs/raridades-item-config/raridades-item-config.component';
 import { TiposItemConfigComponent } from './configs/tipos-item-config/tipos-item-config.component';
 import { AtributoConfigService, AptidaoConfigService, TipoAptidaoConfigService, BonusConfigService, NivelConfigService, PontosVantagemConfigService, CategoriaVantagemConfigService, MembroCorpoConfigService, ProspeccaoConfigService, GeneroConfigService, IndoleConfigService, PresencaConfigService, NpcDificuldadeConfigService, CompanheiroModeloConfigService } from '@core/services/business/config';
 import { CondicaoConfigService } from '@core/services/business/config/condicao-config.service';
+import { KitConfigService } from '@core/services/business/config/kit-config.service';
+import { ItemConfigService } from '@core/services/business/config/item-config.service';
 import { MoedaConfigService } from '@core/services/business/config/moeda-config.service';
 import { NpcTabelaApiService } from '@core/services/api/npc-tabela-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { RaridadeItemConfigService } from '@core/services/business/config/raridade-item-config.service';
 import { TipoItemConfigService } from '@core/services/business/config/tipo-item-config.service';
+import { registrarPreco } from '@shared/preco/moedas.testing';
+
+registrarPreco();
 
 registrarInputs(AjudaComponent, ['chave', 'valores']);
 registrarInputs(BaseConfigTableComponent, ['titulo', 'subtitulo', 'ajuda', 'ajudaValores', 'labelNovo', 'items', 'loading',
@@ -71,9 +77,10 @@ async function abrir(tela: Type<unknown>, servico: Type<unknown>, registros: obj
       } },
       { provide: ConfigApiService, useValue: new Proxy({}, { get: (_, k) => (k === 'then' ? undefined : vazio) }) },
       { provide: TelaCelular, useValue: { celular: signal(false), deitado: signal(false), ...medidas } },
-      { provide: PartesJogoService, useValue: { modoCusto: () => 'TOTAL', ligada: () => true } },
+      { provide: PartesJogoService, useValue: { modoCusto: () => 'TOTAL', ligada: () => true, ler: () => of(null) } },
       { provide: TempoRealService, useValue: { versoesDasRegras: () => new Subject() } },
       { provide: FonteDetalheService, useValue: { regras: () => of({}) } },
+      ...(servico === KitConfigService ? [{ provide: ItemConfigService, useValue: { loadItems: vazio } }] : []),
       { provide: AuthService, useValue: { currentUser: () => ({ id: '1' }) } },
       { provide: ToastService, useValue: { success: vi.fn(), warning: vi.fn(), error: vi.fn(), info: vi.fn() } },
     ],
@@ -119,6 +126,7 @@ describe('detalhe nas listas de configuração', () => {
     ['companheiroModelo', CompanheiroModelosConfigComponent, CompanheiroModeloConfigService, { nome: 'Lobo', valoresAtributo: [] }, 'Lobo'],
     ['raridade', RaridadesItemConfigComponent, RaridadeItemConfigService, { nome: 'Raro', cor: '#0000ff' }, 'Raro'],
     ['tipoItem', TiposItemConfigComponent, TipoItemConfigService, { nome: 'Espada', categoria: 'ARMA' }, 'Espada'],
+    ['kit', KitsConfigComponent, KitConfigService, { nome: 'Viajante', pesoTotal: 1, valorTotal: null, jogadorPodeAbrir: true, pecas: [] }, 'Viajante'],
   ])('%s: tocar no nome abre e Editar abre o diálogo daquele registro', async (_tipo, tela, servico, registro, titulo) => {
     const t = await abrir(tela, servico, [registro]);
     // Dificuldade só abre o formulário com os atributos do jogo carregados

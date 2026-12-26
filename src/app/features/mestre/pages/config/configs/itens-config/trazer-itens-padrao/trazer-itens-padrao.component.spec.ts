@@ -7,6 +7,9 @@ import { ConfigApiService } from '@core/services/api/config-api.service';
 import { registrarInputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
 import { TrazerItensPadraoComponent } from './trazer-itens-padrao.component';
+import { registrarPreco } from '@shared/preco/moedas.testing';
+
+registrarPreco();
 
 registrarInputs(IconeItemComponent, ['imagem', 'icone', 'categoria']);
 
@@ -88,7 +91,7 @@ describe('TrazerItensPadraoComponent', () => {
     expect(texto()).toContain('Preço arredondado para 12 Ouro e 50 Prata.');
     expect(texto()).not.toContain('1250 Prata');
     expect(texto()).toContain('Sem efeito: não há o bônus no jogo.');
-    expect(texto()).toContain('Aventura · Comum · 12 Ouro e 50 Prata');
+    expect(texto()).toMatch(/Aventura · Comum ?12 Ouro e 50 Prata/);
     expect(texto()).toContain('Você apagou este. Marcar traz de volta como estava.');
   });
 

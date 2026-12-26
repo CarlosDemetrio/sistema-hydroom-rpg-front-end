@@ -49,4 +49,10 @@ describe('precoEmMoedas', () => {
   it('o que sobra abaixo da menor moeda fica nela, com vírgula', () => {
     expect(precoEmMoedas(100.5, jogo('Prata'))).toBe('1 Ouro e 0,5 Prata');
   });
+
+  it('é exata até o limite do servidor, mesmo com relações de mil', () => {
+    const moedas = [moeda('Bronze', 1), moeda('Prata', 1000), moeda('Ouro', 1_000_000), moeda('Joia', 1_000_000_000, true)];
+    expect(precoEmMoedas(2_145_383_710, moedas)).toBe('2145383710 Joia');
+    expect(precoEmMoedas(2_147_483_647, moedas)).toBe('2147483647 Joia');
+  });
 });

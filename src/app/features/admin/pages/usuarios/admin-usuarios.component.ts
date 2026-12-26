@@ -31,6 +31,7 @@ import { ConfirmationService, MessageService } from 'primeng/api';
 import { AuthService } from '@services/auth.service';
 import { AdminApiService, UsuarioAdmin } from '@core/services/api/admin-api.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { ultimaPagina } from '@shared/paginacao/primeira-linha';
 
 interface TipoOption {
   label: string;
@@ -445,8 +446,15 @@ export class AdminUsuariosComponent implements OnInit {
         this.erroCarga.set(true);
         return;
       }
-      this.usuarios.set(page.content);
       this.totalRecords.set(page.totalElements);
+      // A lista encolheu e a página pedida deixou de existir: pede a última que existe
+      if (!page.content.length && this.primeiro() > 0) {
+        this.primeiro.set(ultimaPagina(page.totalElements, this.linhas()) * this.linhas());
+        this.loading.set(true);
+        this.consulta$.next();
+        return;
+      }
+      this.usuarios.set(page.content);
     });
 
     this.consultaPendentes$.pipe(
