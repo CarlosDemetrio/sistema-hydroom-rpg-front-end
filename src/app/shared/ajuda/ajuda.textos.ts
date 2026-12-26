@@ -602,8 +602,8 @@ export const AJUDA = {
     exemplo: 'você tem 2 d6; usando 1, sobra 1.',
   },
   'sessao.combate': {
-    titulo: 'Números de combate',
-    texto: 'São seus bônus e ímpetos, para somar nas jogadas.',
+    titulo: 'Para rolar',
+    texto: 'Toque num bônus para ver o total de cada número do dado.',
     exemplo: 'bônus 6 com 12 no dado dá 18.',
   },
   'vantagens.saldo': {
