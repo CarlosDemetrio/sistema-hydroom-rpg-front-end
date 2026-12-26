@@ -13,6 +13,7 @@ import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/b
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { ToastService } from '@services/toast.service';
 import { JogoResumo } from '@core/models/jogo.model';
+import { JogosApiService } from '@core/services/api/jogos-api.service';
 
 @Component({ selector: 'app-barra-acoes', standalone: true, template: '{{ principal.rotulo }}' })
 class BarraStub {
@@ -48,6 +49,10 @@ async function renderizar(
     deleteJogo: vi.fn().mockReturnValue(of(undefined)),
   };
   const toast = { success: vi.fn(), error: vi.fn() };
+  const api = {
+    exportarConfig: vi.fn(() => of({ atributos: [] })),
+    importarConfig: vi.fn(() => of<{ avisos: string[] } | null>(null)),
+  };
   const result = await render(JogosListComponent, {
     // O JIT não liga input() do filho: a barra vira um dublê
     configureTestBed: (tb) =>
@@ -59,12 +64,13 @@ async function renderizar(
       provideRouter([]),
       { provide: JogoManagementFacadeService, useValue: facade },
       { provide: ToastService, useValue: toast },
+      { provide: JogosApiService, useValue: api },
       { provide: CurrentGameService, useValue: { currentGameId: signal(atual) } },
       { provide: TelaCelular, useValue: { celular: signal(celular), deitado: signal(false) } },
     ],
   });
   const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-  return { ...result, facade, toast, navigate };
+  return { ...result, facade, toast, navigate, api };
 }
 
 describe('JogosListComponent', () => {
@@ -172,5 +178,79 @@ describe('JogosListComponent', () => {
     facade.deleteJogo.mockReturnValue(throwError(() => new Error('409')));
     fixture.componentInstance.excluirJogo(1);
     expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  const OBRIGATORIAS = ['atributos', 'tiposAptidao', 'aptidoes', 'bonus', 'classes', 'dadosProspeccao', 'generos',
+    'indoles', 'membrosCorpo', 'niveis', 'presencas', 'racas', 'vantagens'];
+  const exportacao = (extra: object = {}) => ({
+    ...Object.fromEntries(OBRIGATORIAS.map((c) => [c, []])),
+    vantagens: [{ nome: 'A' }, { nome: 'B' }],
+    ...extra,
+  });
+
+  async function escolher(conteudo: string) {
+    fireEvent.click(screen.getByRole('button', { name: 'Ações de Klayrah' }));
+    fireEvent.click(await screen.findByText('Importar configurações'));
+    await screen.findByRole('button', { name: 'Escolher arquivo' });
+    const campo = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const arquivo = { name: 'klayrah.json', text: () => Promise.resolve(conteudo) };
+    Object.defineProperty(campo, 'files', { configurable: true, value: [arquivo] });
+    fireEvent.change(campo);
+    await new Promise((r) => setTimeout(r));
+  }
+
+  const texto = () => (document.body.textContent ?? '').replace(/\s+/g, ' ');
+
+  it('exporta as configurações do jogo num arquivo com o nome dele', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
+    const clicado = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      expect(this.download).toBe('configuracoes-Klayrah.json');
+    });
+    const { api } = await renderizar();
+    fireEvent.click(screen.getByRole('button', { name: 'Ações de Klayrah' }));
+    fireEvent.click(await screen.findByText('Exportar configurações'));
+    await vi.waitFor(() => expect(clicado).toHaveBeenCalledOnce());
+    expect(api.exportarConfig).toHaveBeenCalledExactlyOnceWith(1);
+    clicado.mockRestore();
+  });
+
+  it('mostra o que vai entrar antes de importar e só então envia o arquivo', async () => {
+    const { api, fixture, toast } = await renderizar();
+    const arquivo = exportacao({ regras: {}, moedas: [{ nome: 'Ouro' }] });
+    await escolher(JSON.stringify(arquivo));
+    fixture.detectChanges();
+    expect(texto()).toContain('2 vantagens');
+    expect(texto()).toContain('1 moeda');
+    expect(texto()).not.toContain('0 atributos');
+    expect(texto()).toContain('Cadastros que já existem não são apagados');
+    expect(texto()).toContain('As regras do jogo passam a ser as do arquivo');
+    expect(texto()).toContain('preços dos itens podem ser convertidos');
+    expect(api.importarConfig).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Importar neste jogo' }));
+    expect(api.importarConfig).toHaveBeenCalledExactlyOnceWith(1, arquivo);
+    expect(toast.success).toHaveBeenCalledWith('Configurações importadas');
+  });
+
+  it('mostra os avisos do servidor depois de importar', async () => {
+    const { api, fixture } = await renderizar();
+    api.importarConfig.mockReturnValue(of({ avisos: ['Preços convertidos.'] }));
+    await escolher(JSON.stringify(exportacao()));
+    fixture.detectChanges();
+    expect(texto()).not.toContain('As regras do jogo passam a ser');
+    fireEvent.click(screen.getByRole('button', { name: 'Importar neste jogo' }));
+    fixture.detectChanges();
+    expect(texto()).toContain('Preços convertidos.');
+    expect(screen.queryByRole('button', { name: 'Importar neste jogo' })).toBeNull();
+  });
+
+  it('recusa arquivo que não é uma exportação', async () => {
+    const { api, fixture } = await renderizar();
+    await escolher('{"nome":"outra coisa"}');
+    fixture.detectChanges();
+    expect(texto()).toContain('não é um arquivo de configurações');
+    expect(screen.queryByRole('button', { name: 'Importar neste jogo' })).toBeNull();
+    expect(api.importarConfig).not.toHaveBeenCalled();
   });
 });

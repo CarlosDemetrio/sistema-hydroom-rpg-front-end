@@ -6,6 +6,7 @@ import { finalize } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
+import { DialogModule } from 'primeng/dialog';
 import { IconFieldModule } from 'primeng/iconfield';
 import { InputIconModule } from 'primeng/inputicon';
 import { InputTextModule } from 'primeng/inputtext';
@@ -19,6 +20,8 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { ToastService } from '@services/toast.service';
 import { JogoManagementFacadeService } from '@features/mestre/services/jogo-management-facade.service';
 import { JogoResumo } from '@core/models/jogo.model';
+import { JogosApiService } from '@core/services/api/jogos-api.service';
+import { ArquivoLido, lerConfiguracoes } from './configuracoes-arquivo';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 type Jogo = JogoResumo;
 
@@ -42,6 +45,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
     FormsModule,
     ButtonModule,
     ConfirmDialogModule,
+    DialogModule,
     IconFieldModule,
     InputIconModule,
     InputTextModule,
@@ -158,6 +162,47 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
     <p-menu #menu [popup]="true" appendTo="body" [model]="acoes()" />
     @if (tela.celular() && mostraNovo(true)) { <app-barra-acoes [principal]="acaoNovo()" /> }
     <p-confirmDialog />
+
+    <p-dialog [visible]="importando() !== null" (visibleChange)="$event || fecharImportacao()"
+      [header]="'Importar em ' + (importando()?.nome ?? '')" [modal]="true" [draggable]="false" [resizable]="false"
+      [closable]="!enviando()" [closeOnEscape]="!enviando()" [style]="{ width: '38rem', maxWidth: '95vw' }">
+      <div class="flex flex-column gap-3">
+        @if (avisos().length) {
+          <p class="m-0 font-semibold" role="status">Configurações importadas. Confira:</p>
+          @for (aviso of avisos(); track aviso) { <p class="m-0">{{ aviso }}</p> }
+        } @else {
+          <p class="m-0">Escolha o arquivo exportado de outro jogo. Nada entra antes de você conferir.</p>
+          <input #campo type="file" accept=".json,application/json" hidden (change)="lerArquivo(campo)" />
+          <p-button class="align-self-start" label="Escolher arquivo" icon="pi pi-upload" severity="secondary"
+            [outlined]="true" [disabled]="enviando()" [style]="{ minHeight: '44px' }" (onClick)="campo.click()" />
+          @if (arquivoRecusado()) {
+            <p class="m-0" role="alert">“{{ nomeDoArquivo() }}” não é um arquivo de configurações exportado daqui.</p>
+          }
+          @if (arquivo(); as a) {
+            <h2 class="text-2xl font-semibold m-0">O que vai entrar</h2>
+            <p class="m-0 text-sm text-color-secondary">{{ nomeDoArquivo() }}</p>
+            <ul class="m-0 pl-3 flex flex-column gap-2">
+              @for (linha of a.entram; track linha) { <li>{{ linha }}</li> } @empty { <li>Nenhum cadastro.</li> }
+            </ul>
+            <p class="m-0">Cadastros que já existem não são apagados. O que tem o mesmo nome fica como está, e o que você
+              tinha excluído e está no arquivo volta.</p>
+            @if (a.regras) {
+              <p class="m-0 font-semibold">As regras do jogo passam a ser as do arquivo, no lugar das atuais.</p>
+            }
+            @if (a.moedas) {
+              <p class="m-0">As moedas padrão que você não mudou podem dar lugar às do arquivo, e os preços dos itens podem ser convertidos.</p>
+            }
+          }
+        }
+      </div>
+      <ng-template #footer>
+        <p-button [label]="avisos().length ? 'Fechar' : 'Cancelar'" severity="secondary" [text]="true"
+          [disabled]="enviando()" (onClick)="fecharImportacao()" />
+        @if (arquivo() && !avisos().length) {
+          <p-button label="Importar neste jogo" [loading]="enviando()" (onClick)="importar()" />
+        }
+      </ng-template>
+    </p-dialog>
   `,
   styles: [`
     :host { display: block; }
@@ -211,6 +256,14 @@ export class JogosListComponent {
   private confirmationService = inject(ConfirmationService);
   private toastService = inject(ToastService);
   private destroyRef = inject(DestroyRef);
+  private jogosApi = inject(JogosApiService);
+
+  protected readonly importando = signal<Jogo | null>(null);
+  protected readonly arquivo = signal<ArquivoLido | null>(null);
+  protected readonly arquivoRecusado = signal(false);
+  protected readonly nomeDoArquivo = signal('');
+  protected readonly enviando = signal(false);
+  protected readonly avisos = signal<string[]>([]);
 
   searchTerm = signal('');
   erroCarga = signal(false);
@@ -252,6 +305,8 @@ export class JogosListComponent {
   protected abrirAcoes(evento: Event, jogo: Jogo, menu: { toggle(evento: Event): void }): void {
     this.acoes.set([
       { label: 'Editar', icon: 'pi pi-pencil', command: () => this.editarJogo(jogo.id) },
+      { label: 'Exportar configurações', icon: 'pi pi-download', command: () => this.exportar(jogo) },
+      { label: 'Importar configurações', icon: 'pi pi-upload', command: () => this.abrirImportacao(jogo) },
       { separator: true },
       { label: 'Excluir', icon: 'pi pi-trash', command: () => this.confirmarExclusao(jogo) },
     ]);
@@ -282,6 +337,61 @@ export class JogosListComponent {
 
   limparFiltros() {
     this.searchTerm.set('');
+  }
+
+  private exportar(jogo: Jogo): void {
+    this.jogosApi.exportarConfig(jogo.id).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (config) => {
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' }));
+        link.download = `configuracoes-${jogo.nome.replace(/[\\/:*?"<>|]+/g, '-')}.json`;
+        link.click();
+        URL.revokeObjectURL(link.href);
+        this.toastService.success('Arquivo de configurações baixado');
+      },
+      // O erro já aparece pelo interceptor
+      error: () => undefined,
+    });
+  }
+
+  private abrirImportacao(jogo: Jogo): void {
+    this.arquivo.set(null);
+    this.arquivoRecusado.set(false);
+    this.avisos.set([]);
+    this.enviando.set(false);
+    this.importando.set(jogo);
+  }
+
+  protected fecharImportacao(): void {
+    if (!this.enviando()) this.importando.set(null);
+  }
+
+  protected async lerArquivo(campo: HTMLInputElement): Promise<void> {
+    const escolhido = campo.files?.[0];
+    if (!escolhido) return;
+    const lido = lerConfiguracoes(await escolhido.text());
+    // Escolher o mesmo arquivo de novo, já corrigido, precisa disparar outra vez
+    campo.value = '';
+    this.nomeDoArquivo.set(escolhido.name);
+    this.arquivo.set(lido);
+    this.arquivoRecusado.set(!lido);
+  }
+
+  protected importar(): void {
+    const jogo = this.importando();
+    const arquivo = this.arquivo();
+    if (!jogo || !arquivo || this.enviando()) return;
+    this.enviando.set(true);
+    this.jogosApi.importarConfig(jogo.id, arquivo.conteudo).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (resposta) => {
+        this.enviando.set(false);
+        this.toastService.success('Configurações importadas');
+        if (resposta?.avisos?.length) this.avisos.set(resposta.avisos);
+        else this.importando.set(null);
+      },
+      // O erro já aparece pelo interceptor; o arquivo escolhido continua na tela
+      error: () => this.enviando.set(false),
+    });
   }
 
   confirmarExclusao(jogo: Jogo) {
