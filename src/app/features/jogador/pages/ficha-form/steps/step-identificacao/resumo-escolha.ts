@@ -42,7 +42,8 @@ export function resumoDaRaca(raca: Raca): string {
 export function resumoDaClasse(classe: ClassePersonagem): string {
   const aptidoes = (classe.aptidaoBonus ?? []).map((a) => efeito(a.bonus, a.aptidaoNome));
   const porNivel = (classe.bonusConfig ?? []).map((b) => efeito(b.valorPorNivel, b.bonusNome, ' por nível'));
-  return resumir([aptidoes, porNivel], 'Sem bônus');
+  const resumo = resumir([aptidoes, porNivel], 'Sem bônus');
+  return classe.insolita ? `Insólita · ${resumo}` : resumo;
 }
 
 /** O leitor de tela fala o rótulo da opção: ele leva o nome e o que a escolha dá */

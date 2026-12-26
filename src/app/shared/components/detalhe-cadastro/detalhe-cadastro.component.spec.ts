@@ -51,3 +51,24 @@ describe('DetalheCadastroComponent', () => {
     expect(img()!.getAttribute('src')).toBe('/img/2');
   });
 });
+
+describe('DetalheCadastroComponent: descrição longa (FE-203)', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('longa recolhe e abre', () => {
+    const { el, definir } = montar({ descricao: 'a'.repeat(301) });
+    const botao = () => el.querySelector('button')!;
+    expect(el.querySelector('p')!.classList).toContain('recolhida');
+    expect(botao().textContent).toContain('Ler tudo');
+    botao().click();
+    definir({});
+    expect(el.querySelector('p')!.classList).not.toContain('recolhida');
+    expect(botao().textContent).toContain('Ler menos');
+  });
+
+  it('curta não tem botão', () => {
+    const { el } = montar({ descricao: 'a'.repeat(300) });
+    expect(el.querySelector('button')).toBeNull();
+    expect(el.querySelector('p')!.classList).not.toContain('recolhida');
+  });
+});
