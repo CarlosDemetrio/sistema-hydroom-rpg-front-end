@@ -12,6 +12,7 @@ import { vi } from 'vitest';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { BaseConfigTableComponent } from '@shared/components/base-config/base-config-table.component';
 import { CampoOrdemComponent } from './dialogo.components';
+import { EditorRequisitosComponent } from '@shared/requisitos/editor-requisitos.component';
 import { FormulaEditorComponent } from '@shared/components/formula-editor/formula-editor.component';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ToastService } from '@services/toast.service';
@@ -40,6 +41,10 @@ export async function montarTela<C>(
         add: { schemas: [NO_ERRORS_SCHEMA] },
       });
       tb.overrideComponent(CampoOrdemComponent, {
+        remove: { imports: [AjudaComponent] },
+        add: { schemas: [NO_ERRORS_SCHEMA] },
+      });
+      tb.overrideComponent(EditorRequisitosComponent, {
         remove: { imports: [AjudaComponent] },
         add: { schemas: [NO_ERRORS_SCHEMA] },
       });

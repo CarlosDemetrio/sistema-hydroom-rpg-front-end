@@ -262,7 +262,7 @@ import { menos } from '@shared/sinal-de-menos';
       }
     </div>
 
-    <app-gaveta-da-conta [conta]="contaAberta()" [dado]="faces()" [daFicha]="daFicha()" (fechar)="aberto.set(null)" />
+    <app-gaveta-da-conta [conta]="contaAberta()" [dado]="faces()" [daFicha]="daFicha()" [jogoId]="ficha()?.jogoId ?? null" (fechar)="aberto.set(null)" />
   `,
   styles: `
     .identificacao,

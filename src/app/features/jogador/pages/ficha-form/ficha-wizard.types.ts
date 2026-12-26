@@ -1,3 +1,4 @@
+import { RequisitoDaFicha } from '@core/models/ficha.model';
 import { Aparencia } from '@core/models/aparencia.model';
 
 /**
@@ -60,6 +61,8 @@ export interface FichaAptidaoEditavel {
   sorte: number;
   /** Pontos de classe (somente leitura). */
   classe: number;
+  /** O que o servidor exige para pôr pontos */
+  requisitos?: RequisitoDaFicha[];
 }
 
 /**

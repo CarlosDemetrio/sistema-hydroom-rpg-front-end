@@ -162,6 +162,12 @@ export const routes: Routes = [
     canActivate: [authGuard],
     loadComponent: () => import('./features/jogador/pages/ficha-imprimir/ficha-imprimir.component').then(m => m.FichaImprimirComponent)
   },
+  // Fora dos layouts: a pessoa vem da IA dela e volta para lá
+  {
+    path: 'ia/autorizar',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/ia/autorizar-ia.component').then(m => m.AutorizarIaComponent)
+  },
   {
     path: '',
     component: MainLayoutComponent,
