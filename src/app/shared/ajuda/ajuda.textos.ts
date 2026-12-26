@@ -131,8 +131,13 @@ export const AJUDA = {
   },
   'config.npcDificuldade.tela': {
     titulo: 'Dificuldades de NPC',
-    texto: 'São modelos prontos de atributos para criar NPCs depressa. Ao escolher um, os valores são preenchidos e você ainda pode mudar.',
-    exemplo: '"Médio" preenche 5 em Força e 5 em Vigor.',
+    texto: 'São modelos para criar NPCs depressa. Cada um segue a tabela por nível e etapa, numa porcentagem, ou tem valores fixos. Os campos são preenchidos e você ainda pode mudar.',
+    exemplo: '"Médio", com 100%, dá a um NPC de nível 20 os pontos de um personagem de nível 20.',
+  },
+  'config.npcDificuldade.tabela': {
+    titulo: 'Tabela por nível e etapa',
+    texto: 'Quantos pontos tem um personagem de cada nível e etapa. A dificuldade usa uma porcentagem disso.',
+    exemplo: 'Nível 20 tem 60 pontos. O Chefe, com 200%, recebe 120.',
   },
   'config.ordemExibicao': {
     titulo: 'Ordem de exibição',
@@ -356,8 +361,8 @@ export const AJUDA = {
   },
   'npc.dificuldade': {
     titulo: 'Dificuldade',
-    texto: 'Preenche os atributos com um modelo pronto. Você pode mudar cada valor antes de criar.',
-    exemplo: '"Médio" preenche 5 em Força.',
+    texto: 'Preenche os valores conforme o nível e a etapa escolhidos. Você pode mudar cada um antes de criar.',
+    exemplo: '"Chefe" no nível 20 vem mais forte que "Chefe" no nível 10.',
   },
   'config.npcDificuldade.foco': {
     titulo: 'Foco',

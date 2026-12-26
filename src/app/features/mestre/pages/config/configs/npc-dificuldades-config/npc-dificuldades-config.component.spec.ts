@@ -38,7 +38,7 @@ describe('NpcDificuldadesConfigComponent', () => {
     principal()!.click();
 
     expect(t.api.createNpcDificuldade).toHaveBeenCalledExactlyOnceWith({
-      jogoId: 10, nome: 'Elite', descricao: '', foco: 'FISICO', ordemExibicao: 1,
+      jogoId: 10, nome: 'Elite', descricao: '', foco: 'FISICO', ordemExibicao: 1, percentual: 0,
       valoresAtributo: [{ atributoId: 1, valorBase: 5 }, { atributoId: 2, valorBase: 0 }],
     }, expect.any(HttpContext));
   });
@@ -50,7 +50,7 @@ describe('NpcDificuldadesConfigComponent', () => {
     expect(document.querySelector<HTMLInputElement>('#valor-2')!.value).toBe('0');
     t.comp.save();
     expect(t.api.updateNpcDificuldade).toHaveBeenCalledExactlyOnceWith(5, {
-      nome: 'Elite', descricao: '', foco: 'MAGICO', ordemExibicao: 3,
+      nome: 'Elite', descricao: '', foco: 'MAGICO', ordemExibicao: 3, percentual: 0,
       valoresAtributo: [{ atributoId: 1, valorBase: 7 }, { atributoId: 2, valorBase: 0 }],
     }, expect.any(HttpContext));
   });
@@ -111,6 +111,54 @@ describe('NpcDificuldadesConfigComponent', () => {
     await t.atualizar();
 
     expect(t.comp.linhas()[0]).toMatchObject({ focoNome: 'Mágico', atributos: 'FOR 5, VIG 4' });
+  });
+
+  describe('o que toda tela de cadastro tem', () => {
+    it('o "?" do título tem texto próprio', async () => {
+      await montar();
+
+      expect(document.querySelector('app-base-config-table')!.getAttribute('ajuda')).toBe('config.npcDificuldade.tela');
+    });
+
+    it('a busca acha por nome', async () => {
+      const t = await montar({ itens: [elite(), elite({ id: 6, nome: 'Chefe' })] });
+      t.comp.searchQuery.set('che');
+
+      expect(t.comp.linhas().map((l: { nome: string }) => l.nome)).toEqual(['Chefe']);
+    });
+  });
+
+  describe('segue a tabela por nível (FE-179)', () => {
+    it('ligado abre com 100% e grava a porcentagem; o apoio dos atributos muda', async () => {
+      const t = await montar();
+      await t.abrir();
+      expect(texto()).toContain('O NPC recebe estes valores em qualquer nível.');
+      t.comp.form.patchValue({ nome: 'Chefe', segueTabela: true });
+      await t.atualizar();
+
+      expect(texto()).toContain('Os números dizem como os pontos se dividem e são o mínimo do NPC.');
+      expect(document.querySelector<HTMLInputElement>('#percentual')!.value).toBe('100%');
+      t.comp.save();
+      expect(t.api.createNpcDificuldade.mock.calls[0][0]).toMatchObject({ percentual: 100 });
+    });
+
+    it('na edição vem ligado com a porcentagem gravada, limitada a 10 e 1000', async () => {
+      const t = await montar({ itens: [elite({ percentual: 160 })] });
+      await t.abrir(elite({ percentual: 160 }));
+      expect(t.comp.form.value).toMatchObject({ segueTabela: true, percentual: 160 });
+
+      t.comp.aoDigitarPercentual(5);
+      t.comp.save();
+
+      expect(t.api.updateNpcDificuldade.mock.calls[0][1]).toMatchObject({ percentual: 10 });
+    });
+
+    it('a lista diz a porcentagem ou "Valores fixos"', async () => {
+      const t = await montar({ itens: [elite({ percentual: 200 }), elite({ id: 6, percentual: 0 })] });
+      await t.atualizar();
+
+      expect(t.comp.linhas().map((l: { tabela: string }) => l.tabela)).toEqual(['200% da tabela', 'Valores fixos']);
+    });
   });
 
   describe('regras mudadas em outro lugar', () => {

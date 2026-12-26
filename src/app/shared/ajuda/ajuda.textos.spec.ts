@@ -46,6 +46,7 @@ const CHAVES_DO_AJUDA_MD = [
   'config.nivel.tela',
   'config.nivel.xp',
   'config.npcDificuldade.foco',
+  'config.npcDificuldade.tabela',
   'config.npcDificuldade.tela',
   'config.ordemExibicao',
   'config.pontosVantagem.pontos',

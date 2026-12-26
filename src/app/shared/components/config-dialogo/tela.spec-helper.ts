@@ -15,6 +15,7 @@ import { CampoOrdemComponent } from './dialogo.components';
 import { EditorRequisitosComponent } from '@shared/requisitos/editor-requisitos.component';
 import { FormulaEditorComponent } from '@shared/components/formula-editor/formula-editor.component';
 import { ConfigApiService } from '@core/services/api/config-api.service';
+import { TabelaNpcComponent } from '../../../features/mestre/pages/config/configs/npc-dificuldades-config/tabela-npc.component';
 import { ToastService } from '@services/toast.service';
 
 export async function montarTela<C>(
@@ -38,7 +39,7 @@ export async function montarTela<C>(
   const result = await render(tela, {
     configureTestBed: (tb) => {
       tb.overrideComponent(tela, {
-        remove: { imports: [AjudaComponent, BaseConfigTableComponent, FormulaEditorComponent] },
+        remove: { imports: [AjudaComponent, BaseConfigTableComponent, FormulaEditorComponent, TabelaNpcComponent] },
         add: { schemas: [NO_ERRORS_SCHEMA] },
       });
       tb.overrideComponent(CampoOrdemComponent, {

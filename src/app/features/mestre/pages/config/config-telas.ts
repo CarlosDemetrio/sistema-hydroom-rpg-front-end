@@ -65,7 +65,7 @@ export const GRUPOS_CONFIG: { nome: string; itens: ItemConfig[] }[] = [
       { rota: 'condicoes', palavras: ['veneno'], parte: 'CONDICOES', label: 'Condições', descricao: 'Caído, envenenado etc.', icon: 'pi pi-exclamation-circle', contar: (api, id) => tamanho(api.listCondicoes(id, semAviso)) },
       { rota: 'membros-corpo', parte: 'DANO_MEMBRO', label: 'Membros do corpo', descricao: 'Cabeça, Braços, Pernas etc.', icon: 'pi pi-android', contar: (api, id) => tamanho(api.listMembrosCorpo(id, undefined, semAviso)) },
       { rota: 'prospeccao', palavras: ['dados'], parte: 'PROSPECCAO', label: 'Prospecção', descricao: 'Sistema de dados', icon: 'pi pi-box', contar: (api, id) => tamanho(api.listDadosProspeccao(id, semAviso)) },
-      { rota: 'npc-dificuldades', label: 'Dificuldades de NPC', descricao: 'Modelos de atributos para NPC', icon: 'pi pi-gauge', contar: (api, id) => tamanho(api.listNpcDificuldades(id, semAviso)) },
+      { rota: 'npc-dificuldades', palavras: ['tabela', 'nível', 'ascensão', 'chefe'], label: 'Dificuldades de NPC', descricao: 'Força do NPC por nível e etapa', icon: 'pi pi-gauge', contar: (api, id) => tamanho(api.listNpcDificuldades(id, semAviso)) },
     ],
   },
   {
