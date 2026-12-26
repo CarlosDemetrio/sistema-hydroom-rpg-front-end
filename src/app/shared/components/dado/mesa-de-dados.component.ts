@@ -1,5 +1,5 @@
 import {
-  ChangeDetectionStrategy, Component, ElementRef, NgZone, OnDestroy, OnInit, ViewChild, effect, inject, untracked,
+  ChangeDetectionStrategy, Component, ElementRef, Input, NgZone, OnDestroy, OnInit, ViewChild, effect, inject, untracked,
 } from '@angular/core';
 
 import type { DadoRolado } from '@core/calculo/sorteio';
@@ -36,11 +36,15 @@ interface Lance { dados: DadoRolado[]; direto: boolean }
     :host { display: block; }
     .palco { position: relative; height: 232px; cursor: pointer; }
     @media (min-width: 992px) { .palco { height: 400px; } }
+    /* por cima da linha e da tabela da gaveta */
+    .palco.linha { height: 100%; }
     :host ::ng-deep canvas { display: block; position: absolute !important; inset: 0; }
   `,
-  template: `<div #palco class="palco surface-card border-1 surface-border border-round overflow-hidden" aria-hidden="true"></div>`,
+  template: `<div #palco class="palco overflow-hidden" [class]="lugar === 'linha' ? 'linha' : 'surface-card border-1 surface-border border-round'" aria-hidden="true"></div>`,
 })
 export class MesaDeDadosComponent implements OnInit, OnDestroy {
+  /** 'linha': dado menor, que para no canto esquerdo da linha de 72 px */
+  @Input() lugar: 'mesa' | 'linha' = 'mesa';
   private readonly tema = inject(ThemeService);
   private readonly zona = inject(NgZone);
   private readonly aparencia = inject(AparenciaDoDado);
@@ -161,7 +165,7 @@ export class MesaDeDadosComponent implements OnInit, OnDestroy {
     this.carregando ??= import('./desenho-dados')
       .then(({ TEM_3D, MesaA }) => {
         if (!TEM_3D || this.morta) return null;
-        return (this.mesa = new MesaA(this.palco.nativeElement));
+        return (this.mesa = new MesaA(this.palco.nativeElement, this.lugar === 'linha'));
       })
       .catch((erro) => {
         this.carregando = undefined;

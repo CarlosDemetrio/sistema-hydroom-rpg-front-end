@@ -104,7 +104,7 @@ const semAcento = (texto: string) =>
       }
     </div>
 
-    <app-gaveta-da-conta [conta]="conta()" [dado]="faces()" [daFicha]="daFicha()" (fechar)="aberta.set(null)" />
+    <app-gaveta-da-conta [conta]="conta()" [dado]="faces()" [daFicha]="daFicha()" [jogoId]="jogoId() ?? null" (fechar)="aberta.set(null)" />
 
     @if (podeDarSorte()) {
       <p-drawer

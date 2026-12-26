@@ -39,8 +39,8 @@ import { FichaSessaoTabComponent } from './ficha-sessao-tab.component';
 for (const [peca, entradas] of [
   [GavetaDeTestesComponent, ['titulo', 'resumo', 'jogoId', 'comBonus', 'aberta']],
   [NumeroDeTesteComponent, ['nome', 'valor', 'dado', 'compacto']],
-  [GavetaDaContaComponent, ['conta', 'dado', 'de', 'daFicha']], [ContaComDadoComponent, ['conta', 'dado', 'de', 'daFicha']],
-  [TabelaDoDadoComponent, ['bonus', 'faces', 'daFicha', 'chave']], [ParcelasComponent, ['parcelas', 'total']],
+  [GavetaDaContaComponent, ['conta', 'dado', 'de', 'daFicha', 'jogoId']], [ContaComDadoComponent, ['conta', 'dado', 'de', 'daFicha', 'jogoId']],
+  [TabelaDoDadoComponent, ['bonus', 'faces', 'daFicha', 'chave', 'semFrase', 'marcada']], [ParcelasComponent, ['parcelas', 'total']],
 ] as [{ prototype: object }, string[]][]) {
   for (const nome of entradas) Input({ isSignal: true, alias: nome } as Input)(peca.prototype, nome);
 }
@@ -759,7 +759,7 @@ describe('FichaSessaoTabComponent', () => {
             return canal;
           },
         },
-        { provide: AuthService, useValue: { currentUser: signal({ id: 3 }), expirarSessao: vi.fn() } },
+        { provide: AuthService, useValue: { currentUser: signal({ id: 3 }), expirarSessao: vi.fn(), saiu: signal(false) } },
         { provide: ToastService, useValue: toast },
         MessageService,
         { provide: ContextService, useValue: { ehMestreAtivo: () => false } },

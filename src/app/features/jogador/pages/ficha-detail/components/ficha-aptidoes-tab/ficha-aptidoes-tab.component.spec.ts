@@ -14,6 +14,7 @@ import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { TabelaDoDadoComponent } from '@shared/components/parcelas/tabela-do-dado.component';
 import { NumeroDeTesteComponent } from '@shared/components/parcelas/numero-de-teste.component';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { AuthService } from '@services/auth.service';
 import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
 import { ContaComDadoComponent } from '@shared/components/parcelas/conta-com-dado.component';
 import { FichaAptidaoResponse } from '@core/models/ficha.model';
@@ -35,10 +36,11 @@ for (const nome of ['parcelas', 'total']) {
 Input({ isSignal: true, alias: 'conta' } as Input)(GavetaDaContaComponent.prototype, 'conta');
 Input({ isSignal: true, alias: 'daFicha' } as Input)(GavetaDaContaComponent.prototype, 'daFicha');
 Input({ isSignal: true, alias: 'dado' } as Input)(GavetaDaContaComponent.prototype, 'dado');
+Input({ isSignal: true, alias: 'jogoId' } as Input)(GavetaDaContaComponent.prototype, 'jogoId');
 for (const nome of ['nome', 'valor', 'dado', 'compacto']) Input({ isSignal: true, alias: nome } as Input)(NumeroDeTesteComponent.prototype, nome);
 Output()(NumeroDeTesteComponent.prototype, 'abrir');
-for (const nome of ['bonus', 'faces', 'daFicha']) Input({ isSignal: true, alias: nome } as Input)(TabelaDoDadoComponent.prototype, nome);
-for (const nome of ['conta', 'dado', 'de', 'daFicha']) Input({ isSignal: true, alias: nome } as Input)(ContaComDadoComponent.prototype, nome);
+for (const nome of ['bonus', 'faces', 'daFicha', 'semFrase', 'marcada']) Input({ isSignal: true, alias: nome } as Input)(TabelaDoDadoComponent.prototype, nome);
+for (const nome of ['conta', 'dado', 'de', 'daFicha', 'jogoId']) Input({ isSignal: true, alias: nome } as Input)(ContaComDadoComponent.prototype, nome);
 
 const aptidao = (id: number, nome: string, total = 3): FichaAptidaoResponse => ({
   id, aptidaoConfigId: id, aptidaoNome: nome, base: 2, sorte: 0, classe: 1, total,
@@ -56,7 +58,8 @@ async function montar(aptidoes: FichaAptidaoResponse[], configs: unknown[] = [],
     detectChangesOnRender: false,
     providers: [
       provideNoopAnimations(),
-      { provide: PartesJogoService, useValue: { dadoDosTestes: (jogoId: number) => (jogoId === 10 ? 20 : null) } },
+      { provide: PartesJogoService, useValue: { dadoDosTestes: (jogoId: number) => (jogoId === 10 ? 20 : null), ligada: () => true } },
+      { provide: AuthService, useValue: { currentUser: signal({ id: 1 }), saiu: signal(false) } },
       { provide: ConfigStore, useValue: { aptidoes: signal(configs) } },
       { provide: FichasApiService, useValue: { atualizarAptidoes } },
     ],

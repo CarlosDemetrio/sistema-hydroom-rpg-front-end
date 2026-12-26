@@ -13,7 +13,9 @@ import { DadoDaFicha } from './dado-da-ficha';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, ButtonDirective, InputNumberModule],
   template: `
-    <p class="mt-0 mb-2 text-sm text-color-secondary">Ache o número do d{{ faces() }}. O total está embaixo.</p>
+    @if (!semFrase()) {
+      <p class="mt-0 mb-2 text-sm text-color-secondary">Ache o número do d{{ faces() }}. O total está embaixo.</p>
+    }
     @if (ascensao(); as a) {
       <div class="mb-2" role="group" [attr.aria-label]="'Quanto saiu no ' + a.nome + '?'">
         <label class="block mb-2 text-sm font-semibold" for="dado-da-ascensao">Quanto saiu no {{ a.nome }}?</label>
@@ -36,7 +38,7 @@ import { DadoDaFicha } from './dado-da-ficha';
     }
     <ul class="list-none p-0 m-0">
       @for (casa of casas(); track casa.dado) {
-        <li class="text-center border-round overflow-hidden" [class.sorte]="casa.sorte">
+        <li class="text-center border-round overflow-hidden" [class.sorte]="casa.sorte" [class.marcada]="casa.dado === marcada()">
           <span class="dado block text-sm" aria-hidden="true">{{ casa.dado }}</span>
           <span class="block text-3xl font-semibold" aria-hidden="true">{{ casa.total }}</span>
           <span class="p-hidden-accessible">{{ casa.lido }}</span>
@@ -61,6 +63,8 @@ import { DadoDaFicha } from './dado-da-ficha';
     li { border: 1px solid var(--p-content-border-color); }
     li.sorte { border: 2px solid var(--p-primary-color); }
     .dado { background: var(--app-apoio); }
+    li.marcada { outline: 2px solid var(--p-focus-ring-color); }
+    li.marcada .dado { background: var(--p-primary-color); color: var(--p-primary-contrast-color); }
     .faces { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
   `,
 })
@@ -70,6 +74,10 @@ export class TabelaDoDadoComponent {
   readonly daFicha = input<DadoDaFicha | null>(null);
   /** De que número é a tabela: trocar limpa a escolha, o total mudar não */
   readonly chave = input('');
+  /** A frase de cima vira a linha do "Rolar" */
+  readonly semFrase = input(false);
+  /** O número que saiu no dado rolado no aplicativo */
+  readonly marcada = input<number | null>(null);
 
   protected readonly ascensao = computed(() => this.daFicha()?.ascensao ?? null);
   protected readonly opcoes = computed(() => Array.from({ length: this.ascensao()?.faces ?? 0 }, (_, i) => i + 1));
@@ -77,7 +85,7 @@ export class TabelaDoDadoComponent {
     const n = this.daFicha()?.sorte ?? null;
     return n !== null && n <= this.faces() ? n : null;
   });
-  protected readonly escolha = linkedSignal<string, number | null>({
+  readonly escolha = linkedSignal<string, number | null>({
     source: () => `${this.chave()}|${this.ascensao()?.faces}`,
     computation: () => null,
   });
