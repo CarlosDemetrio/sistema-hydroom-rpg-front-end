@@ -484,6 +484,16 @@ export const AJUDA = {
     texto: 'Mede como o mundo trata cada personagem, de 1 a 10, e não muda ficha, XP nem preço. No fim do jogo, feche a sessão e marque o que cada um fez.',
     exemplo: 'quem começa no 5 e soma +3 passa ao 6.',
   },
+  'conflito.tela': {
+    titulo: 'Conflitos',
+    texto: 'Dois grupos de NPCs lutam sozinhos e você vê quem venceu, sem usar habilidade, condição nem parte do corpo. A essência só limita as magias de grande porte e não é gasta. Nada muda nas fichas até você aplicar.',
+    exemplo: 'goblins contra guardas, para saber quem ainda está de pé quando os personagens chegarem.',
+  },
+  'conflito.regras': {
+    titulo: 'Regras da luta',
+    texto: 'Cada um age na ordem da iniciativa; acerta quem tem o ataque maior que a defesa, e o dano é o dado da arma mais metade da diferença entre as duas somas, sem a fração, menos a redução de quem defende, no mínimo 1. Com 20 o dano sai em dobro; com 1, quem tirou toma três vezes o dado da arma do outro mais metade da diferença. Quem ataca melhor com magia prepara por 1 rodada e, se conseguir soltar, acerta todos do outro lado, mas pode perder a magia se sofrer dano antes, por isso guerreiros na frente ajudam; a essência cheia dá até 3 por luta.',
+    exemplo: '21 contra 12, diferença 9: entram 4 no dano. Um mago de nível 17 solta 9D10 em cada inimigo.',
+  },
   'painel.encerrarSessao': {
     titulo: 'Encerrar sessão',
     texto: 'Toque aqui quando o jogo do dia acabar. As prospecções ganhas com o 20 valem só até lá.',

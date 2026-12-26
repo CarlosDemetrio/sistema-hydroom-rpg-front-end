@@ -307,6 +307,18 @@ export const routes: Routes = [
             loadComponent: () => import('./features/mestre/pages/influencia/influencia.component').then(m => m.InfluenciaComponent)
           },
           {
+            path: 'conflitos',
+            canActivate: [parteGuard],
+            data: { parte: 'CONFLITO' },
+            loadComponent: () => import('./features/mestre/pages/conflitos/conflitos.component').then(m => m.ConflitosComponent)
+          },
+          {
+            path: 'conflitos/:id',
+            canActivate: [parteGuard],
+            data: { parte: 'CONFLITO' },
+            loadComponent: () => import('./features/mestre/pages/conflitos/conflito.component').then(m => m.ConflitoComponent)
+          },
+          {
             path: 'prospeccao-pendentes',
             canActivate: [parteGuard],
             data: { parte: 'PROSPECCAO' },
