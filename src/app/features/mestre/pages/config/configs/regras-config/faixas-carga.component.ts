@@ -8,8 +8,9 @@ import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { SelectModule } from 'primeng/select';
 import { SkeletonModule } from 'primeng/skeleton';
-import { filter } from 'rxjs';
+import { catchError, filter, of, switchMap } from 'rxjs';
 
+import { MUDOU_POR_OUTRO } from '@core/services/business/config/edicao-atrasada';
 import { AlvoEfeito, FaixaCarga, PenalidadeCarga } from '@core/models/carga.model';
 import { FaixasCargaApiService } from '@core/services/api/faixas-carga-api.service';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
@@ -48,6 +49,13 @@ const SEM_REDE = 'Não foi possível gravar. Confira a conexão.';
 const chaveDe = (p: PenalidadeCarga) => `${p.alvo}:${p.alvoConfigId ?? ''}`;
 
 /** As faixas de penalidade por excesso de peso, dentro de "Regras do jogo". */
+/** A ordem e os nomes não contam: o que se compara é o que o envio grava */
+const comoVai = (faixas: FaixaCarga[]) => JSON.stringify(
+  [...faixas]
+    .sort((a, b) => a.aPartirDe - b.aPartirDe)
+    .map((f) => [f.aPartirDe, f.penalidades.map((p) => `${p.alvo}:${p.alvoConfigId ?? ''}:${p.valor}`).sort()]),
+);
+
 @Component({
   selector: 'app-faixas-carga',
   standalone: true,
@@ -252,6 +260,17 @@ export class FaixasCargaComponent {
 
   protected fechar(): void {
     this.edicao.set(null);
+    this.recarregarAtrasada();
+  }
+
+  /** Recusado por mudança de outro: a lista nova entra quando não há faixa aberta */
+  private atrasada = false;
+
+  private recarregarAtrasada(): void {
+    if (!this.atrasada) return;
+    this.atrasada = false;
+    this.faixas.set(null);
+    this.carregar();
   }
 
   protected mudar(campo: 'aPartirDe', valor: number | null): void {
@@ -327,8 +346,23 @@ export class FaixasCargaComponent {
   ): void {
     if (this.gravando()) return;
     this.gravando.set(true);
-    this.api.salvar(this.jogoId, faixas).subscribe({
+    const naTela = comoVai(this.faixas() ?? []);
+    this.api.listar(this.jogoId).pipe(
+      // Sem como conferir, grava como sempre
+      catchError(() => of(null)),
+      switchMap((agora) => {
+        if (agora && comoVai(agora) !== naTela) return of(null);
+        return this.api.salvar(this.jogoId, faixas);
+      }),
+    ).subscribe({
       next: (gravadas) => {
+        if (!gravadas) {
+          this.gravando.set(false);
+          this.atrasada = true;
+          this.toast.warning(MUDOU_POR_OUTRO, 'Não foi salvo');
+          if (!this.edicao()) this.recarregarAtrasada();
+          return;
+        }
         this.gravando.set(false);
         this.faixas.set(gravadas);
         aoGravar();

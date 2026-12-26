@@ -1,0 +1,26 @@
+/** Dois Mestres: o que se abriu para editar já não é o que está no servidor. */
+export const MUDOU_POR_OUTRO =
+  'Outra pessoa mudou este cadastro enquanto você editava. Feche e abra de novo para ver como ficou.';
+export const EXCLUIDO_POR_OUTRO = 'Outra pessoa excluiu este cadastro.';
+
+/** Nada foi gravado e o aviso já saiu: quem recebe só libera o botão. */
+export class EdicaoAtrasada extends Error {}
+
+/** Mudar a ordem ou a imagem não é conflito. */
+const NAO_CONTA = new Set(['ordemExibicao', 'imagem', 'jogoId', 'id']);
+
+type Registro = Record<string, unknown>;
+
+/** O servidor manda `tipo: { id }` onde o formulário manda `tipoId`. */
+function valorDe(item: Registro, campo: string): unknown {
+  if (item[campo] !== undefined || !campo.endsWith('Id')) return item[campo] ?? null;
+  return (item[campo.slice(0, -2)] as { id?: unknown } | undefined)?.id ?? null;
+}
+
+/** Só os campos que vão ser gravados: o resto o envio não apaga. */
+export function mudouPorOutro(base: object, atual: object, dados: object): boolean {
+  return Object.keys(dados).some(
+    (campo) => !NAO_CONTA.has(campo)
+      && JSON.stringify(valorDe(base as Registro, campo)) !== JSON.stringify(valorDe(atual as Registro, campo)),
+  );
+}

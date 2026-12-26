@@ -65,6 +65,7 @@ function criarBonusServiceMock(bonus: BonusConfig[] = [bbaMock, bbmMock], temJog
     loadItems:    vi.fn().mockReturnValue(of(bonus)),
     createItem:   vi.fn().mockReturnValue(of(bbaMock)),
     updateItem:   vi.fn().mockReturnValue(of(bbaMock)),
+    conferindo: (_id: number, _dados: object, gravar: () => unknown) => gravar(),
     deleteItem:   vi.fn().mockReturnValue(of(void 0)),
     currentGameId:  () => (temJogo ? 10 : null),
     hasCurrentGame: () => temJogo,

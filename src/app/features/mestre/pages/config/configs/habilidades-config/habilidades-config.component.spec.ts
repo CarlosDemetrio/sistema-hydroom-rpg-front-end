@@ -77,6 +77,7 @@ function criarHabilidadeServiceMock(
     loadItems:      vi.fn().mockReturnValue(of(habilidades)),
     createItem:     vi.fn().mockReturnValue(of(golpeBrutalMock)),
     updateItem:     vi.fn().mockReturnValue(of(golpeBrutalMock)),
+    conferindo: (_id: number, _dados: object, gravar: () => unknown) => gravar(),
     deleteItem:     vi.fn().mockReturnValue(of(void 0)),
     currentGameId:  () => (temJogo ? 10 : null),
     hasCurrentGame: () => temJogo,

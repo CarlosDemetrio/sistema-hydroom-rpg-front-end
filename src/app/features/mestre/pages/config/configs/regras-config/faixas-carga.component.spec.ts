@@ -8,6 +8,7 @@ import { Subject, of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import '@shared/ajuda/ajuda.testing';
+import { MUDOU_POR_OUTRO } from '@core/services/business/config/edicao-atrasada';
 import { ConfigLoaderService } from '@core/services/business/config-loader.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
@@ -30,15 +31,22 @@ interface Interno {
   mudar(campo: 'aPartirDe', valor: number | null): void;
   mudarQueda(i: number, campo: 'alvo' | 'valor', valor: unknown): void;
   salvar(): void;
+  fechar(): void;
   voltarAoPadrao(): void;
   opcoes(): { chave: string; nome: string }[];
+}
+
+/** Antes de gravar, a tela lê de novo o que está no servidor */
+function envio(t: { http: HttpTestingController }, noServidor: object[] = PADRAO) {
+  t.http.expectOne(URL).flush(noServidor);
+  return t.http.expectOne(URL);
 }
 
 describe('FaixasCargaComponent', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   async function montar(faixas: object[] = PADRAO, atributos = [{ id: 3, nome: 'Agilidade', abreviacao: 'AGI' }], desligadas: string[] = []) {
-    const toast = { error: vi.fn() };
+    const toast = { error: vi.fn(), warning: vi.fn() };
     const view = await render(FaixasCargaComponent, {
       providers: [
         provideHttpClient(),
@@ -91,7 +99,7 @@ describe('FaixasCargaComponent', () => {
     t.c.mudarQueda(0, 'valor', 3);
     t.c.salvar();
 
-    const pedido = t.http.expectOne(URL);
+    const pedido = envio(t);
     expect(pedido.request.method).toBe('PUT');
     expect(pedido.request.body).toEqual({
       faixas: [
@@ -109,7 +117,7 @@ describe('FaixasCargaComponent', () => {
     t.c.mudarQueda(0, 'valor', 1);
     t.c.salvar();
 
-    expect(t.http.expectOne(URL).request.body.faixas).toEqual([
+    expect(envio(t).request.body.faixas).toEqual([
       { aPartirDe: 100, penalidades: [semNome(1)] },
       { aPartirDe: 150, penalidades: [semNome(5)] },
     ]);
@@ -134,7 +142,7 @@ describe('FaixasCargaComponent', () => {
     t.c.abrir(0);
     t.c.mudar('aPartirDe', 120);
     t.c.salvar();
-    t.http.expectOne(URL).flush(
+    envio(t).flush(
       { message: 'Há duas faixas a partir de 120%.' }, { status: 422, statusText: 'x' });
     await t.atualizar();
 
@@ -151,7 +159,7 @@ describe('FaixasCargaComponent', () => {
     t.http.expectNone(URL);
     fireEvent.click(await screen.findByRole('button', { name: 'Tirar faixa' }));
 
-    expect(t.http.expectOne(URL).request.body.faixas).toEqual([{ aPartirDe: 150, penalidades: [semNome(5)] }]);
+    expect(envio(t).request.body.faixas).toEqual([{ aPartirDe: 150, penalidades: [semNome(5)] }]);
   });
 
   it('voltar ao padrão manda 100% Agilidade −2 e 150% Agilidade −5', async () => {
@@ -159,10 +167,29 @@ describe('FaixasCargaComponent', () => {
 
     t.c.voltarAoPadrao();
 
-    expect(t.http.expectOne(URL).request.body.faixas).toEqual([
+    expect(envio(t, []).request.body.faixas).toEqual([
       { aPartirDe: 100, penalidades: [semNome(2)] },
       { aPartirDe: 150, penalidades: [semNome(5)] },
     ]);
+  });
+
+  it('outro Mestre mudou as faixas: não grava, avisa e mantém o digitado; ao fechar, relê', async () => {
+    const t = await montar();
+
+    t.c.abrir(0);
+    t.c.mudarQueda(0, 'valor', 1);
+    t.c.salvar();
+    t.http.expectOne(URL).flush([PADRAO[0]]);
+    await t.atualizar();
+
+    t.http.expectNone(URL);
+    expect(t.toast.warning).toHaveBeenCalledWith(MUDOU_POR_OUTRO, 'Não foi salvo');
+    expect((document.getElementById('faixa-valor-0') as HTMLInputElement).value).toBe('1');
+
+    t.c.fechar();
+    t.http.expectOne(URL).flush([PADRAO[0]]);
+    await t.atualizar();
+    expect(t.texto()).not.toContain('Acima de 150% do limite');
   });
 
   it('sem atributo AGI não há padrão, e diz por quê', async () => {

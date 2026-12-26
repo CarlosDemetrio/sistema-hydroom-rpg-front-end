@@ -45,7 +45,7 @@ export class CategoriaVantagemConfigService extends BaseConfigService<CategoriaV
 
   override updateItem(id: number, data: Record<string, unknown>): Observable<CategoriaVantagem> {
     const jogoId = this.ensureGameSelected();
-    return this.configApi.updateCategoriaVantagem(jogoId, id, this.corpo(data));
+    return this.conferindo(id, data, () => this.configApi.updateCategoriaVantagem(jogoId, id, this.corpo(data)));
   }
 
   /** Sem `ordemExibicao` o servidor grava a categoria sem posição */

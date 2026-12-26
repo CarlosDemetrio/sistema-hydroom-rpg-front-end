@@ -1,7 +1,9 @@
-import { Directive, DestroyRef, Injector, OnInit, WritableSignal, inject, signal, computed } from '@angular/core';
+import { Directive, DestroyRef, Injector, OnInit, WritableSignal, inject, signal, computed, effect, untracked } from '@angular/core';
 import { FormBuilder, FormGroup } from '@angular/forms';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { Observable, Subscription, filter, tap } from 'rxjs';
+import { Observable, Subscription, filter, last, tap } from 'rxjs';
+import { emSilencio } from '@core/services/tempo-real/leitura-calada';
+import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { JogoScopedConfig } from '@core/models/config-base.model';
 import { BaseConfigService } from '@core/services/business/config/base-config.service';
 import { IConfigComponent } from '@shared/interfaces/config-component.interface';
@@ -60,6 +62,9 @@ export abstract class BaseConfigComponent<
   editMode = signal(false);
   currentEditId = signal<number | null>(null);
 
+  /** Falso na tela que já trata mudança de fora do jeito dela */
+  protected readonly recarregaComMudancaDeFora: boolean = true;
+
   // Referências do jogo
   hasGame = computed(() => this.service.hasCurrentGame());
   currentGameId = computed(() => this.service.currentGameId());
@@ -92,6 +97,7 @@ export abstract class BaseConfigComponent<
     this.destroyRef.onDestroy(() => this.estadoCarga.limpar());
     this.observarTrocaDeJogo();
     this.observarOrdemRecusada();
+    this.observarMudancaDeFora();
 
     if (!this.hasGame()) {
       this.toastService.warning(
@@ -141,6 +147,42 @@ export abstract class BaseConfigComponent<
       .subscribe(() => {
         this.estadoCarga.descartarOrdem();
         this.loadData();
+      });
+  }
+
+  /** Regra mudada em outro aparelho: a lista acompanha, mas nunca por baixo do diálogo */
+  private observarMudancaDeFora(): void {
+    if (!this.recarregaComMudancaDeFora) return;
+    const pendente = signal(false);
+    // Buscado aqui: sem jogo carregado não há o que ouvir
+    this.injetorDaBase.get(TempoRealService)
+      .versoesDasRegras()
+      .pipe(
+        filter((evento) => evento === 'tudo' || evento.jogoId === this.currentGameId()),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => pendente.set(true));
+    const gaveta = this as unknown as { drawerVisible?: WritableSignal<boolean> };
+    effect(() => {
+      if (!pendente() || this.dialogVisible() || gaveta.drawerVisible?.()) return;
+      untracked(() => {
+        pendente.set(false);
+        this.atualizarCalado();
+      });
+    }, { injector: this.injetorDaBase });
+  }
+
+  /** Sem esqueleto e sem toast: se falhar, fica o que está na tela */
+  private atualizarCalado(): void {
+    const jogoId = this.currentGameId();
+    if (!jogoId || !this.listaCarregada()) return;
+    this.service.loadItems()
+      .pipe(emSilencio(), last(), takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (itens) => {
+          if (this.currentGameId() === jogoId) this.items.set(itens);
+        },
+        error: () => undefined,
       });
   }
 
@@ -216,6 +258,7 @@ export abstract class BaseConfigComponent<
    * @param item Item a ser editado (opcional)
    */
   openDialog(item?: T): void {
+    this.service.abrirEdicao?.(item);
     if (item?.id) {
       this.editMode.set(true);
       this.currentEditId.set(item.id);

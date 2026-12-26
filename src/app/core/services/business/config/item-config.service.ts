@@ -54,6 +54,11 @@ export class ItemConfigService extends BaseConfigService<ItemConfigResumo> {
     return (id) => this.configApi.deleteItem(id);
   }
 
+  /** A lista não traz tudo o que o formulário grava */
+  protected override buscarAtual(id: number): Observable<ItemConfigResponse> {
+    return this.getItem(id);
+  }
+
   /** Busca item completo (com efeitos e requisitos) */
   getItem(id: number): Observable<ItemConfigResponse> {
     return this.configApi.getItem(id);

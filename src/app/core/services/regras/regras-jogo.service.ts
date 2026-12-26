@@ -10,6 +10,7 @@ import { RacaPontosConfig, RacaVantagemPreDefinida } from '@core/models/config.m
 import { ConfigStore, RegrasDoJogo } from '@core/stores/config.store';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
+import { emSilencio, leituraCalada } from '@core/services/tempo-real/leitura-calada';
 import { AuthService, ehContaPendente } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 import { environment } from '@env/environment';
@@ -166,6 +167,9 @@ export class RegrasJogoService {
   ): Observable<T> {
     return defer(() => {
       this.conferirDono();
+      // A rota pode sair só depois da conferência: quem pediu calado continua calado
+      const calada = leituraCalada();
+      const pelaRota = () => rota().pipe(emSilencio(calada));
       if (this.store.jogoId() !== jogoId || !this.auth.currentUser() || this.servidorAntigo) return rota();
       const chave = this.chave(jogoId);
       const noAr = this.pedidos.get(chave);
@@ -174,11 +178,11 @@ export class RegrasJogoService {
         switchMap(() => {
           // Trocou de conta no meio: nada para entregar
           if (chave !== this.chave(jogoId)) return EMPTY;
-          if (this.erradas.has(chave)) return rota();
+          if (this.erradas.has(chave)) return pelaRota();
           const guardado = this.ler(jogoId);
           const valor = guardado?.selo ? escolher(guardado.dados) : null;
           // Cópia: quem recebe pode ordenar ou mexer
-          return valor == null ? rota() : of(structuredClone(valor) as T);
+          return valor == null ? pelaRota() : of(structuredClone(valor) as T);
         }),
       );
     });
