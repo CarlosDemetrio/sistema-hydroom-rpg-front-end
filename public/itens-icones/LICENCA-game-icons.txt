@@ -1,0 +1,18 @@
+Ícones de https://game-icons.net
+Repositório: https://github.com/game-icons/icons (commit 82d948812bfe3f269ef8f731dcdb07b08160edc4)
+
+Licença: Creative Commons Atribuição 3.0 (CC BY 3.0)
+Resumo:  https://creativecommons.org/licenses/by/3.0/
+Texto:   https://creativecommons.org/licenses/by/3.0/legalcode
+
+Autores (pasta: nome, como no license.txt do repositório)
+  carl-olsen:     Carl Olsen, https://twitter.com/unstoppableCarl
+  caro-asercion:  Caro Asercion
+  darkzaitzev:    DarkZaitzev, http://darkzaitzev.deviantart.com
+  delapouite:     Delapouite, http://delapouite.com
+  lorc:           Lorc, http://lorcblog.blogspot.com
+  lucasms:        Lucas
+  sbed:           Sbed, http://opengameart.org/content/95-game-icons
+  willdabeast:    Willdabeast, http://wjbstories.blogspot.com
+
+Mudanças nos arquivos: fundo removido e cor alterada.

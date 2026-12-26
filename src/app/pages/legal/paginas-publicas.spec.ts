@@ -36,6 +36,17 @@ describe('Páginas públicas (FE-86)', () => {
     expect(destinos(tela)).toContain('/');
   });
 
+  it('os termos creditam os autores dos ícones e levam ao site e à licença', () => {
+    const tela = desenhar(TermosComponent);
+
+    for (const autor of ['Carl Olsen', 'Caro Asercion', 'DarkZaitzev', 'Delapouite', 'Lorc', 'Lucas', 'Sbed', 'Willdabeast']) {
+      expect(texto(tela)).toContain(autor);
+    }
+    expect(texto(tela)).toContain('fundo removido e a cor alterada');
+    expect(destinos(tela)).toContain('https://game-icons.net');
+    expect(destinos(tela)).toContain('https://creativecommons.org/licenses/by/3.0/');
+  });
+
   it('a privacidade diz o que sair não apaga e quem mais vê o nome', () => {
     const tela = texto(desenhar(PrivacidadeComponent));
 
