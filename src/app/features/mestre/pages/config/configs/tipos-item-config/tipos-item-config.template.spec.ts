@@ -54,6 +54,13 @@ describe('TiposItemConfigComponent — tela', () => {
   beforeAll(prepararAjuda);
   afterEach(() => vi.restoreAllMocks());
 
+  it('o título é o das outras telas de configuração', async () => {
+    await abrir();
+
+    const titulo = screen.getByRole('heading', { level: 1, name: 'Tipos de Item' });
+    expect(titulo.className).toBe('text-3xl md:text-4xl font-semibold m-0');
+  });
+
   it('o "?" da tela abre o texto pelo toque', async () => {
     const { fixture } = await abrir();
 
