@@ -7,14 +7,15 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Component, Input, signal, ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, screen } from '@testing-library/angular';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { HabilidadeConfig } from '@core/models/habilidade-config.model';
-import { FichaHabilidade } from '@core/models/ficha-habilidade.model';
+import { FichaHabilidade, ProgressaoHabilidades } from '@core/models/ficha-habilidade.model';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
+import { EscadaHabilidadeComponent } from '@shared/components/progressao/escada-habilidade.component';
 import { FichaHabilidadesComponent } from './ficha-habilidades.component';
 
 const URL_LISTA = '/api/v1/fichas/7/habilidades';
@@ -30,6 +31,15 @@ class VazioDubleComponent {
   @Input() icon = '';
   @Input() message = '';
   @Input() description = '';
+}
+
+/** O Vitest (JIT) não liga input() pelo template */
+@Component({ selector: 'app-escada-habilidade', standalone: true,
+  template: '@for (d of degraus; track d.id) { <p>{{ d.nome }}{{ d.id === atualId ? " (aqui)" : "" }}</p> }' })
+class EscadaDubleComponent {
+  @Input() degraus: HabilidadeConfig[] = [];
+  @Input() atualId: number | null = null;
+  @Input() comEssencia = true;
 }
 
 const DO_JOGO: FichaHabilidade = {
@@ -64,8 +74,8 @@ describe('FichaHabilidadesComponent', () => {
       ],
       configureTestBed: (tb) => {
         tb.overrideComponent(FichaHabilidadesComponent, {
-          remove: { imports: [AjudaComponent, EmptyStateComponent] },
-          add: { imports: [AjudaDubleComponent, VazioDubleComponent] },
+          remove: { imports: [AjudaComponent, EmptyStateComponent, EscadaHabilidadeComponent] },
+          add: { imports: [AjudaDubleComponent, VazioDubleComponent, EscadaDubleComponent] },
         });
       },
     });
@@ -186,5 +196,96 @@ describe('FichaHabilidadesComponent', () => {
   it('habilidades desligadas: a seção some', async () => {
     const t = await montar([], { desligadas: ['HABILIDADES'] });
     expect(t.texto()).not.toContain('Habilidades');
+  });
+
+  describe('progressão', () => {
+    const degrau = (id: number, nome: string, nivelMinimo: number, evoluiDeId: number | null = null) =>
+      ({ id, nome, nivelMinimo, evoluiDeId, classeIds: [1], ordemExibicao: id, danoEfeito: null, descricao: null, custoEssencia: 3 }) as unknown as HabilidadeConfig;
+    const firme = degrau(4, 'Golpe Firme', 1);
+    const quebra = degrau(6, 'Golpe Quebra-Guarda', 8, 4);
+    const muralha = degrau(7, 'Muralha Viva', 11);
+    const TODAS = [firme, quebra, muralha];
+    const NA_FICHA: FichaHabilidade = { ...DO_JOGO, nome: 'Golpe Firme' };
+
+    async function comProgressao(p: Partial<ProgressaoHabilidades> = {}, lista = [NA_FICHA], opcoes = {}) {
+      const t = await montar(lista, opcoes);
+      setSignalInput(t.c, 'classeId', 1);
+      setSignalInput(t.c, 'classe', 'Guerreiro');
+      setSignalInput(t.c, 'nivel', 8);
+      setSignalInput(t.c, 'progressao', {
+        entrega: 'JOGADOR_ADICIONA', podeAdicionar: true, disponiveis: [quebra], proximas: [muralha], ...p,
+      });
+      t.atualizar();
+      for (const pedido of t.http.match(URL_CATALOGO)) pedido.flush(TODAS);
+      t.atualizar();
+      return t;
+    }
+
+    it('mostra a nova, de que nível é e o que ela substitui; e o que vem depois', async () => {
+      const t = await comProgressao();
+      expect(t.texto()).toContain('Habilidade nova disponível');
+      expect(t.texto()).toContain('Entra no lugar de Golpe Firme.');
+      expect(t.texto()).toContain('Chegou no nível 8');
+      expect(t.texto()).toContain('Nível 11 · Muralha Viva');
+    });
+
+    it('"Evoluir" só chama o servidor depois de confirmar, e avisa a ficha', async () => {
+      const t = await comProgressao();
+      const mudou = vi.fn();
+      t.c.mudou.subscribe(mudou);
+      t.clicar('Evoluir para Golpe Quebra-Guarda');
+      t.http.expectNone(URL_LISTA);
+      expect(t.texto()).toContain('Golpe Firme sai e Golpe Quebra-Guarda entra.');
+      t.clicar('Evoluir');
+      const pedido = t.http.expectOne(URL_LISTA);
+      expect(pedido.request.body).toEqual({ habilidadeConfigId: 6 });
+      pedido.flush(NA_FICHA);
+      expect(mudou).toHaveBeenCalled();
+      t.http.expectOne(URL_LISTA).flush([NA_FICHA]);
+    });
+
+    it('sem poder adicionar, a frase fica no lugar do botão', async () => {
+      const t = await comProgressao({ podeAdicionar: false, entrega: 'MESTRE_ENTREGA' });
+      expect(t.texto()).toContain('O Mestre entrega as habilidades neste jogo.');
+      expect(screen.queryByRole('button', { name: /Evoluir/ })).toBeNull();
+    });
+
+    it('só leitura: sem botão e sem frase', async () => {
+      const t = await comProgressao({ podeAdicionar: false }, [NA_FICHA], { podeEditar: false });
+      expect(t.texto()).not.toContain('O Mestre entrega');
+      expect(screen.queryByRole('button', { name: /Evoluir/ })).toBeNull();
+    });
+
+    it('avisa as que não são da classe e mostra o que substituiu', async () => {
+      const t = await comProgressao({ disponiveis: [], proximas: [] },
+        [{ ...NA_FICHA, daClasse: false, anteriores: ['Golpe Simples'] }]);
+      expect(t.texto()).toContain('Não é da classe Guerreiro: Golpe Firme.');
+      expect(t.texto()).toContain('Antes: Golpe Simples');
+    });
+
+    it('tocar no nome abre a escada, com a atual marcada', async () => {
+      const t = await comProgressao({ disponiveis: [] });
+      t.clicar('Detalhes de Golpe Firme');
+      t.http.expectOne(URL_CATALOGO).flush(TODAS);
+      t.atualizar();
+      expect(t.texto()).toContain('Golpe Firme (aqui)');
+      expect(t.texto()).toContain('Golpe Quebra-Guarda');
+    });
+
+    it('sem a progressão a lista continua, sem os blocos novos', async () => {
+      const t = await montar([NA_FICHA]);
+      expect(t.texto()).toContain('Golpe Firme');
+      expect(t.texto()).not.toContain('Habilidade nova disponível');
+      expect(t.texto()).not.toContain('Próximas');
+    });
+
+    it('"Da lista": o jogador não vê a de nível acima nem a de outra classe; o Mestre vê', async () => {
+      const t = await comProgressao({ disponiveis: [] }, []);
+      t.abrir([...TODAS, { ...degrau(9, 'Sombra', 1), classeIds: [2] }]);
+      const nomes = () => t.c.disponiveis().map((h: HabilidadeConfig) => h.nome);
+      expect(nomes()).toEqual(['Golpe Firme', 'Golpe Quebra-Guarda']);
+      setSignalInput(t.c, 'isMestre', true);
+      expect(nomes()).toEqual(['Golpe Firme', 'Golpe Quebra-Guarda', 'Muralha Viva', 'Sombra']);
+    });
   });
 });
