@@ -47,6 +47,13 @@ describe('KitsConfigComponent', () => {
     localStorage.clear();
   });
 
+  it('jogo sem kit: a tabela recebe a lista vazia e oferece "Criar kit" no estado vazio padrão', async () => {
+    const t = await montar();
+
+    expect(t.comp.items()).toEqual([]);
+    expect(document.querySelector('app-base-config-table')!.getAttribute('labelNovo')).toBe('Criar kit');
+  });
+
   it('os totais mudam com a quantidade, sem ir ao servidor', async () => {
     const t = await montar();
     await t.abrir();
