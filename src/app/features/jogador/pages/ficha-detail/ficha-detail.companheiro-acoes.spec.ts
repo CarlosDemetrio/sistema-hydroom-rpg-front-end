@@ -24,6 +24,7 @@ import { CurrentGameService } from '@core/services/current-game.service';
 import { ConfigStore } from '@core/stores/config.store';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 
 interface Opcoes {
@@ -116,6 +117,13 @@ describe('Novo companheiro e Editar (FE-141)', () => {
   it('o Mestre numa ficha ativa pode criar', async () => {
     const t = await acoes({ mestre: true });
     expect(t.cabecalho()['podeCriarCompanheiro']).toBe(true);
+  });
+
+  it('(FE-142) com Companheiros desligado nas regras, o Mestre não vê "Novo companheiro"', async () => {
+    const ligada = vi.spyOn(PartesJogoService.prototype, 'ligada').mockImplementation((parte) => parte !== 'COMPANHEIROS');
+    const t = await acoes({ mestre: true });
+    expect(t.cabecalho()['podeCriarCompanheiro']).toBe(false);
+    ligada.mockRestore();
   });
 
   it.each([

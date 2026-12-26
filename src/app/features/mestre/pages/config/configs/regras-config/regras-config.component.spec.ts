@@ -277,6 +277,12 @@ describe('RegrasConfigComponent', () => {
       expect(screen.queryAllByTestId('escada')).toHaveLength(quantas);
     });
 
+  it('(FE-142) com a chave do servidor, aparece o interruptor dos companheiros', async () => {
+    const { chave } = await abrir(0, undefined, { COMPANHEIROS: true });
+
+    expect(chave('Companheiros').checked).toBe(true);
+  });
+
   it('servidor sem a parte do renascimento não mostra nada dela', async () => {
     await abrir();
 

@@ -943,7 +943,8 @@ export class FichaDetailComponent implements OnInit {
   /** Companheiro, só o Mestre duplica */
   protected podeDuplicar = computed(() => this.isMestre() || (this.podeEditar() && !this.companheiro()));
   protected podeCriarCompanheiro = computed(
-    () => this.isMestre() && this.ficha()?.status === 'ATIVA' && !this.companheiro());
+    () => this.isMestre() && this.ficha()?.status === 'ATIVA' && !this.companheiro()
+      && this.partes.ligada('COMPANHEIROS', this.ficha()?.jogoId));
   protected podeResetar = computed(() => this.isMestre());
   protected podeMarcar = computed(() => this.isMestre() && this.ficha()?.status === 'ATIVA');
   protected mostrarPainelNpc = computed(() => !!this.ficha()?.isNpc && this.isMestre());
