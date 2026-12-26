@@ -16,7 +16,8 @@ No componente, use sempre o nome (`var(--app-vida)`), nunca o código da cor.
 ## Criar um tema
 
 1. Copie `runa.ts` com outro nome e troque as cores, as letras e os desenhos.
-2. Ponha os arquivos da letra em `public/fontes/`, com a licença ao lado (`LICENCA-nome.txt`).
+2. Ponha os arquivos da letra em `public/fontes/`, com a licença ao lado (`LICENCA-nome.txt`). O nome é
+   `<nome>.<8 primeiros do SHA-256>.woff2` (`shasum -a 256 arquivo`): o aparelho guarda por um ano.
 3. Acrescente o tema à lista `TEMAS` e ao tipo `TemaId`, em `temas/index.ts`. Com isso ele já aparece em "Aparência".
 
 ## Conferir

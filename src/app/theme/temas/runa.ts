@@ -3,10 +3,10 @@ import { criarPreset } from './comum';
 
 /** Tema Runa. Baixado só quando escolhido: preset, fontes e desenhos. */
 const CSS = `
-@font-face { font-family: 'Grenze'; font-weight: 700; font-display: swap; src: url('/fontes/grenze-latin-700-normal.woff2') format('woff2'); }
-@font-face { font-family: 'Fira Sans'; font-weight: 400 500; font-display: swap; src: url('/fontes/fira-sans-latin-400-normal.woff2') format('woff2'); }
-@font-face { font-family: 'Fira Sans'; font-weight: 600 900; font-display: swap; src: url('/fontes/fira-sans-latin-600-normal.woff2') format('woff2'); }
-@font-face { font-family: 'Noto Sans Runic'; font-weight: 400; font-display: swap; src: url('/fontes/noto-sans-runic-runic-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Grenze'; font-weight: 700; font-display: swap; src: url('/fontes/grenze-latin-700-normal.389cf92f.woff2') format('woff2'); }
+@font-face { font-family: 'Fira Sans'; font-weight: 400 500; font-display: swap; src: url('/fontes/fira-sans-latin-400-normal.3e38d8c0.woff2') format('woff2'); }
+@font-face { font-family: 'Fira Sans'; font-weight: 600 900; font-display: swap; src: url('/fontes/fira-sans-latin-600-normal.55e09735.woff2') format('woff2'); }
+@font-face { font-family: 'Noto Sans Runic'; font-weight: 400; font-display: swap; src: url('/fontes/noto-sans-runic-runic-400-normal.1df38d3d.woff2') format('woff2'); }
 :root {
   --app-fonte-titulo: 'Grenze', 'Noto Sans Runic', Georgia, serif; --app-peso-titulo: 700; --app-fonte: 'Fira Sans', system-ui, sans-serif;
   --app-faixa: #23261F; --app-faixa-texto: #F4F5F0; --app-faixa-apoio: #B7BCAB; --app-traco: #CBD546;
