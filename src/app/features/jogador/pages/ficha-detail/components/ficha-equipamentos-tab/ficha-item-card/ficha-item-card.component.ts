@@ -93,12 +93,22 @@ export class FichaItemAcaoComponent {
   template: `
     @if (item().equipado && item().motivos?.length) {
       <p-message severity="warn" icon="pi pi-exclamation-triangle" class="block my-2">
-        Não cumpre mais: {{ item().motivos!.join('; ') }}
+        Não cumpre mais:
+        <ul class="m-0 pl-3">
+          @for (motivo of item().motivos; track motivo) {
+            <li>{{ motivo }}</li>
+          }
+        </ul>
       </p-message>
     } @else if (item().podeEquipar === false && !item().equipado && (!item().consumivel || item().isCustomizado || rascunho())) {
-      <p [id]="idMotivos()" class="m-0 py-2 text-sm text-color-secondary">
-        Para equipar: {{ item().motivos?.join('; ') }}
-      </p>
+      <div [id]="idMotivos()" class="py-2 text-sm text-color-secondary">
+        Para equipar:
+        <ul class="m-0 pl-3">
+          @for (motivo of item().motivos; track motivo) {
+            <li>{{ motivo }}</li>
+          }
+        </ul>
+      </div>
     }
   `,
 })

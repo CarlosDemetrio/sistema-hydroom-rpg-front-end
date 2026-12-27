@@ -225,10 +225,22 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
             <div [id]="'motivos-detalhe-' + i.id">
               @if (i.equipado) {
                 <p-message severity="warn" icon="pi pi-exclamation-triangle">
-                  Não cumpre mais: {{ i.motivos!.join('; ') }}
+                  Não cumpre mais:
+                  <ul class="m-0 pl-3">
+                    @for (motivo of i.motivos; track motivo) {
+                      <li>{{ motivo }}</li>
+                    }
+                  </ul>
                 </p-message>
               } @else {
-                <span class="text-sm text-color-secondary">Para equipar: {{ i.motivos!.join('; ') }}</span>
+                <div class="text-sm text-color-secondary">
+                  Para equipar:
+                  <ul class="m-0 pl-3">
+                    @for (motivo of i.motivos; track motivo) {
+                      <li>{{ motivo }}</li>
+                    }
+                  </ul>
+                </div>
               }
             </div>
           }

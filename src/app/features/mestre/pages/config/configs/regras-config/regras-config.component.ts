@@ -11,7 +11,8 @@ import { SkeletonModule } from 'primeng/skeleton';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
 import { filter, map, of, switchMap, tap } from 'rxjs';
 
-import { ModoCusto, custoVantagem } from '@core/calculo/calculo-ficha';
+import type { ModoCusto } from '@core/calculo/calculo-ficha';
+import { custosPorNivel } from '@shared/components/detalhe/custo';
 import { AtributoConfig } from '@core/models/atributo-config.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
@@ -68,11 +69,11 @@ const PAPEIS = [
 
 type Papel = (typeof PAPEIS)[number];
 type Papeis = Record<Papel['chave'], number | null>;
-type Chave = Parte | typeof AFETA | typeof EXCEDE | typeof RECUPERA | 'CUSTO' | 'DADO' | 'ENTRADA' | 'ENTREGA' | 'EVOLUCAO' | 'LIMITE' | Papel['chave'];
+type Chave = Parte | typeof AFETA | typeof EXCEDE | typeof RECUPERA | 'CUSTO' | 'DADO' | 'ENTRADA' | 'ENTREGA' | 'EVOLUCAO' | 'LIMITE' | 'RENASCIDO' | Papel['chave'];
 
 /** A mesma fórmula fixa nos dois modos, para comparar */
 const comQuatro = (modo: ModoCusto) =>
-  `Fórmula 4, três níveis: ${custoVantagem({ formula: '4', custoBase: 0, nivel: 3, modo })} pontos.`;
+  `Fórmula 4, três níveis: ${custosPorNivel('4', 3, modo === 'POR_NIVEL')!.at(-1)!.total} pontos.`;
 
 /** "Regras do jogo": o Mestre liga e desliga as partes. Grava no toque; nada é apagado. */
 @Component({
@@ -208,6 +209,21 @@ const comQuatro = (modo: ModoCusto) =>
                     </li>
                   }
                 }
+              }
+              @if (grupo.nome === 'Itens' && valores().RENASCIDO !== undefined) {
+                <li class="flex align-items-center gap-3 border-bottom-1 surface-border">
+                  <div class="flex-1 min-w-0">
+                    <span class="flex align-items-center gap-1">
+                      <label for="parte-RENASCIDO" class="text-xl font-semibold cursor-pointer">Renascido cumpre o nível do item</label>
+                      <app-ajuda chave="config.regras.renascidoCumpreNivelDoItem" />
+                    </span>
+                    <p class="text-sm text-color-secondary mt-0 mb-2">
+                      Ligado, vale o maior nível que o personagem já alcançou. Desligado, vale o nível de agora.
+                    </p>
+                  </div>
+                  <p-toggleswitch inputId="parte-RENASCIDO" [ngModel]="valores().RENASCIDO"
+                    (ngModelChange)="trocarRenascido($event)" [disabled]="gravando().has('RENASCIDO') || !!perguntando()" />
+                </li>
               }
               @if (grupo.nome === 'Na mesa' && valores().RECUPERA !== undefined) {
                 <li class="flex align-items-center gap-3 border-bottom-1 surface-border">
@@ -424,6 +440,7 @@ export class RegrasConfigComponent {
       // Servidor antigo não tem a regra: o interruptor não aparece
       ...(r.subirNivelRecupera === undefined ? {} : { RECUPERA: r.subirNivelRecupera }),
       // Servidor antigo não manda o campo: a seção não aparece
+      ...(r.renascidoCumpreNivelDoItem === undefined ? {} : { RENASCIDO: r.renascidoCumpreNivelDoItem }),
       ...(r.entradaComAprovacao === undefined ? {} : { ENTRADA: r.entradaComAprovacao === true }),
     });
     this.modoCusto.set(r.modoCustoVantagem ?? null);
@@ -488,6 +505,10 @@ export class RegrasConfigComponent {
 
   protected trocarRecupera(ligar: boolean): void {
     if (this.comecar(RECUPERA, ligar)) this.gravar(RECUPERA, ligar, { subirNivelRecupera: ligar });
+  }
+
+  protected trocarRenascido(ligar: boolean): void {
+    if (this.comecar('RENASCIDO', ligar)) this.gravar('RENASCIDO', ligar, { renascidoCumpreNivelDoItem: ligar });
   }
 
   protected trocarEntrada(ligar: boolean): void {

@@ -8,6 +8,7 @@ import {
   input,
   OnInit,
   output,
+  signal,
   viewChild,
 } from '@angular/core';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
@@ -16,7 +17,9 @@ import { ButtonDirective, ButtonIcon, ButtonLabel } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { MessageModule } from 'primeng/message';
 import { ProgressBarModule } from 'primeng/progressbar';
+import { SelectButtonModule } from 'primeng/selectbutton';
 import { SkeletonModule } from 'primeng/skeleton';
+import { FormsModule } from '@angular/forms';
 import { TableModule } from 'primeng/table';
 import { TagModule } from 'primeng/tag';
 import { FichaEquipamentosStore, toViewModel } from '@features/jogador/stores/ficha-equipamentos.store';
@@ -24,6 +27,7 @@ import {
   AdicionarFichaItemRequest,
   AdicionarFichaItemCustomizadoRequest,
   AlterarDurabilidadeRequest,
+  FichaItemViewModel,
   ItemEfeitoProprio,
 } from '@core/models/ficha-item.model';
 import { FichaItemService } from '@core/services/api/ficha-item.service';
@@ -77,6 +81,8 @@ const SEM_ALVOS: AlvosAjuste = { atributos: [], aptidoes: [], bonus: [], essenci
     AjudaComponent,
     AvisoCargaComponent,
     BarraAcoesComponent,
+    FormsModule,
+    SelectButtonModule,
     FichaItemCardComponent,
     FichaItemAcaoComponent,
     FichaItemDetalheDrawerComponent,
@@ -189,6 +195,17 @@ const SEM_ALVOS: AlvosAjuste = { atributos: [], aptidoes: [], bonus: [], essenci
           [actionLabel]="!tela.celular() && podeAdicionar() ? 'Adicionar item' : ''"
           (action)="store.abrirDialogAdicionar()"
         />
+      }
+
+      @if (temBloqueado() || soPossoUsar()) {
+        <p-selectbutton
+          class="block mb-3" [options]="filtros()" optionLabel="rotulo" optionValue="so" [allowEmpty]="false"
+          ariaLabelledBy="filtro-itens" [ngModel]="soPossoUsar()" (ngModelChange)="soPossoUsar.set($event)"
+        />
+        <span id="filtro-itens" class="hidden">Quais itens mostrar</span>
+        @if (grupos().length === 0) {
+          <p class="text-color-secondary text-center m-0 py-4" role="status">Nenhum item que dê para usar agora. Em Todos, cada um diz o que falta.</p>
+        }
       }
 
       @for (grupo of grupos(); track grupo.titulo) {
@@ -420,12 +437,27 @@ export class FichaEquipamentosTabComponent implements OnInit {
     return { atributoCarga: this.configStore.atributos().find((a) => a.id === id)?.nome };
   });
 
+  /** Só o que não falta requisito e está inteiro */
+  protected readonly soPossoUsar = signal(false);
+  private readonly todos = computed(() => [...this.store.equipadosViewModel(), ...this.store.inventarioViewModel()]);
+  protected readonly temBloqueado = computed(() => this.todos().some((i) => !this.daParaUsar(i)));
+  protected readonly filtros = computed(() => [
+    { so: false, rotulo: `Todos (${this.todos().length})` },
+    { so: true, rotulo: `Posso usar (${this.todos().filter((i) => this.daParaUsar(i)).length})` },
+  ]);
+
+  private daParaUsar(item: FichaItemViewModel): boolean {
+    return item.podeEquipar !== false && !item.motivos?.length && !item.estaQuebrado && item.quantidade > 0;
+  }
+
   /** Só os grupos com item */
   protected grupos = computed(() =>
     [
       { titulo: 'Equipados', ajuda: true, itens: this.store.equipadosViewModel() },
       { titulo: 'Na mochila', ajuda: false, itens: this.store.inventarioViewModel() },
-    ].filter((g) => g.itens.length > 0),
+    ]
+      .map((g) => ({ ...g, itens: this.soPossoUsar() ? g.itens.filter((i) => this.daParaUsar(i)) : g.itens }))
+      .filter((g) => g.itens.length > 0),
   );
 
   /** O item do aviso já não está na lista */
