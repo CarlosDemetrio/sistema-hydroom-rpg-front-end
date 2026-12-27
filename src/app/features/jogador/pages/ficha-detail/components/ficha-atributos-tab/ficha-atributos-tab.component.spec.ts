@@ -7,6 +7,9 @@ import { FichaAtributosTabComponent } from './ficha-atributos-tab.component';
 import { ParcelasComponent } from '@shared/components/parcelas/parcelas.component';
 import { AjudaComponent } from '@shared/ajuda';
 import { FichaAtributoResponse } from '@core/models/ficha.model';
+import { registrarPlacar } from '@shared/components/barra-saldo/placar.testing';
+
+registrarPlacar();
 
 @Component({ selector: 'app-ajuda', template: '<span [attr.data-ajuda]="chave"></span>' })
 class AjudaStub {
@@ -90,11 +93,11 @@ describe('FichaAtributosTabComponent', () => {
     expect(texto()).toContain('Esta ficha ainda não tem atributos');
   });
 
-  it('não repete o aviso de pontos a mais, que a aba já dá em cima', async () => {
+  it('(FE-206) mostra o placar único, com quanto passou', async () => {
     const { texto } = await montar({
       atributos: [atributo(1, 'FOR')], pontosAtributoTotal: 5, pontosAtributoUsados: 7,
     });
-    expect(texto()).not.toContain('a mais');
+    expect(texto()).toContain('Gastos 7 de 5 · 2 a mais');
   });
 
   it('sem as origens, a linha mostra o ajuste, e assim fecha com o total', async () => {

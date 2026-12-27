@@ -21,13 +21,14 @@ import { SkeletonModule } from 'primeng/skeleton';
 import { StepperModule } from 'primeng/stepper';
 
 import { aplicarDistribuicao, comBrutos, MudancasDistribuicao, RegrasCalculo, saldoDePontos, SnapshotFicha } from '@core/calculo/calculo-ficha';
-import { Ficha, FichaAptidaoResponse, FichaResumo, RequisitoDaFicha } from '@core/models/ficha.model';
+import { Ficha, FichaAptidaoResponse, FichaResumo, RequisitoDaFicha, semLimiteDePontos } from '@core/models/ficha.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ToastService } from '@services/toast.service';
 import { AuthService } from '@services/auth.service';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { BarraSaldoComponent } from '@shared/components/barra-saldo/barra-saldo.component';
 import {
   DistribuidorPontosComponent,
   ItemDistribuivel,
@@ -58,6 +59,7 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
   imports: [
     VOLTAR_FECHA,
     AjudaComponent,
+    BarraSaldoComponent,
     ButtonModule,
     ConfirmDialogModule,
     DialogModule,
@@ -74,12 +76,9 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
       min-height: 44px;
     }
 
-    /* O saldo acompanha a rolagem: no celular os últimos atributos ficam longe dele */
-    .saldo {
-      position: sticky;
-      top: 0;
-      z-index: 2;
-      background: var(--p-dialog-background);
+    app-barra-saldo {
+      --placar-fundo: var(--p-dialog-background);
+      --placar-topo: 0;
     }
   `,
   template: `
@@ -171,49 +170,26 @@ const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
 
         @switch (passo()) {
           @case ('atributos') {
-            @if (npc()) {
-              <p class="my-3 text-color-secondary">NPC não tem limite de pontos.</p>
-            } @else {
-              @if (saldoAtributos() < 0) {
-                <p-message severity="warn" icon="pi pi-exclamation-triangle" styleClass="mt-3">{{ excesso(saldoAtributos()) }}</p-message>
-              }
-              <div class="saldo py-2 mb-2" role="status">
-                <div class="text-sm text-color-secondary">
-                  Pontos para distribuir
-                  @if (teto() !== null) {
-                    · limite por atributo {{ teto() }}
-                  }
-                </div>
-                <div class="text-5xl md:text-6xl font-bold">{{ menos(saldoAtributos()) }}</div>
-              </div>
-            }
+            <app-barra-saldo class="mb-3" tipo="atributo" [restantes]="saldoAtributos()" [total]="totalAtributos()"
+              [teto]="teto()" [semLimite]="semLimite()" />
             <app-distribuidor-pontos
               [itens]="itensAtributos()"
               [restantes]="saldoAtributos()"
               [teto]="teto()"
-              [semLimite]="npc()"
+              [semLimite]="semLimite()"
               (mudou)="mudarAtributos($event)"
             />
           }
           @case ('aptidoes') {
-            @if (npc()) {
-              <p class="my-3 text-color-secondary">NPC não tem limite de pontos.</p>
-            } @else {
-              @if (saldoAptidoes() < 0) {
-                <p-message severity="warn" icon="pi pi-exclamation-triangle" styleClass="mt-3">{{ excesso(saldoAptidoes()) }}</p-message>
-              }
-              <div class="saldo py-2 mb-2" role="status">
-                <div class="text-sm text-color-secondary">Pontos para distribuir</div>
-                <div class="text-5xl md:text-6xl font-bold">{{ menos(saldoAptidoes()) }}</div>
-              </div>
-            }
+            <app-barra-saldo class="mb-3" tipo="aptidão" [restantes]="saldoAptidoes()" [total]="totalAptidoes()"
+              [semLimite]="semLimite()" />
             @for (frase of bloqueio(); track frase) {
               <p-message severity="warn" icon="pi pi-exclamation-triangle" styleClass="mb-2" role="alert">{{ frase }}</p-message>
             }
             <app-distribuidor-pontos
               [itens]="itensAptidoes()"
               [restantes]="saldoAptidoes()"
-              [semLimite]="npc()"
+              [semLimite]="semLimite()"
               (mudou)="mudarAptidoes($event)"
             />
           }
@@ -318,6 +294,12 @@ export class LevelUpDialogComponent implements OnInit {
   protected readonly nome = computed(() => this.ficha()?.nome ?? this.fichaNome() ?? 'Personagem');
   protected readonly pontosVantagem = computed(() => this.resumo()?.pontosVantagemDisponiveis ?? 0);
 
+  protected readonly semLimite = computed(() => semLimiteDePontos(this.ficha()));
+  protected readonly totalAtributos = computed(() =>
+    (this.resumo()?.pontosAtributoDisponiveis ?? 0) + (this.snapshot()?.atributos ?? []).reduce((s, a) => s + a.base + a.nivel, 0));
+  protected readonly totalAptidoes = computed(() =>
+    (this.resumo()?.pontosAptidaoDisponiveis ?? 0) + (this.snapshot()?.aptidoes ?? []).reduce((s, a) => s + a.base, 0));
+
   protected readonly saldoAtributos = computed(() => {
     const atributos = this.snapshot()?.atributos ?? [];
     const novos = this.novosAtributos();
@@ -326,7 +308,6 @@ export class LevelUpDialogComponent implements OnInit {
         this.resumo()?.pontosAtributoDisponiveis ?? 0,
         atributos.map((a) => a.base + a.nivel),
         atributos.map((a) => novos.get(a.fichaAtributoId) ?? a.base + a.nivel),
-        this.npc(),
       ) ?? 0
     );
   });
@@ -339,7 +320,6 @@ export class LevelUpDialogComponent implements OnInit {
         this.resumo()?.pontosAptidaoDisponiveis ?? 0,
         aptidoes.map((a) => a.base),
         aptidoes.map((a) => novas.get(a.id) ?? a.base),
-        this.npc(),
       ) ?? 0
     );
   });
@@ -522,11 +502,7 @@ export class LevelUpDialogComponent implements OnInit {
       aptidoes: this.saldoAptidoes(),
       vantagens: this.pontosVantagem(),
     }[passo];
-    return this.npc() ? ROTULOS[passo] : `${ROTULOS[passo]} (${saldo})`;
-  }
-
-  protected excesso(saldo: number): string {
-    return `Você distribuiu ${pontos(-saldo)} a mais.`;
+    return this.semLimite() ? ROTULOS[passo] : `${ROTULOS[passo]} (${saldo})`;
   }
 
   protected carregar(): void {

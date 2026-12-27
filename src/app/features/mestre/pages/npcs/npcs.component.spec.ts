@@ -36,6 +36,11 @@ import { EmblemaComponent } from '@shared/components/tema/emblema.component';
 import { By } from '@angular/platform-browser';
 import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-conta.component';
 import { registrarOutputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+import { PontosDaFicha } from '@core/models/ficha.model';
+import { EscolhaNpc } from '@core/services/api/npc-tabela-api.service';
+import { registrarPlacar } from '@shared/components/barra-saldo/placar.testing';
+
+registrarPlacar();
 registrarInputs(EmblemaComponent, ['chave', 'nome', 'foto', 'tamanho']);
 registrarTags();
 
@@ -1549,7 +1554,9 @@ describe('NpcsComponent: valores pela tabela (FE-179)', () => {
   });
   const niveis = vi.fn(() => of([{ nivel: 1, xpNecessaria: 0 }, { nivel: 20, xpNecessaria: 19000 }]));
 
-  async function abrir(o: Parameters<typeof renderNpcsComponent>[0] = {}) {
+  async function abrir(o: Parameters<typeof renderNpcsComponent>[0] & { pontos?: PontosDaFicha } = {}) {
+    // A comparação com o jogador é um pedido à parte, sem dificuldade: não conta como busca de valores
+    const pedidosDePontos = vi.fn((..._: unknown[]) => of({ pontos: o.pontos }));
     const tabelaApi = {
       tabela: vi.fn(() => of(tabelaMock)),
       valores: vi.fn((..._: unknown[]) => of(resposta())),
@@ -1557,7 +1564,11 @@ describe('NpcsComponent: valores pela tabela (FE-179)', () => {
     };
     const t = await renderNpcsComponent({
       ...o,
-      tabelaApi,
+      tabelaApi: {
+        ...tabelaApi,
+        valores: vi.fn((jogo: number, pedido: EscolhaNpc) =>
+          (pedido.dificuldadeId ? tabelaApi.valores : pedidosDePontos)(jogo, pedido)),
+      },
       configApiServiceOverride: {
         listBonus: vi.fn(() => of(bonusMock)),
         listNiveis: niveis,
@@ -1597,7 +1608,7 @@ describe('NpcsComponent: valores pela tabela (FE-179)', () => {
     const pergunta = () => perguntar.mock.calls.at(-1)![0] as {
       message: string; acceptLabel: string; rejectLabel: string; accept: () => void; reject?: () => void;
     };
-    return { ...t, comp, perguntar, pergunta, ver, valor, atributos, gloria, escolher, mudarNivel };
+    return { ...t, tabelaApi, pedidosDePontos, comp, perguntar, pergunta, ver, valor, atributos, gloria, escolher, mudarNivel };
   }
 
   beforeEach(() => {
@@ -1726,6 +1737,70 @@ describe('NpcsComponent: valores pela tabela (FE-179)', () => {
 
     expect(t.tabelaApi['valores']).not.toHaveBeenCalled();
     expect(t.atributos()).toEqual([9, 1, 1]);
+  });
+
+  describe('(FE-206) trava de pontos', () => {
+    const saldo = { total: 12, gastos: 0, saldo: 12, doJogador: 12, aMais: 0 };
+    const pontos: PontosDaFicha = { atributo: saldo, aptidao: null, vantagem: saldo, bonusAMais: [] };
+    const placar = () => document.querySelector('[data-testid="saldo"]')!.textContent!.replace(/\s+/g, ' ');
+    const comPontos = async () => {
+      const t = await abrir({ pontos });
+      vi.advanceTimersByTime(300);
+      t.ver();
+      return t;
+    };
+    const por = (t: Awaited<ReturnType<typeof abrir>>, valor: number) => {
+      t.comp.form.controls['atributo_101'].setValue(valor);
+      t.ver();
+    };
+
+    it('sem dificuldade, passar do total trava a criação e diz o que fazer', async () => {
+      const t = await comPontos();
+      expect(t.pedidosDePontos).toHaveBeenCalledWith(10, { nivel: 1, renascimentos: 0, ascensoes: 0, racaId: 2, classeId: 3 });
+      // O mínimo de cada atributo não gasta ponto que o Mestre não pôs
+      expect(t.atributos()).toEqual([0, 0, 0]);
+      expect(t.comp.motivoSemCriar()).toBeNull();
+      por(t, 11);
+      expect(placar()).toContain('Gastos 11 de 12 · Sobra 1');
+      expect(t.comp.motivoSemCriar()).toBeNull();
+      expect(t.comp.maximoDe({ id: 101, valorMaximo: 50 })).toBe(12);
+
+      por(t, 15);
+      expect(placar()).toContain('3 a mais');
+      expect(t.comp.motivoSemCriar()).toBe('Para criar, tire os pontos a mais ou ligue "Sem limite de pontos".');
+      t.comp.salvar();
+      expect(t.fichaService.criarNpc).not.toHaveBeenCalled();
+    });
+
+    it('com "Sem limite de pontos", cria e manda a escolha', async () => {
+      const t = await comPontos();
+      t.comp.form.controls['nome'].setValue('Chefe');
+      por(t, 13);
+      t.comp.mudarLimite(true);
+      t.ver();
+      expect(t.comp.motivoSemCriar()).toBeNull();
+
+      t.comp.salvar();
+      expect(t.fichaService.criarNpc).toHaveBeenCalledWith(10, expect.objectContaining({ semLimiteDePontos: true }), expect.anything());
+    });
+
+    it('escolher a dificuldade liga o interruptor, e o quadro diz quanto passa', async () => {
+      const t = await comPontos();
+      t.escolher(1, '0:0');
+      expect(t.comp.semLimite()).toBe(true);
+      expect(document.querySelector('app-pontos-npc')!.textContent).toContain('31 a mais');
+
+      por(t, 27);
+      expect(document.querySelector('app-pontos-npc')!.textContent).toContain('41 a mais');
+    });
+
+    it('servidor sem a comparação: não limita', async () => {
+      const t = await abrir();
+      vi.advanceTimersByTime(300);
+      por(t, 40);
+      expect(document.querySelector('[data-testid="saldo"]')).toBeNull();
+      expect(t.comp.motivoSemCriar()).toBeNull();
+    });
   });
 
   it('valores fixos: diz que não muda com o nível', async () => {

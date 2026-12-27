@@ -93,7 +93,7 @@ export class ProgressaoNivelComponent {
   readonly custoProximo = input<number | null | undefined>(null);
   readonly leitura = input<LeituraProgressao | null>(null);
   readonly dadosDoJogo = input.required<DadosDoJogo>();
-  readonly modo = input<ModoCusto>('TOTAL');
+  readonly modo = input<ModoCusto>('POR_NIVEL');
   /** As vantagens da ficha, para o dado que várias dividem */
   readonly outras = input<Outra[]>([]);
   readonly comEscada = input(false);
@@ -154,7 +154,7 @@ export class ProgressaoNivelComponent {
   });
 
   private preco(custo: number): string {
-    return custo === 0 ? 'grátis' : pontosTexto(custo);
+    return custo === 0 ? 'sem custo' : pontosTexto(custo);
   }
 
   protected aoLado(nivel: number, paga: number | null): string {

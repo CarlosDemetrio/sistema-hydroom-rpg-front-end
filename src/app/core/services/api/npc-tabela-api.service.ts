@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 import { environment } from '@env/environment';
+import { PontosDaFicha } from '@core/models/ficha.model';
 
 export interface EtapaNpc {
   renascimentos: number;
@@ -42,7 +43,10 @@ export interface MudancaTabelaNpc {
 
 export interface EscolhaNpc extends EtapaNpc {
   nivel: number;
-  dificuldadeId: number;
+  /** Sem ela, só `pontos` vem preenchido */
+  dificuldadeId?: number;
+  racaId?: number;
+  classeId?: number;
 }
 
 export interface ValoresNpc {
@@ -51,6 +55,7 @@ export interface ValoresNpc {
   atributoVidaId: number | null;
   atributos: { atributoConfigId: number; valor: number }[];
   gloria: { bonusConfigId: number; valor: number }[];
+  pontos?: PontosDaFicha | null;
 }
 
 export function nomeDaEtapa(renascimentos: number, ascensoes: number): string {

@@ -11,6 +11,7 @@ import {
   vidaTotal,
   cabeNoTeto,
   custoProximoNivel,
+  custoAposBaixar,
   custoVantagem,
   RegrasCalculo,
   saldoDePontos,
@@ -156,8 +157,42 @@ describe('custoProximoNivel', () => {
     ).toBe(9);
   });
 
+  it('vantagem comum custa no mínimo 1, nos dois modos', () => {
+    const fixa = { formula: '4', custoBase: 0, nivelAtual: 1, custoPago: 4 };
+    expect(custoProximoNivel({ ...fixa, modo: 'TOTAL' })).toBe(1);
+    expect(custoProximoNivel({ ...fixa, modo: 'POR_NIVEL' })).toBe(4);
+    for (const modo of ['TOTAL', 'POR_NIVEL'] as const) {
+      expect(custoProximoNivel({ ...fixa, formula: '0', nivelAtual: 0, custoPago: 0, modo })).toBe(1);
+      expect(custoProximoNivel({ ...fixa, formula: '0', nivelAtual: 0, custoPago: 0, modo, tipo: 'TITULO' })).toBe(0);
+    }
+  });
+
   it('devolve null quando a fórmula falha', () => {
     expect(custoProximoNivel({ ...vantagem, formula: 'XYZ', nivelAtual: 1, custoPago: 0 })).toBeNull();
+  });
+});
+
+describe('custoAposBaixar', () => {
+  const fixa = { formula: '4', custoBase: 0, primeiroPago: 1, modo: 'POR_NIVEL' as const };
+
+  it('baixar devolve o preço do nível', () => {
+    expect(custoAposBaixar({ ...fixa, nivel: 2, custoPago: 12 })).toBe(8);
+  });
+
+  it('nível 4 pago 4 no modo antigo: baixar não devolve nada, e subir de novo cobra o nível', () => {
+    const pago = custoAposBaixar({ ...fixa, nivel: 3, custoPago: 4 });
+    expect(pago).toBe(4);
+    expect(custoProximoNivel({ ...fixa, nivelAtual: 3, custoPago: pago! })).toBe(4);
+  });
+
+  it('o nível 1 dado pela classe não custou: sobra só o que foi pago depois dele', () => {
+    expect(custoAposBaixar({ ...fixa, primeiroPago: 2, nivel: 2, custoPago: 8 })).toBe(4);
+    expect(custoAposBaixar({ ...fixa, primeiroPago: 2, nivel: 1, custoPago: 4 })).toBe(0);
+  });
+
+  it('nunca devolve null por 0 pago, e devolve null se a fórmula falhar', () => {
+    expect(custoAposBaixar({ ...fixa, nivel: 1, custoPago: 0 })).toBe(0);
+    expect(custoAposBaixar({ ...fixa, formula: 'XYZ', nivel: 1, custoPago: 4 })).toBeNull();
   });
 });
 

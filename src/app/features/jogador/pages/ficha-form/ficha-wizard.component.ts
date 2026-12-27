@@ -1,4 +1,5 @@
-import { ehCompanheiro } from '@core/models/ficha.model';
+import { ehCompanheiro, PontosDaFicha, semLimiteDePontos } from '@core/models/ficha.model';
+import { linhasAMais, PontosNpcComponent } from '@shared/components/pontos-npc/pontos-npc.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -198,13 +199,11 @@ const SEM_NOME = 'Sem um nome, este personagem não é guardado.';
 const NAO_CRIADO = 'Este personagem ainda não foi guardado.';
 const NAO_SALVOU = 'O que você fez por último não foi salvo.';
 
-function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido: () => number | null) {
+function criarDistribuicao<T extends { base: number; nivel?: number }>() {
   const estado = signal<'vazio' | 'carregando' | 'ok' | 'erro'>('vazio');
   const itens = signal<T[]>([]);
   const salvos = signal<T[]>([]);
-  const carregado = signal(0);
-  /** No NPC não há saldo: o total é só o sugerido para o nível */
-  const total = computed(() => sugerido() ?? carregado());
+  const total = signal(0);
   /** Valores de antes do "Zerar", para o "Desfazer" */
   const antes = signal<number[] | null>(null);
   const gasto = (lista: T[]) => lista.reduce((s, i) => s + i.base + (i.nivel ?? 0), 0);
@@ -220,7 +219,7 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
     receber(lista: T[], disponiveis: number) {
       itens.set(lista);
       salvos.set(lista);
-      carregado.set(disponiveis + gasto(lista));
+      total.set(disponiveis + gasto(lista));
       antes.set(null);
       estado.set('ok');
     },
@@ -228,7 +227,7 @@ function criarDistribuicao<T extends { base: number; nivel?: number }>(sugerido:
       estado.set('vazio');
       itens.set([]);
       salvos.set([]);
-      carregado.set(0);
+      total.set(0);
       antes.set(null);
     },
   };
@@ -260,6 +259,7 @@ const TOQUE_DUPLO_MS = 400;
     DrawerModule,
     EmptyStateComponent,
     FaixaComponent,
+    PontosNpcComponent,
     MenuModule,
     MessageModule,
     ProgressBarModule,
@@ -325,6 +325,10 @@ const TOQUE_DUPLO_MS = 400;
       background: var(--p-primary-color);
       border-color: var(--p-primary-color);
       color: var(--p-primary-contrast-color);
+    }
+
+    app-step-atributos, app-step-aptidoes, app-step-vantagens {
+      --placar-fundo: var(--app-fundo);
     }
 
     .resumo {
@@ -489,6 +493,11 @@ const TOQUE_DUPLO_MS = 400;
                 (padroesAplicados)="aoAplicarPadroes($event)"
                 (recarregar)="recarregarRegras()"
               />
+            }
+
+            @if (ehNpc() && ehMestre() && fichaId() !== null && (chave() === 'atributos' || chave() === 'aptidoes' || chave() === 'vantagens')) {
+              <app-pontos-npc class="block mb-3" [semLimite]="semLimite()" [salvando]="mudandoLimite()" [nivel]="nivelFicha()"
+                [linhas]="aMais()" [bonusAMais]="bonusAMais()" (semLimiteMudou)="mudarLimite($event)" />
             }
 
             @if (chave() === 'atributos') {
@@ -914,12 +923,8 @@ export class FichaWizardComponent implements OnInit {
   /** Raça e classe gravadas: trocar invalida atributos, aptidões e vantagens */
   private perfilSalvo = '';
 
-  readonly atributos = criarDistribuicao<FichaAtributoEditavel>(() =>
-    this.sugeridoNpc('pontosAtributo'),
-  );
-  readonly aptidoes = criarDistribuicao<FichaAptidaoEditavel>(() =>
-    this.sugeridoNpc('pontosAptidao'),
-  );
+  readonly atributos = criarDistribuicao<FichaAtributoEditavel>();
+  readonly aptidoes = criarDistribuicao<FichaAptidaoEditavel>();
 
   readonly pontosVantagem = signal(0);
   readonly erroSaldo = signal(false);
@@ -1001,14 +1006,37 @@ export class FichaWizardComponent implements OnInit {
   // ----------------------------------------------------------
 
   readonly ehNpc = computed(() => this.formPasso1().isNpc || this.npcRota());
-  readonly semLimite = computed(() => this.ehNpc());
 
-  private sugeridoNpc(campo: 'pontosAtributo' | 'pontosAptidao'): number | null {
-    if (!this.semLimite()) return null;
-    return this.regras
-      .niveis()
-      .filter((n) => n.nivel <= this.nivelFicha())
-      .reduce((soma, n) => soma + (n[campo] ?? 0), 0);
+  /** O NPC liberado pelo Mestre passa do total e do teto */
+  private readonly limiteLiberado = signal(false);
+  readonly semLimite = computed(() => this.ehNpc() && this.limiteLiberado());
+  protected readonly mudandoLimite = signal(false);
+  private readonly pontosDoResumo = signal<PontosDaFicha | null>(null);
+  /** Quanto o NPC tem a mais que um jogador, com o que está na tela */
+  protected readonly aMais = computed(() => {
+    const somar = (lista: { base: number; nivel?: number }[]) => lista.reduce((s, i) => s + i.base + (i.nivel ?? 0), 0);
+    const pontos = this.pontosDoResumo();
+    return linhasAMais(pontos, {
+      ...(this.atributos.estado() === 'ok' && { atributo: somar(this.atributos.itens()) }),
+      ...(this.aptidoes.estado() === 'ok' && { aptidao: somar(this.aptidoes.itens()) }),
+      ...(pontos && this.saldoPronto() && { vantagem: pontos.vantagem.total - this.pontosVantagem() }),
+    });
+  });
+  protected readonly bonusAMais = computed(() => this.pontosDoResumo()?.bonusAMais ?? []);
+
+  protected mudarLimite(semLimite: boolean): void {
+    const id = this.fichaId();
+    if (id === null || this.mudandoLimite()) return;
+    this.mudandoLimite.set(true);
+    this.limiteLiberado.set(semLimite);
+    this.fichasApi.updateFicha(id, { semLimiteDePontos: semLimite }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => this.mudandoLimite.set(false),
+      // O interceptor avisa; o interruptor volta ao que está gravado
+      error: () => {
+        this.mudandoLimite.set(false);
+        this.limiteLiberado.set(!semLimite);
+      },
+    });
   }
 
   readonly titulo = computed(() => {
@@ -1701,6 +1729,7 @@ export class FichaWizardComponent implements OnInit {
             descricao: ficha.descricao ?? null,
             aparencia: gravada,
           });
+          this.limiteLiberado.set(semLimiteDePontos(ficha));
           this.status.set(ficha.status);
           this.nivelFicha.set(ficha.nivel ?? 1);
           this.perfilSalvo = `${ficha.racaId}/${ficha.classeId}`;
@@ -2097,6 +2126,7 @@ export class FichaWizardComponent implements OnInit {
         next: ({ lista, resumo }) => {
           this.nivelFicha.set(resumo.nivel ?? this.nivelFicha());
           this.tetoDaFicha.set(resumo.limitadorAtributo);
+          this.pontosDoResumo.set(resumo.pontos ?? null);
           this.atributos.receber(lista.map(paraAtributo), resumo.pontosAtributoDisponiveis ?? 0);
           this.recuperarPontos('atributos', this.atributos, (a) => a.atributoConfigId);
         },
@@ -2116,6 +2146,7 @@ export class FichaWizardComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: ({ lista, resumo }) => {
+          this.pontosDoResumo.set(resumo.pontos ?? null);
           this.aptidoes.receber(lista.map(paraAptidao), resumo.pontosAptidaoDisponiveis ?? 0);
           this.recuperarPontos('aptidoes', this.aptidoes, (a) => a.aptidaoConfigId);
         },
@@ -2151,6 +2182,7 @@ export class FichaWizardComponent implements OnInit {
       .subscribe({
         next: (resumo) => {
           this.pontosVantagem.set(resumo.pontosVantagemDisponiveis ?? 0);
+          this.pontosDoResumo.set(resumo.pontos ?? null);
           this.saldoPronto.set(true);
         },
         error: () => this.erroSaldo.set(true),

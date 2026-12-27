@@ -243,6 +243,7 @@ export function escada({ config, nivelAtual, custoPago, modo, dadosDoJogo }: {
     if (nivel > nivelAtual && pago !== null) {
       paga = custoProximoNivel({
         formula: config.formulaCusto, custoBase: 0, nivelAtual: nivel - 1, custoPago: pago, modo,
+        tipo: config.tipoVantagem,
       });
       pago = paga === null ? null : pago + paga;
     }

@@ -21,6 +21,9 @@ import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ToastService } from '@services/toast.service';
 import { AuthService } from '@services/auth.service';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { registrarPlacar } from '@shared/components/barra-saldo/placar.testing';
+
+registrarPlacar();
 
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
 registrarInputs(EmptyStateComponent, ['icon', 'message', 'description', 'actionLabel']);
@@ -47,6 +50,7 @@ interface Cenario {
   niveis?: unknown[];
   erroAoSalvar?: boolean;
   npc?: boolean;
+  semLimite?: boolean;
   semTipos?: boolean;
   /** Total cortado em zero pela penalidade, com o bruto no resumo */
   vidaBruta?: number;
@@ -95,7 +99,7 @@ async function montar(cenario: Cenario = {}) {
   const erro = () => throwError(() => new Error('falhou'));
   const fichasApi = {
     getFicha: vi.fn(() =>
-      of({ id: 42, jogoId: 7, nome: 'Aria', nivel: 2, isNpc: cenario.npc ?? false, status: 'ATIVA' }),
+      of({ id: 42, jogoId: 7, nome: 'Aria', nivel: 2, isNpc: cenario.npc ?? false, semLimiteDePontos: cenario.semLimite ?? null, status: 'ATIVA' }),
     ),
     getFichaResumo: vi.fn(() => of(resumo)),
     previewFicha: vi.fn(() =>
@@ -265,7 +269,8 @@ describe('LevelUpDialogComponent', () => {
 
   it('saldo negativo: avisa e só deixa diminuir', async () => {
     const { clicar, fichasApi } = await montar({ pontos: [-2, 0, 0] });
-    expect(screen.getByText('Você distribuiu 2 pontos a mais.')).toBeTruthy();
+    expect(screen.getByTestId('saldo').textContent).toContain('2 a mais');
+    expect(document.body.textContent).toContain('Tire 2 pontos de atributo.');
     expect(botao('Aumentar Atributo 1').disabled).toBe(true);
     await clicar('Diminuir Atributo 1');
     await clicar('Diminuir Atributo 1');
@@ -374,7 +379,7 @@ describe('LevelUpDialogComponent', () => {
     ['aptidões', [0, 2, 0] as [number, number, number]],
   ])('o saldo de %s fica preso no topo enquanto a lista rola', async (_passo, pontos) => {
     await montar({ pontos, semTipos: true });
-    const saldo = screen.getByText('Pontos para distribuir', { exact: false }).closest('[role="status"]')!;
+    const saldo = screen.getByTestId('saldo').closest('app-barra-saldo')!;
     expect(getComputedStyle(saldo).position).toBe('sticky');
   });
 
@@ -414,17 +419,19 @@ describe('LevelUpDialogComponent', () => {
   });
 
   it('NPC passa pelos três passos mesmo sem pontos', async () => {
-    await montar({ npc: true, pontos: [0, 0, 0] });
+    await montar({ npc: true, semLimite: true, pontos: [0, 0, 0] });
     expect(screen.getByText('Atributos')).toBeTruthy();
     expect(screen.getByText('Aptidões')).toBeTruthy();
     expect(screen.getByText('Vantagens')).toBeTruthy();
   });
 
-  it('NPC não mostra saldo nem limite por atributo', async () => {
-    await montar({ npc: true, pontos: [0, 0, 0], teto: 10 });
-    expect(screen.queryByText('Pontos para distribuir', { exact: false })).toBeNull();
-    expect(screen.queryByText('limite por atributo', { exact: false })).toBeNull();
-    expect(screen.getByText('NPC não tem limite de pontos.')).toBeTruthy();
+  it('(FE-206) NPC com a trava não aumenta sem ponto; sem limite, aumenta', async () => {
+    await montar({ npc: true, semLimite: false, pontos: [0, 0, 0], teto: 10 });
+    expect(botao('Aumentar Atributo 1').disabled).toBe(true);
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+    await montar({ npc: true, semLimite: true, pontos: [0, 0, 0], teto: 10 });
+    expect(botao('Aumentar Atributo 1').disabled).toBe(false);
   });
 });
 

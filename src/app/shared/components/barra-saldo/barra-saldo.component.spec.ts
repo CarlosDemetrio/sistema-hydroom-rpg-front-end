@@ -8,7 +8,7 @@ registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
 
 async function montar(inputs: Record<string, unknown>) {
   const resultado = await render(BarraSaldoComponent, { detectChangesOnRender: false });
-  for (const [nome, valor] of Object.entries({ rotulo: 'Atributos', ...inputs })) {
+  for (const [nome, valor] of Object.entries(inputs)) {
     setInput(resultado.fixture.componentInstance, nome, valor);
   }
   resultado.fixture.detectChanges();
@@ -19,25 +19,35 @@ const texto = (el: HTMLElement) => el.textContent!.replace(/\s+/g, ' ');
 
 describe('BarraSaldoComponent', () => {
   it.each([
-    [6, 10, 'Restam 6 de 10 pontos'],
-    [1, 10, 'Resta 1 de 10 pontos'],
-    [1, 1, 'Resta 1 de 1 ponto'],
-    [0, 10, 'Todos os 10 pontos usados'],
-    [0, 1, 'O único ponto foi usado'],
+    [16, 60, 'Gastos 44 de 60 · Sobram 16'],
+    [1, 10, 'Gastos 9 de 10 · Sobra 1'],
+    [0, 10, 'Gastos 10 de 10 · Sobram 0'],
     [0, 0, 'Sem pontos para distribuir'],
-    [-4, 0, '4 pontos a mais do que você tem'],
+    [-4, 0, 'Gastos 4 de 0 · 4 a mais'],
   ])('saldo %i de %i: "%s"', async (restantes, total, esperado) => {
-    const el = await montar({ restantes, total });
-
-    expect(texto(el)).toContain(esperado);
-    expect(texto(el)).not.toContain('/ 0');
+    expect(texto(await montar({ restantes, total }))).toContain(esperado);
   });
 
-  it('sem limite (NPC) só informa o gasto', async () => {
+  it('passou: na cor de perda, e diz o que fazer', async () => {
+    const el = await montar({ restantes: -3, total: 60 });
+
+    expect(texto(el)).toContain('Gastos 63 de 60 · 3 a mais');
+    expect(texto(el)).toContain('Tire 3 pontos de atributo.');
+    expect(el.querySelector<HTMLElement>('[role=status] strong.text-2xl')!.style.color).toBe('var(--app-perda)');
+  });
+
+  it('vantagem que passou se baixa ou retira', async () => {
+    expect(texto(await montar({ restantes: -1, total: 9, tipo: 'vantagem' })))
+      .toContain('Baixe ou retire vantagens até acertar 1 ponto de vantagem.');
+  });
+
+  it('sem limite, passar é só informação', async () => {
     const el = await montar({ restantes: -70, total: 10, semLimite: true });
 
-    expect(texto(el)).toContain('Gastos: 80 (sugerido: 10)');
-    expect(texto(el)).not.toContain('a mais');
+    expect(texto(el)).toContain('Gastos 80 de 10 · 70 a mais');
+    expect(texto(el)).toContain('Sem limite: pode passar do total.');
+    expect(texto(el)).not.toContain('Tire');
+    expect(el.querySelector<HTMLElement>('[role=status] strong.text-2xl')!.style.color).toBe('');
   });
 
   it('mostra os vitais com o ganho ou a perda', async () => {

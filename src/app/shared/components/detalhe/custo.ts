@@ -11,6 +11,7 @@ export function valoresDaFormula(formula: string, ate: number): number[] | null 
 
 export interface CustoDoNivel { nivel: number; paga: number; total: number; }
 
+/** De vantagem comum: cada nível custa no mínimo 1, como no servidor */
 export function custosPorNivel(
   formula: string | null | undefined,
   nivelMaximo: number,
@@ -21,7 +22,7 @@ export function custosPorNivel(
   if (!valores) return null;
   let soma = 0;
   return valores.map((valor, i) => {
-    const paga = porNivel ? valor : Math.max(0, valor - soma);
+    const paga = Math.max(1, porNivel ? valor : valor - soma);
     soma += paga;
     return { nivel: i + 1, paga, total: soma };
   });

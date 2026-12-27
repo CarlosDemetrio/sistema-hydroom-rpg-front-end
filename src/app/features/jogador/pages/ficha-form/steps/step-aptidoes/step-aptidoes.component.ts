@@ -58,7 +58,7 @@ const comSinal = (n: number) => (n > 0 ? `+${n}` : menos(n));
       <app-barra-saldo
         [restantes]="restantes()"
         [total]="pontosDisponiveis()"
-        rotulo="Pontos de aptidão"
+        tipo="aptidão"
         [vitais]="vitais()"
         [semLimite]="semLimite()"
       />

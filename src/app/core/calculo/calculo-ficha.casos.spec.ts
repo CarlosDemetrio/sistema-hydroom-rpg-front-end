@@ -40,7 +40,8 @@ const calculos: Record<string, (e: any) => number | null> = {
   impeto: (e) => valorDaFormula(e.formula, { total: e.total }),
   bonus: (e) => baseDoBonus(e.formula, e.valores),
   custo: (e) => custoVantagem({ ...e, modo: 'TOTAL' }),
-  custoProximoNivel: custoProximoNivel,
+  // Estes casos são da fórmula pura; o mínimo de 1 é da vantagem comum e o back o aplica depois, pelo tipo
+  custoProximoNivel: (e) => custoProximoNivel({ tipo: 'TITULO', ...e }),
   vida: vidaTotal,
   membro: (e) => vidaDoMembro(e.vidaTotal, e.porcentagem, e.bonus),
   essencia: essenciaTotal,

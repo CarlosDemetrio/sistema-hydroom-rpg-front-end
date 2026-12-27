@@ -147,10 +147,10 @@ describe('escada', () => {
     escada({ config: c, nivelAtual, custoPago, modo, dadosDoJogo: semPartes });
   const tres = config([bba({ valorPorNivel: 3 })], { nivelMaximo: 3 });
 
-  it('fórmula fixa: por nível paga sempre; no total só o primeiro', () => {
+  it('fórmula fixa: por nível paga sempre; no total, cada nível a mais custa ao menos 1', () => {
     expect(sobe(tres, 0, 0, 'POR_NIVEL').map((g) => g.paga)).toEqual([4, 4, 4]);
     expect(sobe(tres, 0, 0, 'POR_NIVEL').map((g) => g.total)).toEqual([4, 8, 12]);
-    expect(sobe(tres, 0, 0, 'TOTAL').map((g) => g.paga)).toEqual([4, 0, 0]);
+    expect(sobe(tres, 0, 0, 'TOTAL').map((g) => g.paga)).toEqual([4, 1, 1]);
   });
 
   it('vantagem dada: o próximo nível paga o custo todo, e o atual não tem custo', () => {
