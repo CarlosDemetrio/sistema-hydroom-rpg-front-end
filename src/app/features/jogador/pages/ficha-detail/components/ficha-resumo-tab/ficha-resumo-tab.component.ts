@@ -8,7 +8,7 @@ import { MessageModule } from 'primeng/message';
 import { ProgressBarModule } from 'primeng/progressbar';
 import { SkeletonModule } from 'primeng/skeleton';
 
-import { Ficha, FichaAtributoResponse, FichaResumo, ehCompanheiro } from '@models/ficha.model';
+import { Ficha, FichaAtributoResponse, FichaResumo, ehCompanheiro, semLimiteDePontos } from '@models/ficha.model';
 import { NivelConfig } from '@core/models/config.models';
 import { AparenciaResposta } from '@core/models/aparencia.model';
 import { AlvosAjuste, FichaAjustesComponent, alvosDoResumo } from '../ficha-ajustes/ficha-ajustes.component';
@@ -535,8 +535,8 @@ export class FichaResumoTabComponent {
   );
 
   protected pontosAMais = computed(() => {
-    // NPC não tem teto: o saldo negativo do servidor não é excesso
-    if (this.ficha()?.isNpc) return [];
+    // Sem limite, o saldo negativo do servidor não é excesso
+    if (semLimiteDePontos(this.ficha())) return [];
     const resumo = this.resumo();
     return [
       { saldo: resumo.pontosAtributoDisponiveis, de: 'atributo' },

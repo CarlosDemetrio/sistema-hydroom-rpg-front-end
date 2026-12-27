@@ -553,18 +553,14 @@ describe('Casca da criação de personagem', () => {
       expect(montar({ id: '7', ficha: { nivel: 20 } }).c.limitadorAtributo()).toBe(50);
     });
 
-    it('NPC de atributos altos não tem saldo nem teto e salva o que o Mestre subir', () => {
+    it('NPC sem limite de pontos passa do total e do teto e salva o que o Mestre subir', () => {
       const { c, api } = montar({
         id: '7',
         mestre: true,
-        ficha: { isNpc: true, status: 'ATIVA' },
+        ficha: { isNpc: true, status: 'ATIVA', semLimiteDePontos: true },
         api: { getAtributos: () => of([atributo(51, 5, 40), atributo(61, 6, 40)]) },
       });
       expect(c.semLimite()).toBe(true);
-      // O "sugerido" é o do nível, não o que o NPC já gastou
-      expect(c.atributos.total()).toBe(10);
-      expect(c.aptidoes.total()).toBe(6);
-
       c.irPara(2);
       c.atributos.itens.update((l) => l.map((a) => ({ ...a, base: 41 })));
       c.avancar();
@@ -573,6 +569,21 @@ describe('Casca da criação de personagem', () => {
         { atributoConfigId: 5, base: 41, nivel: 0 },
         { atributoConfigId: 6, base: 41, nivel: 0 },
       ]);
+    });
+
+    it('(FE-206) NPC com a trava: vale o total do servidor, e o interruptor grava sem perder o que está na tela', () => {
+      const { c, api } = montar({
+        id: '7', mestre: true, ficha: { isNpc: true, status: 'ATIVA', semLimiteDePontos: false },
+        api: { getAtributos: () => of([atributo(51, 5, 4), atributo(61, 6, 4)]) },
+      });
+      expect(c.semLimite()).toBe(false);
+      c.atributos.itens.update((l) => l.map((a) => ({ ...a, base: 5 })));
+
+      c['mudarLimite'](true);
+
+      expect(api.updateFicha).toHaveBeenCalledWith(7, { semLimiteDePontos: true });
+      expect(c.semLimite()).toBe(true);
+      expect(c.atributos.itens().map((a) => a.base)).toEqual([5, 5]);
     });
 
     it('vida e essência mudam na hora, sem gravar', () => {

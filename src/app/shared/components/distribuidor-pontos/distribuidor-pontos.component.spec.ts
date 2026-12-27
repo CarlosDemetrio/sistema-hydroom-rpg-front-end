@@ -130,6 +130,31 @@ describe('DistribuidorPontosComponent', () => {
     expect(t.valores()).toEqual([0, 0]);
   });
 
+  it('sem saldo, o "+" desliga e o motivo está escrito', async () => {
+    const t = await montar([item(1, { valor: 10 })], { total: 10 });
+    const mais = screen.getByRole('button', { name: /^Aumentar/ }) as HTMLButtonElement;
+
+    expect(mais.disabled).toBe(true);
+    const motivo = screen.getByText('Sem pontos para aumentar. Para subir um, diminua outro.');
+    expect(mais.getAttribute('aria-describedby')).toContain(motivo.id);
+    expect(t).toBeTruthy();
+  });
+
+  it('no teto, a linha diz o limite', async () => {
+    await montar([item(1, { valor: 10 })], { total: 40, teto: 10 });
+
+    expect((screen.getByRole('button', { name: /^Aumentar/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('No limite: 10.')).toBeTruthy();
+  });
+
+  it('quem passou do total só diminui', async () => {
+    await montar([item(1, { valor: 13 })], { total: 10 });
+
+    expect((screen.getByRole('button', { name: /^Aumentar/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: /^Diminuir/ }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByText('Passou do total: agora só dá para diminuir.')).toBeTruthy();
+  });
+
   it('sem limite (NPC) passa do saldo e do teto sem travar', async () => {
     const t = await montar([item(1)], { total: 10, teto: 10, semLimite: true });
 

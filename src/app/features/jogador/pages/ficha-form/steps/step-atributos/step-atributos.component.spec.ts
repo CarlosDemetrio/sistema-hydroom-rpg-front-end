@@ -5,15 +5,16 @@ import { vi } from 'vitest';
 import { StepAtributosComponent } from './step-atributos.component';
 import { FichaAtributoEditavel } from '../../ficha-wizard.types';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
-import { BarraSaldoComponent } from '@shared/components/barra-saldo/barra-saldo.component';
 import { DistribuidorPontosComponent } from '@shared/components/distribuidor-pontos/distribuidor-pontos.component';
 import { ParcelasComponent } from '@shared/components/parcelas/parcelas.component';
 import { EmblemaComponent } from '@shared/components/tema';
 import { FichaPreview } from '@core/models/ficha.model';
 import { registrarInputs, registrarOutputs, setInput } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+import { registrarPlacar } from '@shared/components/barra-saldo/placar.testing';
+
+registrarPlacar();
 
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
-registrarInputs(BarraSaldoComponent, ['restantes', 'total', 'rotulo', 'vitais', 'semLimite', 'titulo', 'teto']);
 registrarInputs(EmblemaComponent, ['chave', 'nome', 'foto', 'tamanho']);
 registrarInputs(ParcelasComponent, ['parcelas', 'total', 'numero', 'comLigacao']);
 registrarInputs(DistribuidorPontosComponent, ['itens', 'restantes', 'teto', 'semLimite']);
@@ -72,7 +73,7 @@ describe('StepAtributosComponent', () => {
   it('o saldo desconta base e pontos de nível', async () => {
     const t = await montar({ atributos: [atributo(1, { base: 3, nivel: 2 }), atributo(2)] });
 
-    expect(t.texto()).toContain('5 pontos para usar de 10, até 10 em cada');
+    expect(t.texto()).toContain('Gastos 5 de 10 · Sobram 5');
   });
 
   it('com nível 3 e teto 10 a base para em 7', async () => {
@@ -122,7 +123,7 @@ describe('StepAtributosComponent', () => {
   it('sem limite (NPC) passa do saldo sem travar', async () => {
     const t = await montar({ semLimite: true, atributos: [atributo(1, { base: 80 })] });
 
-    expect(t.texto()).toContain('80 pontos gastos sugerido: 10');
+    expect(t.texto()).toContain('Gastos 80 de 10 · 70 a mais');
     expect(botao('Aumentar Atributo 1').disabled).toBe(false);
   });
 

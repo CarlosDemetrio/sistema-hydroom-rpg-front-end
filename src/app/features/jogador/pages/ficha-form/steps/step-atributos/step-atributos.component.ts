@@ -1,4 +1,3 @@
-import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -84,7 +83,6 @@ function resumoDoQueVeio(
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     VOLTAR_FECHA,
-    NgTemplateOutlet,
     RouterLink,
     ButtonModule,
     CardModule,
@@ -176,7 +174,6 @@ function resumoDoQueVeio(
         [restantes]="restantes()"
         [total]="pontosDisponiveis()"
         [teto]="teto()"
-        rotulo=""
         [vitais]="vitais()"
         [semLimite]="semLimite()"
       >

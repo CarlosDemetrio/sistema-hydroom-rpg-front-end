@@ -33,7 +33,7 @@ import { TagModule } from 'primeng/tag';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { VantagemConfig, VantagemPreRequisito } from '@core/models/vantagem-config.model';
-import { Ficha, FichaResumo, FichaVantagemResponse, VantagemDisponivel, ehCompanheiro } from '@core/models/ficha.model';
+import { Ficha, FichaResumo, FichaVantagemResponse, VantagemDisponivel, semLimiteDePontos } from '@core/models/ficha.model';
 import { DadosDoJogo, Outra } from '@core/calculo/progressao-vantagem';
 import { LeituraProgressao, ProgressaoVantagemService } from '@core/services/business/progressao-vantagem.service';
 import { cartaoDe, devolverFoco } from '@shared/components/progressao/devolver-foco';
@@ -43,6 +43,7 @@ import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { BarraSaldoComponent } from '@shared/components/barra-saldo/barra-saldo.component';
 import { semAcento } from '@shared/components/distribuidor-pontos/distribuidor-pontos.component';
 import { descricaoAlemDaConta, efeitosEmTexto, pontosTexto } from '@shared/components/desvantagem/desvantagem';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
@@ -132,18 +133,11 @@ const ORIGENS: Record<string, string> = {
     SkeletonModule,
     TagModule,
     AjudaComponent,
+    BarraSaldoComponent,
     ProgressaoNivelComponent,
   ],
   providers: [ConfirmationService],
   styles: `
-    .faixa {
-      position: sticky;
-      top: 0;
-      z-index: 2;
-      min-height: 44px;
-      background: var(--p-content-background);
-    }
-
     :host {
       display: block;
     }
@@ -176,15 +170,13 @@ const ORIGENS: Record<string, string> = {
   `,
   template: `
     <div class="flex flex-column gap-3">
-      <div class="faixa flex align-items-center gap-1 px-3">
-        <h3 class="text-xl font-bold m-0">
-          Vantagens
-          @if (resumoDoSaldo(); as resumo) {
-            <span role="status">· {{ resumo }}</span>
-          }
-        </h3>
-        <app-ajuda chave="criacao.vantagens" />
-      </div>
+      @if (mostrarPlacar()) {
+        <app-barra-saldo titulo="Vantagens" tipo="vantagem" [restantes]="saldo()" [total]="totalDePontos()" [semLimite]="semLimite()">
+          <app-ajuda ajuda chave="criacao.vantagens" />
+        </app-barra-saldo>
+      } @else {
+        <h2 class="text-2xl font-semibold m-0">Vantagens</h2>
+      }
 
       @if (carregando()) {
         @for (i of [1, 2, 3]; track i) {
@@ -199,10 +191,6 @@ const ORIGENS: Record<string, string> = {
           <a pButton routerLink="/mestre/config/vantagens" class="justify-content-center">Criar vantagens</a>
         }
       } @else {
-        @if (semLimite()) {
-          <p class="m-0 font-semibold" role="status">{{ companheiro() ? 'Companheiro' : 'NPC' }} não tem limite de pontos. Gastos: {{ pontosGastosNoTotal() }}.</p>
-        }
-
         @if (desatualizado()) {
           <p-message severity="warn">Não foi possível atualizar a lista de vantagens.</p-message>
           <p-button label="Tentar novamente" icon="pi pi-refresh" [fluid]="true" (onClick)="carregar()" />
@@ -259,13 +247,6 @@ const ORIGENS: Record<string, string> = {
           <p-message severity="info">
             Você não tem pontos de vantagem agora. Eles chegam ao subir de nível.
           </p-message>
-        }
-
-        @if (abaVista() === 'minhas' && gastos() > 0) {
-          <div class="flex align-items-center gap-1 text-color-secondary">
-            <span>Pontos gastos: {{ gastos() }}</span>
-            <app-ajuda chave="vantagens.saldo" />
-          </div>
         }
 
         @if (grupos().length === 0) {
@@ -737,8 +718,6 @@ export class StepVantagensComponent implements OnInit {
   private readonly saldoConfirmado = linkedSignal(() => this.pontosDisponiveis());
   /** Custo da compra em andamento, descontado já no toque */
   private readonly pendente = signal(0);
-  private readonly npc = signal(false);
-  protected readonly companheiro = signal(false);
   private readonly rascunho = signal(false);
   private readonly acao = signal<Acao>('mais');
   private readonly injector = inject(Injector);
@@ -755,10 +734,8 @@ export class StepVantagensComponent implements OnInit {
 
   protected readonly totalDePontos = computed(() => this.saldoConfirmado() + this.gastos());
 
-  /** NPC: o saldo só informa, o servidor deixa comprar além dele */
-  protected readonly semLimite = computed(() => this.npc());
-
-  protected readonly pontosGastosNoTotal = computed(() => pontos(this.gastos()));
+  /** O Mestre liberou: o servidor deixa comprar além do saldo */
+  protected readonly semLimite = signal(false);
 
   protected readonly isMestre = computed(() => this.authService.isMestre());
 
@@ -900,13 +877,7 @@ export class StepVantagensComponent implements OnInit {
       ),
   );
 
-  /** Vai no título, numa linha só; NPC não tem saldo a mostrar */
-  protected readonly resumoDoSaldo = computed(() => {
-    if (this.carregando() || this.falhou() || !this.itens().length || this.semLimite()) return '';
-    const saldo = this.saldo();
-    if (saldo < 0) return `${pontos(-saldo)} a mais`;
-    return `${saldo === 1 ? 'resta' : 'restam'} ${saldo} de ${this.totalDePontos()}`;
-  });
+  protected readonly mostrarPlacar = computed(() => !this.carregando() && !this.falhou() && this.itens().length > 0);
 
   protected readonly semPontos = computed(() => this.saldo() <= 0 && !this.semLimite());
 
@@ -945,8 +916,7 @@ export class StepVantagensComponent implements OnInit {
             ...bonus.map((b) => ({ sigla: b.sigla ?? '', nome: b.nome })),
             ...atributos.map((a) => ({ sigla: a.abreviacao, nome: a.nome })),
           ]);
-          this.npc.set(ficha.isNpc || ehCompanheiro(ficha));
-          this.companheiro.set(ehCompanheiro(ficha));
+          this.semLimite.set(semLimiteDePontos(ficha));
           this.rascunho.set(ficha.status === 'RASCUNHO');
           if (resumo) this.saldoConfirmado.set(resumo.pontosVantagemDisponiveis);
           this.configs.set(configs);
@@ -1091,12 +1061,12 @@ export class StepVantagensComponent implements OnInit {
   protected rotuloCusto(item: Item): string {
     const custo = item.situacao?.custoProximoNivel;
     if (custo === null || custo === undefined) return 'Sem custo definido';
-    if (custo === 0) return 'Grátis';
+    if (custo === 0) return 'Sem custo';
     return `${custo} ${custo === 1 ? 'pt' : 'pts'}`;
   }
 
   protected pontosGastos(custo: number): string {
-    return custo ? `${pontos(custo)} ${custo === 1 ? 'gasto' : 'gastos'}` : 'sem custo';
+    return custo ? `${pontos(custo)} ${custo === 1 ? 'gasto' : 'gastos'}` : 'não gastou ponto';
   }
 
   protected descricaoDaConta(item: Item, texto: string): string | null {
@@ -1182,7 +1152,7 @@ export class StepVantagensComponent implements OnInit {
     const acao = item.minha
       ? `Subir ${item.nome} para o nível ${item.minha.nivelAtual + 1} ${preco}?`
       : `Comprar ${item.nome} ${preco}?`;
-    const sobra = depois < 0 ? 'NPC não tem limite de pontos.' : `${depois === 1 ? 'Resta' : 'Restam'} ${depois} depois.`;
+    const sobra = depois < 0 ? `Passa ${pontos(-depois)} do total.` : `${depois === 1 ? 'Resta' : 'Restam'} ${depois} depois.`;
     const desvantagem = this.ehDesvantagem(item);
     const devolve = item.config.pontosDevolvidos ?? 0;
 
@@ -1255,7 +1225,7 @@ export class StepVantagensComponent implements OnInit {
         if (disponiveis) this.disponiveis.set(disponiveis);
         this.desatualizado.set(!compradas || !disponiveis);
         // Na recusa não há saldo esperado: vale o que o servidor disser
-        const saldo = resumo?.pontosVantagemDisponiveis ?? saldoEsperado;
+        const saldo = resumo ? resumo.pontosVantagemDisponiveis : saldoEsperado;
         if (saldo !== null) {
           this.saldoConfirmado.set(saldo);
           this.pendente.set(0);

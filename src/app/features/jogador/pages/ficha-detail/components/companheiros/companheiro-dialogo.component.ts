@@ -1,6 +1,6 @@
 import { HttpContext } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, Injector, Input, OnInit, output, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, Input, OnInit, output, signal } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, FormRecord, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { Observable } from 'rxjs';
@@ -19,9 +19,10 @@ import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
-import { Ficha } from '@models/ficha.model';
+import { Ficha, PontosDaFicha, SaldoDePontos, semLimiteDePontos } from '@models/ficha.model';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
+import { BarraSaldoComponent } from '@shared/components/barra-saldo/barra-saldo.component';
 import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
@@ -51,7 +52,7 @@ const preenchido = (controle: { value: string }) => (controle.value.trim() ? nul
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     VOLTAR_FECHA, FormsModule, ReactiveFormsModule, ButtonModule, ConfirmDialogModule, DialogModule,
-    InputNumberModule, InputTextModule, MessageModule, SelectModule, TextareaModule, DetalheGavetaComponent,
+    InputNumberModule, InputTextModule, MessageModule, SelectModule, TextareaModule, BarraSaldoComponent, DetalheGavetaComponent,
   ],
   providers: [ConfirmationService],
   template: `
@@ -132,12 +133,15 @@ const preenchido = (controle: { value: string }) => (controle.value.trim() ? nul
                 <p-button label="Tentar novamente" [text]="true" (onClick)="carregarAtributos()" />
               </div>
             }
+            @if (pontos(); as p) {
+              <app-barra-saldo class="mb-3" tipo="atributo" [restantes]="sobraDeAtributo()" [total]="p.atributo.total" [semLimite]="semLimite" />
+            }
             <div class="grid" formGroupName="atributos">
               @for (a of lista(); track a.id) {
                 <div class="col-6 flex flex-column gap-2">
                   <label [for]="'companheiro-attr-' + a.id">{{ a.nome }} ({{ a.sigla }})</label>
                   <p-inputnumber [inputId]="'companheiro-attr-' + a.id" [formControlName]="'' + a.id"
-                                 [min]="0" [max]="999" [useGrouping]="false" styleClass="w-full" inputStyleClass="w-full"
+                                 [min]="0" [max]="tetoDoCampo(atributos, a.id, sobraDeAtributo())" [useGrouping]="false" styleClass="w-full" inputStyleClass="w-full"
                                  (onInput)="aoDigitar(a.id, $event.value)" />
                   @if (abaixoDoModelo(a.id); as da) {
                     <small class="text-color-secondary">No nível {{ nivel }} o modelo já dá {{ da }}.</small>
@@ -157,12 +161,16 @@ const preenchido = (controle: { value: string }) => (controle.value.trim() ? nul
                 <p-button label="Tentar novamente" [text]="true" (onClick)="carregarAptidoes()" />
               </div>
             }
+            @if (pontos()?.aptidao; as p) {
+              <app-barra-saldo class="mb-3" tipo="aptidão" [restantes]="sobraDeAptidao()" [total]="p.total" [semLimite]="semLimite" />
+            }
             <div class="grid" formGroupName="aptidoes">
               @for (a of listaAptidoes(); track a.id) {
                 <div class="col-6 flex flex-column justify-content-between gap-2">
                   <label [for]="'companheiro-apt-' + a.id">{{ a.nome }}</label>
                   <p-inputnumber [inputId]="'companheiro-apt-' + a.id" [formControlName]="'' + a.id"
-                                 [min]="0" [max]="999" [useGrouping]="false" styleClass="w-full" inputStyleClass="w-full" />
+                                 [min]="0" [max]="tetoDoCampo(aptidoes, a.id, sobraDeAptidao())" [useGrouping]="false" styleClass="w-full" inputStyleClass="w-full"
+                                 (onInput)="aoDigitarAptidao(a.id, $event.value)" />
                 </div>
               }
             </div>
@@ -190,6 +198,7 @@ const preenchido = (controle: { value: string }) => (controle.value.trim() ? nul
     <p-confirmDialog />
   `,
   styles: [`
+    app-barra-saldo { --placar-fundo: var(--p-dialog-background); --placar-topo: 0; }
     :host ::ng-deep p-inputnumber,
     :host ::ng-deep .p-inputnumber { width: 100%; }
     input, :host ::ng-deep p-inputnumber input, :host ::ng-deep p-select, :host ::ng-deep .ver-modelo { min-height: 44px; }
@@ -228,6 +237,33 @@ export class CompanheiroDialogoComponent implements OnInit {
     atributos: this.atributos,
     aptidoes: this.aptidoes,
   });
+
+  /** Só na edição e do Mestre; sem a resposta, quem confere é o servidor */
+  protected pontos = signal<PontosDaFicha | null>(null);
+  protected semLimite = false;
+  private readonly mudou = toSignal(this.form.valueChanges);
+  protected sobraDeAtributo = computed(() => {
+    this.mudou();
+    return this.sobra(this.pontos()?.atributo, this.atributos, this.lista(), this.antes);
+  });
+  protected sobraDeAptidao = computed(() => {
+    this.mudou();
+    return this.sobra(this.pontos()?.aptidao, this.aptidoes, this.listaAptidoes(), this.aptidoesAntes);
+  });
+
+  /** O saldo gravado menos o que mudou aqui */
+  private sobra(
+    saldo: SaldoDePontos | null | undefined, controles: FormRecord<FormControl<number | null>>,
+    lista: { id: number }[], antes: Record<string, number>,
+  ): number {
+    return (saldo?.saldo ?? 0) - lista.reduce((s, { id }) => s + (controles.controls[id]?.value ?? 0) - (antes[id] ?? 0), 0);
+  }
+
+  /** Para no que ainda cabe; quem já passou só diminui */
+  protected tetoDoCampo(controles: FormRecord<FormControl<number | null>>, id: number, sobra: number): number {
+    if (this.semLimite || !this.pontos()) return 999;
+    return Math.max(0, Math.min(999, (controles.controls[id]?.value ?? 0) + sobra));
+  }
 
   /** Só na criação e do Mestre: "Do zero" não tem id */
   protected modelos: CompanheiroModeloConfig[] = [];
@@ -271,6 +307,8 @@ export class CompanheiroDialogoComponent implements OnInit {
     if (!this.ficha) this.conferirLimite();
     if (!this.ficha && this.mestre) this.carregarModelos();
     if (this.mestre) this.carregarAtributos();
+    this.semLimite = semLimiteDePontos(this.ficha);
+    if (this.ficha && this.mestre) this.carregarPontos(this.ficha.id);
     this.comAptidoes = !!this.ficha && this.mestre && this.partes.ligada('APTIDOES', this.jogoId);
     if (this.comAptidoes) this.carregarAptidoes();
   }
@@ -371,6 +409,17 @@ export class CompanheiroDialogoComponent implements OnInit {
   /** O p-inputnumber só entrega o valor ao sair do campo */
   protected aoDigitar(atributoId: number, valor: string | number | null | undefined): void {
     this.atributos.controls[atributoId]?.setValue(typeof valor === 'number' ? valor : null, { emitModelToViewChange: false });
+  }
+
+  protected aoDigitarAptidao(id: number, valor: string | number | null | undefined): void {
+    this.aptidoes.controls[id]?.setValue(typeof valor === 'number' ? valor : null, { emitModelToViewChange: false });
+  }
+
+  private carregarPontos(id: number): void {
+    this.api.getFichaResumo(id, semToast()).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (resumo) => this.pontos.set(resumo.pontos ?? null),
+      error: () => undefined,
+    });
   }
 
   protected carregarAptidoes(): void {

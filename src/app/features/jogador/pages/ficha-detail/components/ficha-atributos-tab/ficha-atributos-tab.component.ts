@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { BarraSaldoComponent } from '@shared/components/barra-saldo/barra-saldo.component';
 import { DrawerModule } from 'primeng/drawer';
-import { ProgressBarModule } from 'primeng/progressbar';
 
 import { FichaAtributoResponse, OrigensDeUmNumero } from '@models/ficha.model';
 import { AjudaComponent } from '@shared/ajuda';
@@ -14,7 +14,7 @@ import { menos } from '@shared/sinal-de-menos';
   selector: 'app-ficha-atributos-tab',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [VOLTAR_FECHA, AjudaComponent, DrawerModule, ParcelasComponent, ProgressBarModule],
+  imports: [VOLTAR_FECHA, AjudaComponent, BarraSaldoComponent, DrawerModule, ParcelasComponent],
   template: `
     <div class="p-3 flex flex-column gap-2">
       <div class="flex align-items-center gap-1">
@@ -23,19 +23,8 @@ import { menos } from '@shared/sinal-de-menos';
       </div>
 
       @if (pontosAtributoTotal() > 0) {
-        <div class="flex flex-column gap-1">
-          <div class="flex flex-wrap justify-content-between gap-2 secundario">
-            <span>Pontos utilizados: {{ pontosAtributoUsados() }} / {{ pontosAtributoTotal() }}</span>
-            @if (limitadorAtributo() > 0) {
-              <span>Limite por atributo: {{ limitadorAtributo() }}</span>
-            }
-          </div>
-          <p-progressbar
-            [value]="percentualPontosUsados()"
-            [showValue]="false"
-            [attr.aria-label]="'Pontos de atributo: ' + pontosAtributoUsados() + ' de ' + pontosAtributoTotal()"
-          />
-        </div>
+        <app-barra-saldo tipo="atributo" [restantes]="pontosAtributoTotal() - pontosAtributoUsados()" [total]="pontosAtributoTotal()"
+          [teto]="limitadorAtributo() || null" [semLimite]="semLimite()" />
       }
 
       @if (linhas().length === 0) {
@@ -151,6 +140,7 @@ export class FichaAtributosTabComponent {
   comLigacao = input(false);
   pontosAtributoTotal = input<number>(0);
   pontosAtributoUsados = input<number>(0);
+  semLimite = input(false);
   /** De onde vem cada total; sem isso o número não abre */
   origens = input<OrigensDeUmNumero[] | undefined>(undefined);
 
@@ -182,10 +172,4 @@ export class FichaAtributosTabComponent {
         }) ?? '—'),
     })),
   );
-
-  protected percentualPontosUsados = computed(() => {
-    const total = this.pontosAtributoTotal();
-    if (total === 0) return 0;
-    return Math.min(100, Math.round((this.pontosAtributoUsados() / total) * 100));
-  });
 }

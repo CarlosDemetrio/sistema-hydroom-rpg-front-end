@@ -29,6 +29,7 @@ export interface NpcCreateDto {
   descricao?: string;
   visivelGlobalmente?: boolean;
   tags?: string[];
+  semLimiteDePontos?: boolean;
 }
 
 /**
@@ -47,6 +48,8 @@ export interface UpdateFichaDto {
   descricao?: string | null;
   /** Só em companheiro */
   tipoCompanheiro?: string;
+  /** Só o Mestre, e só em NPC e companheiro */
+  semLimiteDePontos?: boolean;
 }
 
 export interface CriarCompanheiroDto {

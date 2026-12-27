@@ -102,9 +102,52 @@ export interface Ficha {
   donoFichaId?: number | null;
   donoNome?: string | null;
   tipoCompanheiro?: string | null;
+  /** NPC e companheiro: o Mestre liberou passar do total de pontos. Nulo em ficha de jogador */
+  semLimiteDePontos?: boolean | null;
 }
 
 export const ehCompanheiro = (ficha: Ficha | null | undefined): boolean => ficha?.donoFichaId != null;
+
+export const semLimiteDePontos = (ficha: Ficha | null | undefined): boolean =>
+  !!ficha && (ficha.isNpc || ehCompanheiro(ficha)) && ficha.semLimiteDePontos === true;
+
+/** `saldo` é negativo quando passou do total, mesmo sem limite */
+export interface SaldoDePontos {
+  total: number;
+  gastos: number;
+  saldo: number;
+  /** Só o Mestre recebe, e só de NPC e companheiro: o que um jogador igual teria, e a diferença */
+  doJogador: number | null;
+  aMais: number | null;
+}
+
+export interface BonusAMais {
+  bonusConfigId: number | null;
+  atributoConfigId: number | null;
+  nome: string;
+  valor: number;
+  origem: 'DIFICULDADE' | 'RENASCIMENTOS';
+}
+
+export interface PontosDaFicha {
+  atributo: SaldoDePontos;
+  /** Nulo com a parte desligada */
+  aptidao: SaldoDePontos | null;
+  vantagem: SaldoDePontos;
+  bonusAMais: BonusAMais[];
+}
+
+/** O companheiro sem limite vem com 0 nos `pontosXDisponiveis`; o saldo de verdade está em `pontos` */
+export function comSaldoReal(resumo: FichaResumo): FichaResumo {
+  const { pontos } = resumo;
+  if (!pontos) return resumo;
+  return {
+    ...resumo,
+    pontosAtributoDisponiveis: pontos.atributo.saldo,
+    pontosAptidaoDisponiveis: pontos.aptidao?.saldo ?? 0,
+    pontosVantagemDisponiveis: pontos.vantagem.saldo,
+  };
+}
 
 export interface DadoDeRenascimento {
   id: number;
@@ -246,6 +289,8 @@ export interface FichaResumo {
   pontosAtributoDisponiveis: number;
   /** Pontos de aptidão disponíveis para distribuir. Calculado pelo backend (Spec 012/T5). */
   pontosAptidaoDisponiveis: number;
+  /** Total, gastos e saldo de cada tipo; nulo para o jogador que olha um NPC */
+  pontos?: PontosDaFicha | null;
   titulo?: string | null;
   /** Como `renascimento` */
   gloria?: GloriaDaFicha | null;

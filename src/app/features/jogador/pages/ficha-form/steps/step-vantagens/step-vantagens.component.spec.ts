@@ -18,6 +18,9 @@ import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
 import { VantagemConfig, VantagemPreRequisito } from '@core/models/vantagem-config.model';
 import { FichaVantagemResponse, VantagemDisponivel } from '@core/models/ficha.model';
+import { registrarPlacar } from '@shared/components/barra-saldo/placar.testing';
+
+registrarPlacar();
 
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
 registrarProgressao();
@@ -74,6 +77,7 @@ interface Cenario {
   carga?: () => Observable<VantagemDisponivel[]>;
   compra?: () => Observable<FichaVantagemResponse>;
   npc?: boolean;
+  semLimite?: boolean;
   status?: string;
   /** Saldo que o próprio passo lê; o padrão é o mesmo que o pai passou */
   saldoDoResumo?: number;
@@ -100,7 +104,7 @@ async function montar(cenario: Cenario = {}) {
     listarVantagensDisponiveis: vi.fn(cenario.carga ?? (() => of(disponiveis))),
     comprarVantagem: vi.fn(cenario.compra ?? (() => of(comprada(1, 'Combate Ofensivo')))),
     aumentarNivelVantagem: vi.fn(() => of(comprada(1, 'Combate Ofensivo', { nivelAtual: 2 }))),
-    getFicha: vi.fn(() => of({ ...RACA_E_CLASSE, isNpc: cenario.npc ?? false, status: cenario.status ?? 'RASCUNHO' })),
+    getFicha: vi.fn(() => of({ ...RACA_E_CLASSE, isNpc: cenario.npc ?? false, semLimiteDePontos: cenario.semLimite ?? null, status: cenario.status ?? 'RASCUNHO' })),
     baixarNivelVantagem: vi.fn(() => of(comprada(1, 'Combate Ofensivo'))),
     revogarVantagem: vi.fn(() => of(undefined)),
     getFichaResumo: vi.fn(() => of({ pontosVantagemDisponiveis: 2 })),
@@ -228,7 +232,7 @@ describe('StepVantagensComponent', () => {
     expect(t.texto()).toMatch(/Disponíveis ?1/);
     expect(t.texto()).toMatch(/Ainda não ?1/);
     expect(t.texto()).toMatch(/Minhas ?1/);
-    expect(t.texto()).toContain('restam 6 de 8');
+    expect(t.texto()).toContain('Gastos 2 de 8 · Sobram 6');
   });
 
   it('comprar pede confirmação com custo e saldo; recusar não chama a API', async () => {
@@ -263,7 +267,7 @@ describe('StepVantagensComponent', () => {
     await t.clicar('Comprar Combate Ofensivo');
     await t.aceitar();
 
-    expect(t.texto()).toContain('restam 2 de');
+    expect(t.texto()).toContain('Gastos 4 de 6 · Sobram 2');
     expect(screen.getByRole('button', { name: 'Comprar Combate Ofensivo' })).toHaveProperty('disabled', true);
   });
 
@@ -277,7 +281,7 @@ describe('StepVantagensComponent', () => {
     // o único toast do erro é o do interceptor HTTP
     expect(t.toast.error).not.toHaveBeenCalled();
     expect(t.texto()).toContain('Combate Ofensivo');
-    expect(t.texto()).toContain('restam 6 de 6');
+    expect(t.texto()).toContain('Gastos 0 de 6 · Sobram 6');
     expect(screen.getByRole('button', { name: 'Comprar Combate Ofensivo' })).toHaveProperty('disabled', false);
   });
 
@@ -519,23 +523,22 @@ describe('StepVantagensComponent', () => {
     expect(t.texto()).not.toContain('Combate Ofensivo');
   });
 
-  it('NPC compra além do saldo: sem falar em falta de pontos nem em sugerido', async () => {
-    const t = await montar({ status: 'ATIVA', npc: true, saldo: 0, disponiveis: [disponivel(1, { custoProximoNivel: 4 })] });
+  it('NPC sem limite compra além do saldo: sem falar em falta de pontos nem em sugerido', async () => {
+    const t = await montar({ status: 'ATIVA', npc: true, semLimite: true, saldo: 0, disponiveis: [disponivel(1, { custoProximoNivel: 4 })] });
 
-    expect(t.texto()).toContain('NPC não tem limite de pontos. Gastos: 0 pontos.');
     expect(t.texto()).not.toContain('sugerido');
     expect(t.texto()).not.toContain('Você não tem pontos de vantagem agora.');
 
     await t.clicar('Comprar Combate Ofensivo');
 
-    expect(t.confirmacoes[0].message).toContain('NPC não tem limite de pontos.');
+    expect(t.confirmacoes[0].message).toContain('Passa 4 pontos do total.');
   });
 
   it('jogador com o resumo do assistente atrasado não vira NPC', async () => {
     const t = await montar({ saldo: 0, saldoDoResumo: 6 });
 
     expect(t.texto()).not.toContain('NPC');
-    expect(t.texto()).toContain('restam 6 de 6');
+    expect(t.texto()).toContain('Gastos 0 de 6 · Sobram 6');
   });
 
   it('o Insólitus dado pelo Mestre aparece em "Minhas", sem botão de subir', async () => {
@@ -574,7 +577,7 @@ describe('StepVantagensComponent', () => {
     await t.clicar('Comprar Combate Ofensivo');
     await t.aceitar();
 
-    expect(t.texto()).toContain('resta 1 de');
+    expect(t.texto()).toContain('Sobra 1');
     expect(t.emitido).toHaveBeenCalledWith(1);
   });
 
@@ -686,10 +689,9 @@ describe('StepVantagensComponent', () => {
       expect(screen.getByRole('textbox', { name: 'Buscar vantagem' })).toBeTruthy();
     });
 
-    it('título e saldo numa linha só', async () => {
+    it('o título é o do placar', async () => {
       await montar(duas());
-      const titulo = screen.getByRole('heading', { level: 3 });
-      expect(titulo.textContent?.replace(/\s+/g, ' ').trim()).toBe('Vantagens · restam 6 de 6');
+      expect(screen.getByRole('heading', { level: 2, name: 'Vantagens' }).closest('app-barra-saldo')).toBeTruthy();
     });
 
     it('começa fechado e conta o número de linhas de cada categoria', async () => {
