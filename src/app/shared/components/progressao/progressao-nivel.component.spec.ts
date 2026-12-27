@@ -33,8 +33,8 @@ describe('ProgressaoNivelComponent', () => {
   });
 
   it('a escada marca onde está, tira o custo dos de trás e soma o que falta', async () => {
-    const texto = await montar({ nivelAtual: 2, comEscada: true, custoProximo: 0 });
-    expect(texto()).toContain('Nível 2 → 3 · grátis');
+    const texto = await montar({ nivelAtual: 2, comEscada: true, custoProximo: 4 });
+    expect(texto()).toContain('Nível 2 → 3 · 4 pontos');
     expect(texto()).toContain('Nível 2 · você está aqui');
     expect(texto()).toContain('Nível 3 · 4 pontos');
     expect(texto()).toContain('Do seu nível ao máximo: 4 pontos');

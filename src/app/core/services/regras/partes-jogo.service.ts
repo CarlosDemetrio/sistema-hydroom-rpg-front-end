@@ -41,6 +41,8 @@ export interface RegrasDoJogo {
   limiteCompanheiros?: number | null;
   /** Ligado, o Mestre aprova quem entra; ausente em servidor antigo */
   entradaComAprovacao?: boolean;
+  /** O requisito de nível do item vale pelo maior nível já alcançado; servidor antigo não manda */
+  renascidoCumpreNivelDoItem?: boolean;
   /** Quem põe a habilidade na ficha; servidor antigo não manda */
   entregaHabilidade?: EntregaHabilidade;
 }
@@ -118,9 +120,9 @@ export class PartesJogoService {
     return this.doJogo(jogoId).excedente === true;
   }
 
-  /** Como as vantagens cobram: sem resposta, o custo total */
+  /** Como as vantagens cobram: sem resposta, por nível */
   modoCusto(jogoId?: number | null): ModoCusto {
-    return this.doJogo(jogoId).porNivel ? 'POR_NIVEL' : 'TOTAL';
+    return this.doJogo(jogoId).porNivel === false ? 'TOTAL' : 'POR_NIVEL';
   }
 
   /** Sem resposta, ou no servidor antigo, vale o de antes: não recupera */
@@ -238,7 +240,7 @@ export class PartesJogoService {
       desligadas,
       afetaVida: r.danoMembroAfetaVidaTotal !== false,
       excedente: r.danoExcedenteContinua === true ? true : undefined,
-      porNivel: r.modoCustoVantagem === 'POR_NIVEL',
+      porNivel: r.modoCustoVantagem !== 'TOTAL',
       recupera: r.subirNivelRecupera === true,
       dado: r.dadoTeste ?? undefined,
       xpProprio: r.evolucaoCompanheiro === 'XP_PROPRIO',
