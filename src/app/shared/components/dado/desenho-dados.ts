@@ -1,32 +1,40 @@
 // O desenho 3D. Só entra por `import()` na primeira rolagem: nada daqui pode ir para a abertura do site.
 import { createDiceBox, createDiceRegistries, type DiceBox, type DiceRegistries } from '@diegesis/dice';
 
+import { PCFShadowMap } from 'three';
+
 import type { DadoRolado } from '@core/calculo/sorteio';
 import type { TemaId } from '../../../theme/temas';
 import type { Desenho } from './aparencia-do-dado';
-import { FisicaGravada } from './fisica-gravada';
+import { FisicaGravada, grade } from './fisica-gravada';
+import { type Fabrica, PinturaDosDados } from './pintura-dos-dados';
+
+interface Cena { scene: unknown; renderer: { shadowMap: { type: number } } }
 
 const PASTA = '/dados-3d/';
 const SEGUNDOS = 1.5;
 /** Na linha da gaveta: tamanho e duração da demonstração */
 const NA_LINHA = { escala: 58, segundos: 1.05 };
 
-/** Fonte dos números, por tema, em public/fontes */
+/** Fonte dos números, por tema, em public/fontes: a do texto. Na dos títulos o 1 parece I e o 5 parece S */
 const FONTES: Record<TemaId, string> = {
-  escama: 'almendra-latin-700-normal.2a702770',
-  runa: 'grenze-latin-700-normal.389cf92f',
-  animus: 'macondo-swash-caps-latin-400-normal.e46c905c',
+  escama: 'source-sans-3-latin-600-normal.14527d19',
+  runa: 'fira-sans-latin-600-normal.55e09735',
+  animus: 'nunito-sans-latin-600-normal.e03e312b',
 };
 
-const de1a = (n: number) => Array.from({ length: n }, (_, i) => String(i + 1));
-const comPonto = (l: string[]) => l.map((x) => (/^[69]$/.test(x) ? x + '.' : x));
-const ROTULOS = {
-  d6: comPonto(de1a(6)),
-  d8: comPonto(de1a(8)),
-  d10: comPonto([...de1a(9), '0']),
-  d12: comPonto(de1a(12)),
-  d20: comPonto(de1a(20)),
-};
+/** Quanto cada dado ocupa no pano, visto de cima, para escala 1 */
+const LARGURA: Record<number, number> = { 2: 1, 4: 1.13, 6: 0.74, 8: 0.82, 10: 0.9, 12: 0.84, 20: 0.95 };
+
+/** O maior tamanho em que todos cabem sem se encostar, com sobra para rolarem */
+export function escalaDos(lances: ReturnType<typeof lancamentos>, w: number, h: number, emLinha = false): number {
+  const n = lances.length;
+  const largura = Math.max(...lances.map((l) => (typeof l.faces === 'number' ? LARGURA[l.faces] : LARGURA[10])));
+  // a biblioteca mede em dobro: a metade da casa, na tela, é a casa inteira
+  const casa = emLinha ? Math.min(w / n, h) : grade(n, w, h).casa;
+  return Math.round(Math.min(150, h * 0.72, casa / (largura * (n > 6 ? 1.5 : 1.22))));
+}
+
 
 export const TEM_3D = (() => {
   const gl = document.createElement('canvas').getContext('webgl2');
@@ -76,6 +84,7 @@ export class MesaA {
   private fisica?: FisicaGravada;
   private aberta?: Promise<void>;
   private registros?: DiceRegistries;
+  private pintura3d?: PinturaDosDados;
   private chave = '';
   /** A cor e o material que a mesa tem agora */
   private pintura = '';
@@ -92,7 +101,8 @@ export class MesaA {
     this.pulado = direto;
     const lances = lancamentos(dados);
     const { clientWidth: w, clientHeight: h } = this.el;
-    const escala = this.naLinha ? NA_LINHA.escala : Math.round(Math.min(h * 0.62, 150, Math.sqrt((w * h) / lances.length) * 0.52));
+    const emTrio = trios(dados);
+    const escala = this.naLinha ? NA_LINHA.escala : escalaDos(lances, w, h, emTrio.length === 1 && lances.length === 3);
     const chave = `${tema} ${escala}`;
     const pintura = JSON.stringify(desenho);
     if (!this.aberta || chave !== this.chave) {
@@ -113,7 +123,8 @@ export class MesaA {
       this.fisica!.duracao = this.naLinha ? NA_LINHA.segundos : SEGUNDOS * (lances.length > 5 ? 1.2 : 1);
       // a 34 px da borda esquerda e 36 do topo; a biblioteca mede em dobro, com o zero no meio
       this.fisica!.alvo = this.naLinha ? { x: (34 - w / 2) * 2, y: (h / 2 - 36) * 2 } : null;
-      this.fisica!.trios = trios(dados);
+      this.fisica!.trios = emTrio;
+      this.pintura3d!.iluminar(this.cena.scene, w, h);
       await this.box!.roll(lances);
     } catch (erro) {
       if ((erro as { code?: string }).code === 'ROLL_CANCELLED' || geracao !== this.geracao) return;
@@ -148,7 +159,7 @@ export class MesaA {
       // o worker embutido é bloqueado pela nossa CSP
       worker: false,
       sounds: false,
-      shadows: 'medium',
+      shadows: 'low',
       antialias: 'msaa',
       baseScale: escala,
       timestep: 1 / 120,
@@ -158,7 +169,15 @@ export class MesaA {
       customColorset: colorset,
       deps: { registries: this.registros, physics: this.fisica as never },
     });
+    this.pintura3d = new PinturaDosDados((this.box as unknown as { diceFactory: Fabrica }).diceFactory, PASTA);
+    this.fisica.vista = this.pintura3d;
+    // sombra de borda macia: a que a biblioteca usa ignora o raio
+    this.cena.renderer.shadowMap.type = PCFShadowMap;
     await this.box.ready;
+  }
+
+  private get cena(): Cena {
+    return (this.box as unknown as { sceneRenderer: Cena }).sceneRenderer;
   }
 
   private async pinta(tema: TemaId, desenho: Desenho): Promise<void> {
@@ -180,7 +199,7 @@ export class MesaA {
     }
     return {
       outline: 'none', foreground: corNumero, background: corDado, edge: corBorda, texture: nome, material,
-      font: familia, labels: ROTULOS,
+      font: familia,
     };
   }
 }

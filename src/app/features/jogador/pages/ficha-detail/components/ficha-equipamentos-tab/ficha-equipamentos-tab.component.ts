@@ -35,6 +35,7 @@ import { AlvosAjuste } from '../ficha-ajustes/ficha-ajustes.component';
 import { FichaItemEfeitoDialogComponent } from './ficha-item-efeito-dialog/ficha-item-efeito-dialog.component';
 import { ConfigStore } from '@core/stores/config.store';
 import { ToastService } from '@services/toast.service';
+import { sobreOPersonagem } from '@shared/requisitos/irregular';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { AvisoCargaComponent } from '@shared/components/carga/aviso-carga.component';
 import { avisoDaCarga } from '@shared/components/carga/carga';
@@ -480,14 +481,9 @@ export class FichaEquipamentosTabComponent implements OnInit {
     return item.podeEquipar !== false && !item.motivos?.length && !item.estaQuebrado && item.quantidade > 0;
   }
 
-  /** O servidor escreve o requisito para o dono; o Mestre lê sobre o personagem */
   private paraQuemLe(item: FichaItemViewModel): FichaItemViewModel {
     if (!this.isMestre() || !item.motivos?.length) return item;
-    return {
-      ...item,
-      motivos: item.motivos.map((m) =>
-        m.replace('Você está no', 'O personagem está no').replace('Você tem', 'O personagem tem')),
-    };
+    return { ...item, motivos: item.motivos.map(sobreOPersonagem) };
   }
 
   /** Só os grupos com item */
