@@ -154,6 +154,10 @@ let proximoId = 0;
       </small>
     }
 
+    @if (semPontos(); as motivo) {
+      <p class="text-sm text-color-secondary mt-0 mb-2" [id]="idBase + '-sem-pontos'">{{ motivo }}</p>
+    }
+
     @if (visiveis().length === 0) {
       <div class="text-center py-4">
         <p class="mt-0 mb-2 text-color-secondary">
@@ -248,12 +252,15 @@ let proximoId = 0;
                   [outlined]="true"
                   [style]="{ width: '44px', height: '44px' }"
                   [ariaLabel]="'Aumentar ' + item.nome"
-                  [pt]="item.avisos?.length ? { root: { 'aria-describedby': idDoAviso(item) } } : undefined"
+                  [pt]="descricaoDoMais(item)"
                   [disabled]="item.valor >= maximo(item)"
                   (onClick)="somar(item, 1)"
                 />
               </div>
             </div>
+            @if (noTeto(item)) {
+              <small class="block text-color-secondary" [id]="idBase + '-teto-' + item.id">No limite: {{ teto() }}.</small>
+            }
             @if (item.avisos?.length) {
               <small class="flex gap-2 text-color-secondary mt-1" [id]="idDoAviso(item)">
                 <i class="pi pi-lock" aria-hidden="true"></i>
@@ -340,6 +347,28 @@ export class DistribuidorPontosComponent {
 
   protected idDoAviso(item: ItemDistribuivel): string {
     return `${this.idBase}-aviso-${item.id}`;
+  }
+
+  /** O saldo trava todos os "+" juntos: o motivo é dito uma vez, em cima da lista */
+  protected readonly semPontos = computed(() => {
+    if (this.semLimite() || this.restantes() > 0 || !this.itens().length) return null;
+    return this.restantes() < 0
+      ? 'Passou do total: agora só dá para diminuir.'
+      : 'Sem pontos para aumentar. Para subir um, diminua outro.';
+  });
+
+  protected noTeto(item: ItemDistribuivel): boolean {
+    const teto = this.teto();
+    return !this.semLimite() && teto !== null && item.fixo + item.valor >= teto;
+  }
+
+  protected descricaoDoMais(item: ItemDistribuivel) {
+    const ids = [
+      item.avisos?.length && this.idDoAviso(item),
+      this.noTeto(item) && `${this.idBase}-teto-${item.id}`,
+      this.semPontos() && `${this.idBase}-sem-pontos`,
+    ].filter(Boolean);
+    return ids.length ? { root: { 'aria-describedby': ids.join(' ') } } : undefined;
   }
 
   /** Nunca menor que o valor atual: quem já passou do teto não perde ponto sozinho */

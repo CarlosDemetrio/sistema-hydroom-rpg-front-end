@@ -389,21 +389,44 @@ export function cabeNoTeto(
   return valores.base + valores.nivel + valores.adicionados <= limitador;
 }
 
+/** Título, desvantagem e Insólitus podem custar 0; vantagem comum, nunca */
+const custoMinimo = (tipo: string | null | undefined) => (!tipo || tipo === 'VANTAGEM' ? 1 : 0);
+
+interface FormulaDeCusto {
+  formula: string | null | undefined;
+  custoBase: number | null | undefined;
+  modo: ModoCusto;
+  /** Sem ele, vantagem comum */
+  tipo?: string | null;
+}
+
 /**
  * Como no back: o preço do próximo nível. POR_NIVEL: só o dele, f(n+1). TOTAL: a
- * diferença para o custoPago da ficha (0 em vantagem dada de graça), nunca abaixo de 0.
+ * diferença para o custoPago da ficha (0 em vantagem dada). Vantagem comum custa ao menos 1.
  * nivelAtual 0 é quem ainda não a tem.
  * Não olha o nível máximo; null se a fórmula falhar.
  */
-export function custoProximoNivel(p: {
-  formula: string | null | undefined;
-  custoBase: number | null | undefined;
-  nivelAtual: number;
-  custoPago: number;
-  modo: ModoCusto;
-}): number | null {
+export function custoProximoNivel(p: FormulaDeCusto & { nivelAtual: number; custoPago: number }): number | null {
   // O modo TOTAL de custoVantagem é a fórmula num nível só
   const proximo = custoVantagem({ ...p, nivel: p.nivelAtual + 1, modo: 'TOTAL' });
-  if (proximo === null || p.modo === 'POR_NIVEL' || p.nivelAtual === 0) return proximo;
-  return Math.max(0, proximo - p.custoPago);
+  if (proximo === null) return null;
+  const preco = p.modo === 'POR_NIVEL' || p.nivelAtual === 0 ? proximo : proximo - p.custoPago;
+  return Math.max(custoMinimo(p.tipo), preco);
+}
+
+/**
+ * O que fica pago ao baixar para `nivel`: o preço até ali, e nunca mais do que foi pago.
+ * `primeiroPago` é 2 quando o nível 1 veio de graça. null se a fórmula falhar.
+ */
+export function custoAposBaixar(
+  p: FormulaDeCusto & { nivel: number; custoPago: number; primeiroPago: number },
+): number | null {
+  if (p.custoPago === 0) return 0;
+  let ate = 0;
+  for (let nivel = p.primeiroPago; nivel <= p.nivel; nivel++) {
+    const paga = custoProximoNivel({ ...p, nivelAtual: nivel - 1, custoPago: ate });
+    if (paga === null) return null;
+    ate += paga;
+  }
+  return Math.min(p.custoPago, ate);
 }

@@ -18,6 +18,9 @@ import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ToastService } from '@services/toast.service';
 import { FichaVantagemResponse, VantagemDisponivel } from '@core/models/ficha.model';
+import { registrarPlacar } from '@shared/components/barra-saldo/placar.testing';
+
+registrarPlacar();
 
 registrarGaveta();
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
@@ -166,7 +169,7 @@ describe('FichaVantagensTabComponent', () => {
   it('lista por categoria com nível e efeito, e mostra o saldo', async () => {
     await montar();
     expect(screen.getByText('Treinamento')).toBeTruthy();
-    expect(screen.getByText('nível 1 de 5')).toBeTruthy();
+    expect(document.body.textContent!.replace(/\s+/g, ' ')).toMatch(/nível 1 de 5/i);
     expect(screen.getByText('Efeito de Combate Ofensivo')).toBeTruthy();
     expect(screen.getByTestId('saldo').textContent).toContain('2');
   });
@@ -216,9 +219,23 @@ describe('FichaVantagensTabComponent', () => {
     expect(screen.getByText('passo de vantagens')).toBeTruthy();
   });
 
+  it('(FE-206) cada linha diz o gasto e o próximo passo, e "Posso subir agora" filtra', async () => {
+    const { atualizar } = await montar({
+      carga: () => of([minha(1, 'Combate Ofensivo'), minha(2, 'Ambidestria', { nivelAtual: 5 })]),
+      configs: [config(1, 'Combate Ofensivo'), config(2, 'Ambidestria')],
+    });
+    const proximos = () => screen.getAllByTestId('proximo').map((e) => e.textContent!.replace(/\s+/g, ' ').trim());
+    expect(proximos()).toEqual(expect.arrayContaining(['Subir custa 2', 'Nível máximo']));
+
+    [...document.querySelectorAll<HTMLElement>('p-togglebutton, p-togglebutton button')]
+      .find((b) => b.textContent!.includes('Posso subir agora'))!.click();
+    await atualizar();
+    expect(proximos()).toEqual(['Subir custa 2']);
+  });
+
   it('saldo negativo é explicado', async () => {
     await montar({ saldo: -2 });
-    expect(screen.getByText('Você distribuiu 2 pontos a mais.')).toBeTruthy();
+    expect(screen.getByTestId('saldo').textContent).toContain('2 a mais');
   });
 
   it('jogador não revoga nem concede', async () => {
@@ -362,7 +379,7 @@ describe('FichaVantagensTabComponent', () => {
     await clicar('Subir para o nível 2 (2 pts)');
     confirmacoes[0].accept!();
     await atualizar();
-    expect(screen.getByText('nível 2 de 5')).toBeTruthy();
+    expect(document.body.textContent!.replace(/\s+/g, ' ')).toMatch(/nível 2 de 5/i);
   });
 
   it('confirmar duas vezes com a rede lenta compra um nível só', async () => {

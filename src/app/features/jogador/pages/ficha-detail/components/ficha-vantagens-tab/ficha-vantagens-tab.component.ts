@@ -1,5 +1,5 @@
 import { requisitoPorCumprir } from '@shared/requisitos/irregular';
-import { FichaResumo, ehCompanheiro } from '@core/models/ficha.model';
+import { FichaResumo, semLimiteDePontos } from '@core/models/ficha.model';
 import { Ficha } from '@core/models/ficha.model';
 import { of } from 'rxjs';
 import { emSilencio } from '@core/services/tempo-real/leitura-calada';
@@ -31,12 +31,14 @@ import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
 import { RadioButtonModule } from 'primeng/radiobutton';
 import { SelectModule } from 'primeng/select';
+import { SelectButtonModule } from 'primeng/selectbutton';
 import { TagModule } from 'primeng/tag';
 import { SkeletonModule } from 'primeng/skeleton';
 
 import { DadoVantagem, FichaVantagemResponse, VantagemDisponivel } from '@core/models/ficha.model';
 import { VantagemConfig } from '@core/models/vantagem-config.model';
 import { DadosDoJogo, Outra } from '@core/calculo/progressao-vantagem';
+import { custoAposBaixar } from '@core/calculo/calculo-ficha';
 import { LeituraProgressao, ProgressaoVantagemService } from '@core/services/business/progressao-vantagem.service';
 import { NgTemplateOutlet } from '@angular/common';
 import { cartaoDe, devolverFoco } from '@shared/components/progressao/devolver-foco';
@@ -49,6 +51,7 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { BarraSaldoComponent } from '@shared/components/barra-saldo/barra-saldo.component';
 import { semAcento } from '@shared/components/distribuidor-pontos/distribuidor-pontos.component';
 import { descricaoAlemDaConta, efeitosEmTexto } from '@shared/components/desvantagem/desvantagem';
 import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
@@ -57,7 +60,8 @@ import { Doadores, lerDoadores, quemDeu } from '../../../quem-deu';
 import { StepVantagensComponent } from '../../../ficha-form/steps/step-vantagens/step-vantagens.component';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
-import { menos } from '@shared/sinal-de-menos';
+
+type Filtro = 'todas' | 'subir' | 'maximo';
 
 interface Linha {
   id: number;
@@ -104,11 +108,13 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
     InputTextModule,
     MessageModule,
     RadioButtonModule,
+    SelectButtonModule,
     SelectModule,
     SkeletonModule,
     TagModule,
     AjudaComponent,
     BarraAcoesComponent,
+    BarraSaldoComponent,
     DetalheGavetaComponent,
     EmptyStateComponent,
     StepVantagensComponent,
@@ -196,14 +202,7 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
           />
         </div>
       } @else {
-        <div class="flex align-items-center justify-content-between flex-wrap gap-2">
-          <div data-testid="saldo" [hidden]="companheiro()">
-            <div class="flex align-items-center gap-2 text-sm text-color-secondary">
-              <span>Pontos de vantagem</span>
-              <app-ajuda chave="vantagens.saldo" />
-            </div>
-            <div class="text-5xl md:text-6xl font-bold">{{ npc() ? 'sem limite' : menos(saldo()) }}</div>
-          </div>
+        <app-barra-saldo tipo="vantagem" ajuda="vantagens.saldo" [restantes]="saldo()" [total]="total()" [semLimite]="semLimite()" />
           @if (!tela.celular()) {
             <div class="flex align-items-center gap-2 flex-wrap">
               @if (isMestre()) {
@@ -217,15 +216,26 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
               }
             </div>
           }
-        </div>
         @if (tela.celular() && isMestre() && temDesvantagemNoJogo()) {
           <p-button label="Dar desvantagem" severity="secondary" [outlined]="true" [fluid]="true" (onClick)="abrirDesvantagem()" />
         }
         @if (!tela.celular() && podeAumentarNivel() && motivoSemComprar(); as motivo) {
           <small class="text-color-secondary">{{ motivo }}</small>
         }
-        @if (!npc() && saldo() < 0) {
-          <p-message severity="warn">{{ excesso() }}</p-message>
+        @if (comNivel().length) {
+          <p-selectbutton
+            [options]="filtros()" optionLabel="rotulo" optionValue="id"
+            [allowEmpty]="false" [fluid]="true" ariaLabelledBy="filtro-vantagens"
+            [ngModel]="filtro()" (ngModelChange)="filtro.set($event)"
+          >
+            <ng-template #item let-opcao>
+              <span class="flex flex-column align-items-center text-center line-height-2">
+                <span class="text-sm">{{ opcao.rotulo }}</span>&ngsp;
+                <span class="font-bold">{{ opcao.total }}</span>
+              </span>
+            </ng-template>
+          </p-selectbutton>
+          <span id="filtro-vantagens" class="hidden">Quais vantagens mostrar</span>
         }
 
         @if (linhas().length > 8) {
@@ -249,6 +259,10 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
             message="Nenhuma vantagem ainda"
             description="Vantagens são talentos que o personagem compra com pontos."
           />
+        } @else if (grupos().length === 0 && !busca().trim()) {
+          <p class="text-color-secondary text-center m-0 py-4" role="status">
+            {{ filtro() === 'maximo' ? 'Nenhuma no nível máximo ainda.' : 'Nenhuma pode subir agora. Em Todas, cada uma diz o que falta.' }}
+          </p>
         } @else if (grupos().length === 0) {
           <app-empty-state
             icon="pi pi-search"
@@ -286,6 +300,12 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
                         }
                         @if (apoio(linha); as dados) {
                           <span class="text-sm text-color-secondary">{{ dados }}</span>
+                        }
+                        @if (proximo(linha); as passo) {
+                          <span data-testid="proximo" class="flex align-items-center gap-2" [class.font-semibold]="passo.pode" [class.text-color-secondary]="!passo.pode">
+                            <i [class]="passo.icone" aria-hidden="true"></i>
+                            <span>{{ passo.texto }}</span>
+                          </span>
                         }
                         @if (descricaoDoEfeito(linha) || linha.config?.descricao; as texto) {
                           <span class="resumo text-sm text-color-secondary">{{ texto }}</span>
@@ -338,7 +358,7 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
                   <span>Devolveu {{ emPontos(linha.minha.pontosDevolvidos) }}</span>
                 }
               } @else if (!linha.insolitus) {
-                <span>Pontos gastos: {{ linha.minha.custoPago }}</span>
+                <span>{{ gasto(linha) }}</span>
               }
               @if (linha.exclusiva) {
                 <span>{{ linha.exclusiva }}</span>
@@ -626,7 +646,6 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
   `,
 })
 export class FichaVantagensTabComponent {
-  protected readonly menos = menos;
   private readonly configuracao = inject(FichaBusinessService);
   /** A configuração abre no jogo do topo, que pode não ser o da ficha */
   protected irParaOJogoDaFicha(): void {
@@ -702,8 +721,9 @@ export class FichaVantagensTabComponent {
   private readonly disponiveis = signal<VantagemDisponivel[]>([]);
   private readonly configs = signal<VantagemConfig[]>([]);
   protected readonly saldo = signal(0);
-  protected readonly npc = signal(false);
-  protected readonly companheiro = signal(false);
+  protected readonly semLimite = signal(false);
+  protected readonly filtro = signal<Filtro>('todas');
+  protected readonly total = computed(() => this.saldo() + this.compradas().reduce((s, v) => s + (v.custoPago ?? 0), 0));
   private readonly fichaNome = signal('');
   private iniciado = false;
 
@@ -744,6 +764,7 @@ export class FichaVantagensTabComponent {
     const grupos = new Map<string, Linha[]>();
     for (const linha of this.linhas()) {
       if (termo && !semAcento(linha.nome).includes(termo)) continue;
+      if (!this.passaNoFiltro(linha)) continue;
       const titulo = linha.desvantagem
         ? DESVANTAGENS
         : linha.insolitus
@@ -756,13 +777,30 @@ export class FichaVantagensTabComponent {
       .map(([titulo, linhas]) => ({ titulo, linhas }));
   });
 
+  /** Insólitus e desvantagem não entram: não se sobe gastando ponto */
+  protected readonly comNivel = computed(() => this.linhas().filter((l) => !l.insolitus && !l.desvantagem));
+
+  protected readonly filtros = computed(() => {
+    const quantas = (id: Filtro) => this.linhas().filter((l) => this.passaNoFiltro(l, id)).length;
+    return [
+      { id: 'todas' as Filtro, rotulo: 'Todas', total: quantas('todas') },
+      ...(this.podeAumentarNivel() ? [{ id: 'subir' as Filtro, rotulo: 'Posso subir agora', total: quantas('subir') }] : []),
+      { id: 'maximo' as Filtro, rotulo: 'No máximo', total: quantas('maximo') },
+    ];
+  });
+
+  private passaNoFiltro(linha: Linha, filtro = this.filtro()): boolean {
+    if (filtro === 'todas') return true;
+    if (linha.insolitus || linha.desvantagem) return false;
+    if (filtro === 'maximo') return linha.minha.nivelAtual >= linha.minha.nivelMaximo;
+    return this.podeSubir(linha) && !this.motivoSemSubir(linha).length;
+  }
+
   protected readonly detalhe = computed(() => this.linhas().find((l) => l.id === this.selecionada()) ?? null);
 
   protected readonly motivoSemComprar = computed(() =>
-    !this.npc() && this.saldo() <= 0 ? 'Sem pontos de vantagem. Eles chegam ao subir de nível.' : null,
+    !this.semLimite() && this.saldo() <= 0 ? 'Sem pontos de vantagem. Eles chegam ao subir de nível.' : null,
   );
-
-  protected readonly excesso = computed(() => `Você distribuiu ${pontos(-this.saldo())} a mais.`);
 
   protected readonly paraConceder = computed(() => {
     const tem = new Set(this.compradas().map((v) => v.vantagemConfigId));
@@ -840,9 +878,7 @@ export class FichaVantagensTabComponent {
       configs: this.configApi.listVantagens(this.jogoId()),
     }).pipe(
       tap(({ ficha, resumo, compradas, disponiveis, configs }) => {
-        // Companheiro, como NPC, não tem saldo
-        this.npc.set(ficha.isNpc || ehCompanheiro(ficha));
-        this.companheiro.set(ehCompanheiro(ficha));
+        this.semLimite.set(semLimiteDePontos(ficha));
         this.rascunho.set(ficha.status === 'RASCUNHO');
         this.fichaNome.set(ficha.nome);
         this.saldo.set(resumo.pontosVantagemDisponiveis);
@@ -896,11 +932,30 @@ export class FichaVantagensTabComponent {
     this.vantagensAlteradas.emit();
   }
 
-  /** Segunda linha do item: nível, de onde veio e para quem é */
+  /** Dada pelo Mestre ou pela classe não gasta; a que depois subiu diz o que gastou */
+  protected gasto(linha: Linha): string {
+    const pago = linha.minha.custoPago ?? 0;
+    if (pago) return `gastou ${pontos(pago)}`;
+    const de = linha.minha.origem === 'JOGADOR' ? null : this.origem(linha);
+    return de ? `${de}: não gastou ponto` : 'não gastou ponto';
+  }
+
+  /** O próximo passo da vantagem: quanto custa subir ou o que falta */
+  protected proximo(linha: Linha): { texto: string; icone: string; pode: boolean } | null {
+    if (linha.insolitus || linha.desvantagem || !linha.config) return null;
+    if (linha.minha.nivelAtual >= linha.minha.nivelMaximo) return { texto: 'Nível máximo', icone: 'pi pi-check', pode: false };
+    const motivos = this.motivoSemSubir(linha);
+    if (!motivos.length) return { texto: `Subir custa ${this.custo(linha)}`, icone: 'pi pi-arrow-up', pode: true };
+    const texto = motivos.map((m) => m.replace(/^Requer /, 'Falta: ').replace(/\.$/, '')).join(' · ');
+    return { texto, icone: 'pi pi-lock', pode: false };
+  }
+
+  /** Segunda linha do item: nível, quanto gastou e para quem é */
   protected apoio(linha: Linha): string {
     const dados = linha.insolitus
       ? ['Dado pelo Mestre']
-      : [`nível ${linha.minha.nivelAtual} de ${linha.minha.nivelMaximo}`];
+      : [`Nível ${linha.minha.nivelAtual} de ${linha.minha.nivelMaximo}`];
+    if (!linha.insolitus && !linha.desvantagem) dados.push(this.gasto(linha));
     if (linha.desvantagem && linha.minha.pontosDevolvidos) dados.push(`Devolveu ${pontos(linha.minha.pontosDevolvidos)}`);
     if (linha.exclusiva) dados.push(linha.exclusiva);
     return dados.join(' · ');
@@ -983,7 +1038,7 @@ export class FichaVantagensTabComponent {
 
   protected rotuloSubir(linha: Linha): string {
     const custo = this.custo(linha);
-    const preco = custo === null || linha.desvantagem ? '' : custo === 0 ? ' (grátis)' : ` (${custo} ${custo === 1 ? 'pt' : 'pts'})`;
+    const preco = !custo || linha.desvantagem ? '' : ` (${custo} ${custo === 1 ? 'pt' : 'pts'})`;
     return `Subir para o nível ${linha.minha.nivelAtual + 1}${preco}`;
   }
 
@@ -994,7 +1049,7 @@ export class FichaVantagensTabComponent {
     if (linha.situacao && !linha.situacao.podeComprar && linha.situacao.motivos.length) {
       return linha.situacao.motivos;
     }
-    const falta = this.npc() ? 0 : custo - this.saldo();
+    const falta = this.semLimite() ? 0 : custo - this.saldo();
     if (falta > 0) return [`${falta === 1 ? 'Falta' : 'Faltam'} ${pontos(falta)}.`];
     return linha.situacao?.podeComprar ? [] : ['Indisponível no momento.'];
   }
@@ -1019,12 +1074,12 @@ export class FichaVantagensTabComponent {
     const saem = linha.desvantagem
       ? Math.max(0, (linha.minha.pontosDevolvidos ?? 0) - (linha.config?.pontosDevolvidos ?? 0) * nivel)
       : 0;
-    const fica = this.isMestre() && !this.npc() && saem > 0 && saem > this.saldo();
+    const fica = this.isMestre() && !this.semLimite() && saem > 0 && saem > this.saldo();
     if (this.rascunho() && !fica) {
       this.baixar(linha, evento);
       return;
     }
-    const efeito = !linha.desvantagem ? ' Devolve os pontos desse nível.'
+    const efeito = !linha.desvantagem ? this.oQueDevolve(linha, nivel)
       : saem ? ` ${saem === 1 ? 'Sai' : 'Saem'} ${pontos(saem)}.` : '';
     this.confirmationService.confirm({
       key: 'vantagensAba',
@@ -1035,6 +1090,17 @@ export class FichaVantagensTabComponent {
       rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
       accept: () => this.baixar(linha),
     });
+  }
+
+  /** Devolve só o que foi pago: comprada no modo antigo pode não ter o que devolver */
+  private oQueDevolve(linha: Linha, nivel: number): string {
+    const pago = linha.minha.custoPago ?? 0;
+    const fica = custoAposBaixar({
+      formula: linha.config?.formulaCusto, custoBase: 0, tipo: linha.config?.tipoVantagem, modo: this.modoCusto(),
+      nivel, custoPago: pago, primeiroPago: linha.minha.origem === 'JOGADOR' ? 1 : 2,
+    });
+    if (fica === null) return ' Devolve os pontos desse nível.';
+    return pago > fica ? ` Devolve ${pontos(pago - fica)}.` : ' Não devolve ponto: esse nível não gastou nenhum.';
   }
 
   private baixar(linha: Linha, evento?: Event): void {
@@ -1050,7 +1116,7 @@ export class FichaVantagensTabComponent {
     const custo = this.custo(linha) ?? 0;
     const depois = this.saldo() - custo;
     const preco = custo === 0 ? 'sem gastar pontos' : `por ${pontos(custo)}`;
-    const sobra = this.npc() ? '' : ` ${depois === 1 ? 'Resta' : 'Restam'} ${depois} depois.`;
+    const sobra = depois < 0 ? ` Passa ${pontos(-depois)} do total.` : ` ${depois === 1 ? 'Resta' : 'Restam'} ${depois} depois.`;
     const devolve = linha.config?.pontosDevolvidos ?? 0;
     this.confirmationService.confirm({
       key: 'vantagensAba',
@@ -1097,7 +1163,7 @@ export class FichaVantagensTabComponent {
     if (!this.rascunho() || linha.minha.origem !== 'JOGADOR') return false;
     // Do Mestre ficam a confirmação do "Revogar" e a do saldo que fica negativo
     if (!this.isMestre()) return true;
-    return linha.desvantagem && (this.npc() || (linha.minha.pontosDevolvidos ?? 0) <= this.saldo());
+    return linha.desvantagem && (this.semLimite() || (linha.minha.pontosDevolvidos ?? 0) <= this.saldo());
   }
 
   protected pedirRevogacao(linha: Linha): void {
@@ -1108,7 +1174,7 @@ export class FichaVantagensTabComponent {
     const verbo = linha.desvantagem ? 'Retirar' : 'Revogar';
     // Só o Mestre passa daqui com saldo negativo: ao jogador o servidor recusa. NPC não tem saldo.
     const fica =
-      linha.desvantagem && this.isMestre() && !this.npc() && (linha.minha.pontosDevolvidos ?? 0) > this.saldo();
+      linha.desvantagem && this.isMestre() && !this.semLimite() && (linha.minha.pontosDevolvidos ?? 0) > this.saldo();
     this.confirmationService.confirm({
       key: 'vantagensAba',
       header: linha.desvantagem ? 'Retirar desvantagem' : 'Revogar vantagem',

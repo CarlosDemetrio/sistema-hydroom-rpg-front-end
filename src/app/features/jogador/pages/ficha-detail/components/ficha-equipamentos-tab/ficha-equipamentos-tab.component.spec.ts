@@ -186,6 +186,26 @@ describe('FichaEquipamentosTabComponent', () => {
     document.body.innerHTML = '';
   });
 
+  it('(FE-206) cada requisito numa linha, e "Posso usar" deixa só o que dá para usar', async () => {
+    const motivos = ['Precisa do nível 20. Você está no 15.', 'Precisa de Força 42. Você tem 30.'];
+    api.listarInventario.mockReturnValue(of(inventario({
+      inventario: [item(), item({ id: 2, nome: 'Arco', podeEquipar: false, motivos })],
+    })));
+    const t = await montar();
+    expect([...t.raiz.querySelectorAll('li')].map((l) => l.textContent!.trim())).toEqual(expect.arrayContaining(motivos));
+
+    [...t.raiz.querySelectorAll<HTMLElement>('p-togglebutton, p-togglebutton button')].find((b) => textoDe(b).includes('Posso usar (1)'))!.click();
+    await t.atualizar();
+
+    expect(t.raiz.textContent).toContain('Corda');
+    expect(t.raiz.textContent).not.toContain('Arco');
+  });
+
+  it('(FE-206) sem item travado não há filtro', async () => {
+    const t = await montar();
+    expect(textoDe(t.raiz)).not.toContain('Posso usar');
+  });
+
   /** Janela e store reais: envia "Cantil", sai por "Outro item" e escolhe "Pederneira", com a resposta presa */
   async function sairDoEnvio() {
     const doCatalogo = (id: number, nome: string) => ({

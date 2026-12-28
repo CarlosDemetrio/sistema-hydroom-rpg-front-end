@@ -14,6 +14,9 @@ import { gavetaAberta, registrarGaveta } from '@shared/components/detalhe/detalh
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { AuthService } from '@services/auth.service';
 import { ToastService } from '@services/toast.service';
+import { registrarPlacar } from '@shared/components/barra-saldo/placar.testing';
+
+registrarPlacar();
 
 registrarGaveta();
 
@@ -43,12 +46,14 @@ interface Opcoes {
   limite?: number;
   companheiros?: unknown[];
   modelos?: unknown[] | 'falha';
+  pontos?: unknown;
 }
 
 async function montar(o: Opcoes = {}) {
   const api = {
     criarCompanheiro: vi.fn(() => of({ id: 9, nome: 'Íris' })),
     updateFicha: vi.fn(() => of({})),
+    getFichaResumo: vi.fn(() => of({ pontos: o.pontos ?? null })),
     atualizarAtributos: vi.fn(() => of([])),
     getAtributos: vi.fn(() => of(DA_FICHA)),
     getAptidoes: vi.fn(() => of(APTIDOES)),
@@ -493,5 +498,26 @@ describe('CompanheiroDialogo — a partir de um modelo (FE-144)', () => {
     document.body.innerHTML = '';
     const edicao = await montar({ ficha: IRIS, modelos: [LOBO] });
     expect(edicao.config.listCompanheiroModelos).not.toHaveBeenCalled();
+  });
+});
+
+describe('(FE-206) CompanheiroDialogo — trava de pontos', () => {
+  const pontos = { atributo: { total: 10, gastos: 4, saldo: 6 }, aptidao: { total: 5, gastos: 2, saldo: 3 }, vantagem: null };
+  const placares = () => [...document.querySelectorAll('[data-testid="saldo"]')].map((e) => e.textContent!.replace(/\s+/g, ' '));
+
+  it('mostra os dois placares, que andam com o que se digita, e o campo para no que cabe', async () => {
+    const t = await montar({ ficha: IRIS, pontos });
+    t.atributo(1, 5);
+    t.aptidao(6, 1);
+    await t.assentar();
+
+    expect(placares()[0]).toContain('Gastos 9 de 10 · Sobra 1');
+    expect(placares()[1]).toContain('Gastos 3 de 5 · Sobram 2');
+    expect(t.tela['tetoDoCampo'](t.tela['atributos'], 1, t.tela['sobraDeAtributo']())).toBe(6);
+  });
+
+  it('com "sem limite", o campo vai até 999', async () => {
+    const t = await montar({ ficha: { ...IRIS, semLimiteDePontos: true } as Ficha, pontos });
+    expect(t.tela['tetoDoCampo'](t.tela['atributos'], 1, t.tela['sobraDeAtributo']())).toBe(999);
   });
 });

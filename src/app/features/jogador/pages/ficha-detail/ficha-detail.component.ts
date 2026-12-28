@@ -41,6 +41,7 @@ import {
   NpcVisibilidadeUpdate,
   npcTravado,
   ehCompanheiro,
+  semLimiteDePontos,
   AtoDeRenascimento,
   TipoRenascimento,
 } from '@models/ficha.model';
@@ -73,6 +74,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { FichaAnotacoesTabComponent } from './components/ficha-anotacoes-tab/ficha-anotacoes-tab.component';
 import { FichaAptidoesTabComponent } from './components/ficha-aptidoes-tab/ficha-aptidoes-tab.component';
+import { linhasAMais, PontosNpcComponent } from '@shared/components/pontos-npc/pontos-npc.component';
 import { FichaAtributosTabComponent } from './components/ficha-atributos-tab/ficha-atributos-tab.component';
 import { alvosDoResumo, FichaAjustesComponent } from './components/ficha-ajustes/ficha-ajustes.component';
 import { FichaEquipamentosTabComponent } from './components/ficha-equipamentos-tab/ficha-equipamentos-tab.component';
@@ -155,6 +157,7 @@ const SECOES_DO_DIARIO = [
     FichaAnotacoesTabComponent,
     FichaAptidoesTabComponent,
     FichaAtributosTabComponent,
+    PontosNpcComponent,
     FichaEquipamentosTabComponent,
     FichaGaleriaTabComponent,
     FichaHabilidadesComponent,
@@ -378,6 +381,11 @@ const SECOES_DO_DIARIO = [
                                   description="Confira sua conexão." actionLabel="Tentar novamente" (action)="carregarListas(fichaId()!)" />
                               </div>
                             } @else {
+                              @if (ehNpcDoMestre()) {
+                                <app-pontos-npc class="block px-3 pt-3" [semLimite]="semLimite()" [salvando]="mudandoLimite()"
+                                  [nivel]="ficha()!.nivel" [companheiro]="companheiro()" [linhas]="aMais()"
+                                  [bonusAMais]="resumo()!.pontos?.bonusAMais ?? []" (semLimiteMudou)="mudarLimite($event)" />
+                              }
                               <app-ficha-atributos-tab
                                 [comLigacao]="comLigacao()"
                                 [isMestre]="isMestre()"
@@ -386,6 +394,7 @@ const SECOES_DO_DIARIO = [
                                 [limitadorAtributo]="tetoDeAtributo()"
                                 [pontosAtributoTotal]="pontosAtributo().total"
                                 [pontosAtributoUsados]="pontosAtributo().usados"
+                                [semLimite]="semLimite()"
                               />
                             }
                           </div>
@@ -814,6 +823,17 @@ const SECOES_DO_DIARIO = [
       min-height: 44px;
     }
 
+    app-ficha-atributos-tab, app-ficha-vantagens-tab {
+      --placar-fundo: var(--app-fundo);
+    }
+
+    /* o placar de pontos para embaixo do seletor preso, que mede 44 + 7 + o respiro de cima */
+    @media (max-width: 767px) {
+      app-ficha-atributos-tab {
+        --placar-topo: calc(51px + 1rem);
+      }
+    }
+
     .colunas {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1149,10 +1169,34 @@ export class FichaDetailComponent implements OnInit {
 
   protected pontosAtributo = computed(() => {
     const usados = this.atributos().reduce((soma, a) => soma + a.base + a.nivel, 0);
-    // NPC e companheiro não têm teto de pontos
-    const total = this.ficha()?.isNpc || this.companheiro() ? 0 : usados + (this.resumo()?.pontosAtributoDisponiveis ?? 0);
+    // De NPC e companheiro, os pontos são do Mestre
+    const total = (this.ficha()?.isNpc || this.companheiro()) && !this.isMestre()
+      ? 0 : usados + (this.resumo()?.pontosAtributoDisponiveis ?? 0);
     return { usados, total };
   });
+
+  /** O que o Mestre acabou de tocar, até o servidor responder */
+  private limitePedido = signal<boolean | null>(null);
+  protected semLimite = computed(() => this.limitePedido() ?? semLimiteDePontos(this.ficha()));
+  protected ehNpcDoMestre = computed(() => this.isMestre() && (!!this.ficha()?.isNpc || this.companheiro()));
+  protected aMais = computed(() => linhasAMais(this.resumo()?.pontos));
+  protected mudandoLimite = computed(() => this.limitePedido() !== null);
+
+  protected mudarLimite(semLimite: boolean): void {
+    const id = this.fichaId();
+    if (!id || this.mudandoLimite()) return;
+    this.limitePedido.set(semLimite);
+    this.fichasApiService.updateFicha(id, { semLimiteDePontos: semLimite }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.limitePedido.set(null);
+        if (id !== this.fichaId()) return;
+        this.ficha.update((f) => f && { ...f, semLimiteDePontos: semLimite });
+        this.atualizarTudo();
+      },
+      // O interceptor avisa; o interruptor volta ao que está gravado
+      error: () => this.limitePedido.set(null),
+    });
+  }
 
   private pontos = computed(() => {
     const r = this.resumo();
@@ -1160,8 +1204,8 @@ export class FichaDetailComponent implements OnInit {
       { quantos: r?.pontosAtributoDisponiveis ?? 0, de: 'atributo' },
       { quantos: r?.pontosAptidaoDisponiveis ?? 0, de: 'aptidão' },
       { quantos: r?.pontosVantagemDisponiveis ?? 0, de: 'vantagem' },
-    // NPC não tem teto: o saldo de atributo não diz nada, e o de aptidão negativo também não
-    ].filter((p) => p.quantos !== 0 && !(this.ficha()?.isNpc && (p.de === 'atributo' || (p.de === 'aptidão' && p.quantos < 0))));
+    // Sem limite, passar do total não é dívida
+    ].filter((p) => (this.semLimite() ? p.quantos > 0 : p.quantos !== 0));
   });
   protected mostrarAvisoDePontos = computed(
     () => !this.companheiro() && this.pontos().length > 0 && this.podeEditar() && this.ficha()?.status === 'ATIVA',

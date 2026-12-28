@@ -29,6 +29,8 @@ import {
   Subject,
   catchError,
   concatMap,
+  debounceTime,
+  distinctUntilChanged,
   forkJoin,
   from,
   map,
@@ -63,7 +65,9 @@ import { BonusAbertoComponent } from '../../bonus-na-linha/bonus-aberto.componen
 import { BonusBotaoComponent } from '../../bonus-na-linha/bonus-botao.component';
 import { BonusNaLinhaService } from '../../bonus-na-linha/bonus-na-linha.service';
 import { AtributoConfig } from '@core/models/atributo-config.model';
-import { Ficha, miniaturaDoAvatar } from '@core/models/ficha.model';
+import { BarraSaldoComponent } from '@shared/components/barra-saldo/barra-saldo.component';
+import { linhasAMais, PontosNpcComponent } from '@shared/components/pontos-npc/pontos-npc.component';
+import { BonusAMais, Ficha, miniaturaDoAvatar, PontosDaFicha } from '@core/models/ficha.model';
 import { NpcDificuldadeConfig } from '@core/models/npc-dificuldade-config.model';
 import { NpcCreateDto } from '@core/models/dtos/ficha.dto';
 import { BonusConfig, ClassePersonagem, Raca, GeneroConfig, IndoleConfig, PresencaConfig } from '@core/models/config.models';
@@ -180,10 +184,15 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
     CampoTagsComponent,
     FiltroTagsComponent,
     CabecalhoGrupoComponent,
+    BarraSaldoComponent,
     EfeitosEscolhaComponent,
+    PontosNpcComponent,
   ],
   providers: [ConfirmationService, BonusNaLinhaService],
   styles: `
+    app-barra-saldo {
+      --placar-fundo: var(--p-dialog-background);
+    }
     .abrir-ficha {
       min-height: 44px;
       padding: 0;
@@ -624,6 +633,12 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
 
           <div class="col-12 lg:col-7">
             @if (atributos().length > 0) {
+              @if (pontos(); as p) {
+                <app-barra-saldo tipo="atributo" [restantes]="sobraDeAtributo()" [total]="p.atributo.total"
+                  [semLimite]="semLimite()" />
+              }
+              <app-pontos-npc class="block mb-3" inputId="npc-sem-limite" [semLimite]="semLimite()" [salvando]="isSaving()"
+                [nivel]="nivelNaTela()" [linhas]="aMais()" [bonusAMais]="bonusAMais()" (semLimiteMudou)="mudarLimite($event)" />
               <p-fieldset
                 legend="Atributos"
                 [toggleable]="true"
@@ -654,8 +669,8 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                         class="flex-shrink-0"
                         [inputId]="'npc-attr-' + atributo.id"
                         [formControlName]="'atributo_' + atributo.id"
-                        [min]="atributo.valorMinimo ?? 0"
-                        [max]="atributo.valorMaximo ?? 999"
+                        [min]="minimoDe(atributo)"
+                        [max]="maximoDe(atributo)"
                         [showButtons]="true"
                         buttonLayout="horizontal"
                         incrementButtonIcon="pi pi-plus"
@@ -862,7 +877,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
             <p-button label="Tentar novamente" icon="pi pi-refresh" [loading]="isSaving()" (onClick)="salvar()" />
           } @else {
             <p-button label="Cancelar" [text]="true" severity="secondary" [disabled]="isSaving()" (onClick)="tentarFechar()" />
-            <p-button label="Criar NPC" icon="pi pi-check" [loading]="isSaving()" [disabled]="carregandoConfig() || erroConfig() || buscandoValores()" (onClick)="salvar()" />
+            <p-button label="Criar NPC" icon="pi pi-check" [loading]="isSaving()" [disabled]="!!motivoSemCriar()" (onClick)="salvar()" />
           }
         </div>
       </ng-template>
@@ -1035,6 +1050,7 @@ export class NpcsComponent implements OnInit {
     tags: new FormControl<string[]>([]),
     nivel: new FormControl(1),
     etapa: new FormControl(ETAPA_INICIAL),
+    semLimiteDePontos: new FormControl(false),
   });
 
   /** `getRawValue`: campo desabilitado durante o envio continua valendo */
@@ -1167,8 +1183,65 @@ export class NpcsComponent implements OnInit {
     if (this.carregandoConfig()) return 'Aguarde as configurações do jogo carregarem.';
     if (this.erroConfig()) return 'Para criar, carregue as configurações com "Tentar novamente".';
     if (this.buscandoValores()) return 'Aguarde os valores da tabela.';
+    if (this.passouDoTotal()) return 'Para criar, tire os pontos a mais ou ligue "Sem limite de pontos".';
     return null;
   });
+
+  /** O que um jogador igual a este NPC teria; nulo enquanto não chega */
+  protected readonly pontos = signal<PontosDaFicha | null>(null);
+  private readonly pedidosDePontos = new Subject<EscolhaNpc>();
+  protected readonly semLimite = computed(() => this.valores()['semLimiteDePontos'] === true);
+  protected readonly nivelNaTela = computed(() => {
+    this.valores();
+    return this.nivelEscolhido();
+  });
+  private readonly gastosDeAtributo = computed(() => this.atributos().reduce((s, a) => s + this.valorDe(a), 0));
+  protected readonly sobraDeAtributo = computed(() => (this.pontos()?.atributo.total ?? 0) - this.gastosDeAtributo());
+  private readonly passouDoTotal = computed(() => !!this.pontos() && !this.semLimite() && this.sobraDeAtributo() < 0);
+  protected readonly aMais = computed(() => linhasAMais(this.pontos(), { atributo: this.gastosDeAtributo() }));
+  protected readonly bonusAMais = computed<BonusAMais[]>(() => {
+    if (!this.dificuldadeSelecionada() || !this.comGloria()) return [];
+    return this.bonusConfigs().map((b) => ({
+      bonusConfigId: b.id, atributoConfigId: null, nome: b.nome,
+      valor: Number(this.valores()['gloria_' + b.id]) || 0, origem: 'DIFICULDADE',
+    }));
+  });
+
+  /** Com total de pontos, começa do zero, como o jogador: o mínimo de cada um já passaria do total no nível 1 */
+  protected minimoDe(atributo: AtributoConfig): number {
+    return this.pontos() ? 0 : (atributo.valorMinimo ?? 0);
+  }
+
+  private receberPontos(pontos: PontosDaFicha | null): void {
+    const primeira = !this.pontos() && !!pontos;
+    this.pontos.set(pontos);
+    if (!primeira || this.dificuldadeSelecionada()) return;
+    for (const a of this.atributos()) {
+      const campo = this.form.controls['atributo_' + a.id];
+      if (!campo.dirty && campo.value === (a.valorMinimo ?? 0)) campo.setValue(0);
+    }
+  }
+
+  /** Com trava, o campo para no que ainda cabe; quem já passou só diminui */
+  protected maximoDe(atributo: AtributoConfig): number {
+    const maximo = atributo.valorMaximo ?? 999;
+    if (this.semLimite() || !this.pontos()) return maximo;
+    const cabe = this.valorDe(atributo) + this.sobraDeAtributo();
+    return Math.max(this.minimoDe(atributo), Math.min(maximo, cabe));
+  }
+
+  protected mudarLimite(semLimite: boolean): void {
+    this.form.controls['semLimiteDePontos'].setValue(semLimite);
+    this.form.controls['semLimiteDePontos'].markAsDirty();
+  }
+
+  private pedirPontos(): void {
+    if (!this.tabela() || !this.drawerVisible() || this.pendencia()) return;
+    const { racaId, classeId } = this.form.getRawValue();
+    this.pedidosDePontos.next({
+      nivel: this.nivelEscolhido(), ...this.etapaEscolhida(), ...(racaId && { racaId }), ...(classeId && { classeId }),
+    });
+  }
 
   resumoAtributos = computed(() => {
     // É o que se lê com o quadro recolhido: já traz a raça somada
@@ -1292,6 +1365,8 @@ export class NpcsComponent implements OnInit {
   onDificuldadeChange(dificuldadeId: number | null): void {
     const dificuldade = this.dificuldades().find((d) => d.id === dificuldadeId) ?? null;
     this.dificuldadeSelecionada.set(dificuldade);
+    // Os valores do modelo passam do que um jogador teria
+    this.form.controls['semLimiteDePontos'].setValue(dificuldade !== null);
     // No celular o formulário fica curto; no computador o Mestre vê e muda os valores
     this.atributosRecolhidos.set(dificuldade !== null && this.celular());
 
@@ -1313,7 +1388,7 @@ export class NpcsComponent implements OnInit {
     gloria: (id: number) => number | undefined,
   ): Record<string, number> {
     return Object.fromEntries([
-      ...this.atributos().map((a) => [`atributo_${a.id}`, atributo(a.id) ?? a.valorMinimo ?? 0]),
+      ...this.atributos().map((a) => [`atributo_${a.id}`, atributo(a.id) ?? this.minimoDe(a)]),
       ...(this.comGloria() ? this.bonusConfigs().map((b) => [`gloria_${b.id}`, gloria(b.id) ?? 0]) : []),
     ]);
   }
@@ -1366,6 +1441,19 @@ export class NpcsComponent implements OnInit {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(({ pedido, resposta }) => this.receber(pedido, resposta));
+
+    this.pedidosDePontos
+      .pipe(
+        debounceTime(ESPERA_DOS_VALORES),
+        distinctUntilChanged((a, b) => !!this.pontos() && JSON.stringify(a) === JSON.stringify(b)),
+        // Sem a comparação o NPC continua podendo ser criado: quem confere é o servidor
+        switchMap((pedido) => this.tabelaApi.valores(this.currentGameId()!, pedido).pipe(catchError(() => of(null)))),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((resposta) => this.receberPontos(resposta?.pontos ?? null));
+    merge(...['nivel', 'etapa', 'racaId', 'classeId'].map((campo) => this.form.controls[campo].valueChanges))
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.pedirPontos());
 
     merge(this.form.controls['nivel'].valueChanges, this.form.controls['etapa'].valueChanges)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -1449,11 +1537,12 @@ export class NpcsComponent implements OnInit {
     this.form.markAsPristine();
     this.form.markAsUntouched();
     this.drawerVisible.set(true);
+    this.pedirPontos();
   }
 
   private padroes(nome: string): Record<string, unknown> {
     const atributos = Object.fromEntries(
-      this.atributos().map((a) => [`atributo_${a.id}`, a.valorMinimo ?? 0]),
+      this.atributos().map((a) => [`atributo_${a.id}`, this.minimoDe(a)]),
     );
     return {
       nome,
@@ -1468,6 +1557,7 @@ export class NpcsComponent implements OnInit {
       tags: [],
       nivel: 1,
       etapa: ETAPA_INICIAL,
+      semLimiteDePontos: false,
       ...atributos,
       ...Object.fromEntries(this.bonusConfigs().map((b) => [`gloria_${b.id}`, 0])),
     };
@@ -1482,6 +1572,7 @@ export class NpcsComponent implements OnInit {
     }
     this.onRacaChange();
     this.reaplicarDificuldade();
+    this.pedirPontos();
   }
 
   /** Os valores do modelo entram sem marcar o campo, e os padrões acabaram de cobri-los */
@@ -1536,7 +1627,7 @@ export class NpcsComponent implements OnInit {
   }
 
   faixa(atributo: AtributoConfig): string {
-    return `mín. ${atributo.valorMinimo ?? 0} · máx. ${atributo.valorMaximo ?? 999}`;
+    return `mín. ${this.minimoDe(atributo)} · máx. ${atributo.valorMaximo ?? 999}`;
   }
 
   protected readonly foto = miniaturaDoAvatar;
@@ -1568,7 +1659,7 @@ export class NpcsComponent implements OnInit {
     }
 
     const jogoId = this.currentGameId();
-    if (!jogoId) return;
+    if (!jogoId || this.passouDoTotal()) return;
 
     const v = this.form.getRawValue();
     const dto: NpcCreateDto = {
@@ -1582,6 +1673,7 @@ export class NpcsComponent implements OnInit {
       descricao: v['descricao']?.trim() || undefined,
       visivelGlobalmente: !!v['visivelGlobalmente'],
       tags: v['tags'] ?? [],
+      semLimiteDePontos: this.semLimite(),
     };
 
     this.iniciarEnvio();

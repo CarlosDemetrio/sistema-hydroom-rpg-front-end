@@ -371,13 +371,23 @@ export const AJUDA = {
   },
   'npc.dificuldade': {
     titulo: 'Dificuldade',
-    texto: 'Preenche os valores conforme o nível e a etapa escolhidos. Você pode mudar cada um antes de criar.',
+    texto: 'Preenche os valores conforme o nível e a etapa escolhidos, e liga "Sem limite de pontos". Você pode mudar cada um antes de criar.',
     exemplo: '"Chefe" no nível 20 vem mais forte que "Chefe" no nível 10.',
   },
   'config.npcDificuldade.foco': {
     titulo: 'Foco',
     texto: 'Diz se o modelo é mais físico ou mágico, para achar mais rápido.',
     exemplo: '2 modelos "Médio", um de cada foco.',
+  },
+  'npc.semLimite': {
+    titulo: 'Sem limite de pontos',
+    texto: 'Desligado, vale o mesmo total de pontos de um jogador. Ligado, dá para passar do total, e o placar só informa. Só o Mestre vê e muda.',
+    exemplo: 'um chefe de nível 5 com 80 pontos de atributo.',
+  },
+  'npc.aMais': {
+    titulo: 'Quanto tem a mais',
+    texto: 'Compara com um jogador do mesmo nível, raça, classe e renascimentos. O que passa vem dos valores da dificuldade ou do que você pôs à mão. Só o Mestre vê.',
+    exemplo: '353 pontos contra 300 de um jogador: 53 a mais.',
   },
   'npc.tela': {
     titulo: 'NPCs',
@@ -408,6 +418,11 @@ export const AJUDA = {
     titulo: 'Regras do jogo',
     texto: 'Define como o seu jogo calcula vida, essência, carga e custo de vantagem. Já vem preenchida; só mude se quiser.',
     exemplo: 'trocar o atributo da vida muda a vida e a essência de todas as fichas.',
+  },
+  'config.regras.renascidoCumpreNivelDoItem': {
+    titulo: 'Renascido e nível do item',
+    texto: 'Quem renasce volta ao nível 1. Ligado, o item que pede nível olha o maior nível que ele já alcançou.',
+    exemplo: 'quem foi ao nível 35 usa um item de nível 20 mesmo no nível 3.',
   },
   'config.regras.entradaComAprovacao': {
     titulo: 'Aprovar quem entra',
@@ -446,8 +461,8 @@ export const AJUDA = {
   },
   'config.regras.modoCusto': {
     titulo: 'Custo de vantagem',
-    texto: '"Total": a fórmula dá o custo de chegar ao nível. "Por nível": cada nível é pago à parte e somado.',
-    exemplo: '"nivel * 2" até o nível 3 custa 6 no total, ou 12 por nível.',
+    texto: '"Por nível" é o padrão: cada nível é pago à parte e somado. "Total": a fórmula dá o custo de chegar ao nível. Nos dois, cada nível de vantagem comum custa pelo menos 1.',
+    exemplo: '"nivel * 2" até o nível 3 custa 12 por nível, ou 6 no total.',
   },
   'config.regras.danoMembro': {
     titulo: 'Usar dano por membro',
@@ -579,13 +594,13 @@ export const AJUDA = {
   },
   'criacao.saldo': {
     titulo: 'Seus pontos',
-    texto: 'É o que ainda dá para distribuir. Eles vêm do nível e, em atributos, também da raça e da classe.',
-    exemplo: '10 pontos, 4 usados, restam 6.',
+    texto: 'Mostra quanto você gastou, de quanto, e quanto sobra. Eles vêm do nível e, em atributos e vantagens, também da raça e da classe. Quem passou do total pode tirar pontos, mas não pôr.',
+    exemplo: '"Gastos 44 de 60 · Sobram 16".',
   },
   'criacao.npc': {
     titulo: 'NPC',
-    texto: 'É um personagem do Mestre, sem jogador. Não trava por pontos nem por teto.',
-    exemplo: 'um chefe pode ter 80 pontos no nível 1.',
+    texto: 'É um personagem do Mestre, sem jogador. Tem o mesmo total de pontos que um jogador, até o Mestre ligar "Sem limite de pontos".',
+    exemplo: 'ligado, um chefe pode ter 80 pontos no nível 1.',
   },
   'ficha.habilidades': {
     titulo: 'Habilidades',
@@ -697,23 +712,23 @@ export const AJUDA = {
   },
   'vantagens.saldo': {
     titulo: 'Pontos de vantagem',
-    texto: 'Vêm dos níveis e, às vezes, da raça e da classe.',
-    exemplo: '9 ganhos, 4 gastos, restam 5.',
+    texto: 'Vêm dos níveis e, às vezes, da raça e da classe. Vantagem dada pelo Mestre ou pela classe não gasta ponto.',
+    exemplo: '"Gastos 4 de 9 · Sobram 5".',
   },
   'vantagens.custo': {
     titulo: 'Custo',
-    texto: 'Segue a fórmula que o Mestre definiu para esta vantagem. Ao subir, você paga a diferença.',
+    texto: 'Segue a fórmula que o Mestre definiu para esta vantagem. Ao subir, você paga a diferença, e nunca menos que 1.',
     exemplo: 'se o nível 1 custou 2 e o nível 2 custa 4, você paga 2.',
   },
   'vantagens.custoPorNivel': {
     titulo: 'Custo',
-    texto: 'Cada nível é pago à parte, pela fórmula do Mestre.',
+    texto: 'Cada nível é pago à parte, pela fórmula do Mestre, e custa pelo menos 1.',
     exemplo: 'se o nível 2 custa 4, você paga 4.',
   },
   'vantagens.origem': {
     titulo: 'De onde veio',
     texto: 'Comprada, dada pela classe ou raça, ou concedida pelo Mestre. As dadas não gastam pontos.',
-    exemplo: 'uma vantagem dada pela classe aparece com custo 0.',
+    exemplo: 'uma vantagem dada pela classe diz "não gastou ponto".',
   },
   'vantagens.insolitus': {
     titulo: 'Insólitus',

@@ -1,7 +1,7 @@
 import { KitInicial, SalvarKitDto } from '@core/models/kit-inicial.model';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpContext, HttpParams } from '@angular/common/http';
-import { Observable, catchError, of, throwError, timeout } from 'rxjs';
+import { Observable, catchError, map, of, throwError, timeout } from 'rxjs';
 import {
   Ficha,
   FichaResumo,
@@ -28,6 +28,7 @@ import {
   RenascimentoPrevia,
   AnterioresDto,
   AnterioresResposta,
+  comSaldoReal,
 } from '@core/models/ficha.model';
 import {
   CreateFichaDto,
@@ -196,7 +197,7 @@ export class FichasApiService {
    * Resumo calculado da ficha: atributos, bônus, vida, essência, ameaça.
    */
   getFichaResumo(id: number, context?: HttpContext): Observable<FichaResumo> {
-    return this.http.get<FichaResumo>(`${this.baseUrl}/fichas/${id}/resumo`, { context });
+    return this.http.get<FichaResumo>(`${this.baseUrl}/fichas/${id}/resumo`, { context }).pipe(map(comSaldoReal));
   }
 
   /**

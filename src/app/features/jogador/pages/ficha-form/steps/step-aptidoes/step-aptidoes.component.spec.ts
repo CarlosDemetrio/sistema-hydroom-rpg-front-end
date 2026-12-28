@@ -7,12 +7,13 @@ import { vi } from 'vitest';
 import { StepAptidoesComponent } from './step-aptidoes.component';
 import { FichaAptidaoEditavel, TipoAptidaoComAptidoes } from '../../ficha-wizard.types';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
-import { BarraSaldoComponent } from '@shared/components/barra-saldo/barra-saldo.component';
 import { DistribuidorPontosComponent } from '@shared/components/distribuidor-pontos/distribuidor-pontos.component';
 import { registrarInputs, registrarOutputs, setInput } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+import { registrarPlacar } from '@shared/components/barra-saldo/placar.testing';
+
+registrarPlacar();
 
 registrarInputs(AjudaComponent, ['chave', 'titulo', 'valores']);
-registrarInputs(BarraSaldoComponent, ['restantes', 'total', 'rotulo', 'vitais', 'semLimite']);
 registrarInputs(DistribuidorPontosComponent, ['itens', 'restantes', 'teto', 'semLimite']);
 
 registrarOutputs(DistribuidorPontosComponent, ['mudou']);
@@ -56,7 +57,7 @@ describe('StepAptidoesComponent', () => {
   it('mostra o saldo, os grupos e o que sorte e classe dão', async () => {
     const t = await montar();
 
-    expect(t.texto()).toContain('Restam 8 de 10 pontos');
+    expect(t.texto()).toContain('Gastos 2 de 10 · Sobram 8');
     expect(t.texto()).toContain('Físicas (2)');
     expect(t.texto()).toContain('Mentais (1)');
     expect(t.texto()).toContain('Sorte +1 · total 3');

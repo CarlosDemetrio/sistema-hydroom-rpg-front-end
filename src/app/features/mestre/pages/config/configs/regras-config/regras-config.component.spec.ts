@@ -103,7 +103,7 @@ describe('RegrasConfigComponent', () => {
     await fixture.whenStable();
     const total = screen.getByRole('radio', { name: /O número é o custo total/ }) as HTMLInputElement;
     expect(total.checked).toBe(true);
-    expect(document.body.textContent).toContain('Fórmula 4, três níveis: 4 pontos.');
+    expect(document.body.textContent).toContain('Fórmula 4, três níveis: 6 pontos.');
     expect(document.body.textContent).toContain('Fórmula 4, três níveis: 12 pontos.');
 
     fireEvent.click(screen.getByRole('radio', { name: /Cada nível é pago à parte/ }));
@@ -552,6 +552,15 @@ describe('RegrasConfigComponent: subir de nível recupera', () => {
   it('servidor sem a regra: não mostra', async () => {
     await abrir({});
     expect(interruptor()).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Renascido cumpre o nível do item' })).toBeNull();
+  });
+
+  it('(FE-206) renascido cumpre o nível do item: mostra o que está gravado e grava no toque', async () => {
+    const { salvar } = await abrir({ partes: { DURABILIDADE: true }, renascidoCumpreNivelDoItem: true });
+    const regra = screen.getByRole('switch', { name: 'Renascido cumpre o nível do item' }) as HTMLInputElement;
+    expect(regra.checked).toBe(true);
+    fireEvent.click(regra);
+    expect(salvar).toHaveBeenCalledWith(7, { renascidoCumpreNivelDoItem: false });
   });
 
   it('sem essência some "Atributo da essência", e religar mostra o mesmo', async () => {

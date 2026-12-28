@@ -59,12 +59,15 @@ describe('PartesJogoService', () => {
     expect(servico().ligada('INFLUENCIA', 1)).toBe(true);
   });
 
-  it('guarda o modo de custo das vantagens; sem o campo, é o total', () => {
+  it('guarda o modo de custo das vantagens; sem o campo, é por nível', () => {
     const partes = servico();
-    expect(partes.modoCusto(1)).toBe('TOTAL');
-    ler(partes, { modoCustoVantagem: 'POR_NIVEL' });
     expect(partes.modoCusto(1)).toBe('POR_NIVEL');
-    expect(servico().modoCusto(1)).toBe('POR_NIVEL');
+    ler(partes, { modoCustoVantagem: 'TOTAL' });
+    expect(partes.modoCusto(1)).toBe('TOTAL');
+    ler(partes, {});
+    expect(partes.modoCusto(1)).toBe('POR_NIVEL');
+    ler(partes, { modoCustoVantagem: 'TOTAL' });
+    expect(servico().modoCusto(1)).toBe('TOTAL');
   });
 
   it('(FE-143) guarda a evolução e o limite dos companheiros, só do jogo lido', () => {

@@ -1344,7 +1344,7 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
       const { comp } = await abrir();
       const linha = comp.filteredItems()[0];
       expect(linha.quemPode).toBe('Elfo + Mago');
-      expect(linha.resumo).toContain('custo 2, 4, 6');
+      expect(linha.resumo).toContain('custo por nível 2, 4, 6');
 
       comp.filtroRaca.set(3);
       expect(comp.filteredItems().map((v: VantagemConfig) => v.id)).toEqual([10]);
@@ -1352,11 +1352,13 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
       expect(comp.filteredItems()).toEqual([]);
     });
 
-    it('jogo por nível: o resumo e a ajuda dizem que cada nível é pago', async () => {
+    it('por nível é o padrão; no jogo pelo total, o resumo e a ajuda dizem isso', async () => {
+      localStorage.setItem('regras:10', JSON.stringify({ desligadas: [], afetaVida: true, porNivel: false }));
       const antes = await abrir();
       expect(antes.comp.chaveDaFormula()).toBe('config.vantagem.formulaCusto');
+      expect(antes.comp.filteredItems()[0].resumo).toContain('custo 2, 4, 6');
       TestBed.resetTestingModule();
-      localStorage.setItem('regras:10', JSON.stringify({ desligadas: [], afetaVida: true, porNivel: true }));
+      localStorage.clear();
       const { comp } = await abrir();
       expect(comp.filteredItems()[0].resumo).toContain('custo por nível 2, 4, 6');
       expect(comp.chaveDaFormula()).toBe('config.vantagem.formulaCusto.porNivel');

@@ -946,12 +946,41 @@ describe('FichaDetailComponent', () => {
     });
   });
 
-  describe('NPC não tem teto de pontos (FE-111)', () => {
-    it('saldo negativo de atributo e de aptidão não vira "Retire"', () => {
-      const t = montar({ ficha: { isNpc: true, status: 'ATIVA' }, mestreEm: [10],
+  describe('NPC e a trava de pontos (FE-111, FE-206)', () => {
+    it('sem limite, saldo negativo de atributo e de aptidão não vira "Retire"', () => {
+      const t = montar({ ficha: { isNpc: true, status: 'ATIVA', semLimiteDePontos: true }, mestreEm: [10],
         resumo: { pontosAtributoDisponiveis: -3, pontosAptidaoDisponiveis: -1, pontosVantagemDisponiveis: 6 } });
 
       expect(t.tela['textoDosPontos']()).toBe('Você tem 6 pontos de vantagem para usar.');
+    });
+
+    it('com a trava, o que passou aparece como em ficha de jogador', () => {
+      const t = montar({ ficha: { isNpc: true, status: 'ATIVA', semLimiteDePontos: false }, mestreEm: [10],
+        resumo: { pontosAtributoDisponiveis: -3, pontosAptidaoDisponiveis: 0, pontosVantagemDisponiveis: 0 } });
+
+      expect(t.tela['textoDosPontos']()).toContain('3 pontos de atributo');
+    });
+
+    it('o interruptor grava, e se falhar volta ao que estava', () => {
+      const t = montar({ ficha: { isNpc: true, status: 'ATIVA', semLimiteDePontos: false }, mestreEm: [10] });
+      const resposta = new Subject<unknown>();
+      const updateFicha = vi.fn(() => resposta);
+      Object.assign(t.tela['fichasApiService'], { updateFicha });
+
+      t.tela['mudarLimite'](true);
+      expect(updateFicha).toHaveBeenCalledWith(1, { semLimiteDePontos: true });
+      expect(t.tela['semLimite']()).toBe(true);
+      expect(t.tela['mudandoLimite']()).toBe(true);
+
+      resposta.error({ status: 500 });
+      expect(t.tela['semLimite']()).toBe(false);
+      expect(t.tela['mudandoLimite']()).toBe(false);
+    });
+
+    it('jogador olhando o NPC não vê interruptor nem quadro', () => {
+      const t = montar({ ficha: { isNpc: true, status: 'ATIVA' }, resumo: { pontos: null } });
+      expect(t.tela['ehNpcDoMestre']()).toBe(false);
+      expect(t.tela['aMais']()).toEqual([]);
     });
   });
 
