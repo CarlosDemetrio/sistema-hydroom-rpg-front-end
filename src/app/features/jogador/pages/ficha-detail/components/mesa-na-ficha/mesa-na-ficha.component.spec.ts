@@ -189,7 +189,7 @@ describe('MesaNaFichaComponent', () => {
 
   it('a janela de rolar cobre a mesa; fechar descobre', async () => {
     await mesa();
-    await tocar('Mesa online aberta›');
+    await tocar('Mesa online Nenhuma jogada ainda');
     expect(TelaFalsa.aberta.coberta).toBe(false);
     TelaFalsa.aberta.rolar.emit(null);
     await atualizar();
