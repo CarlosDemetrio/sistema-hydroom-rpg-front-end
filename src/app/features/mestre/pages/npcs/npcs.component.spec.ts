@@ -896,21 +896,12 @@ describe('NpcsComponent', () => {
   });
 
   describe('exclusão de NPC', () => {
-    it('exibe botão de exclusão na tabela quando há NPCs', async () => {
-      const { fixture } = await renderNpcsComponent({ npcs: [npcMock] });
-      fixture.detectChanges();
-
-      // Verifica via atributo aria-label gerado dinamicamente
-      const botaoExcluir = fixture.nativeElement.querySelector('[aria-label="Excluir NPC Goblin Chefe"]');
-      expect(botaoExcluir).not.toBeNull();
-    });
-
-    it('exibe botão de exclusão para cada NPC na lista', async () => {
+    it('(FE-226) não há Excluir solto na linha: cada NPC tem "Ações"', async () => {
       const { fixture } = await renderNpcsComponent({ npcs: [npcMock, npcMock2] });
       fixture.detectChanges();
 
-      const botoesExcluir = fixture.nativeElement.querySelectorAll('[aria-label^="Excluir NPC"]');
-      expect(botoesExcluir.length).toBe(2);
+      expect(fixture.nativeElement.querySelector('[aria-label^="Excluir NPC"]')).toBeNull();
+      expect(fixture.nativeElement.querySelectorAll('[aria-label^="Ações de "]')).toHaveLength(2);
     });
 
     it('chama confirmationService.confirm ao clicar em excluir', async () => {
@@ -2106,21 +2097,48 @@ describe('NpcsComponent: cena (FE-193)', () => {
     expect(screen.getAllByText('Em cena')).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Grupos' })).toBeTruthy();
     const menu = { toggle: vi.fn() };
+    const item = (nome: string) => c.itensDoMenu().find((i: { label?: string }) => i.label === nome);
     c.abrirMenu(new Event('click'), npcMock, menu);
-    expect(c.itensDoMenu()[0].label).toBe('Tirar de cena');
+    expect(item('Tirar de cena')).toBeTruthy();
     c.abrirMenu(new Event('click'), npcMock2, menu);
-    expect(c.itensDoMenu()[0].label).toBe('Pôr em cena');
-    c.itensDoMenu()[0].command();
+    item('Pôr em cena').command();
     expect(api.porNpcs).toHaveBeenCalledWith(10, [2], true);
   });
 
-  it('com a cena em falha a lista abre igual, sem etiqueta nem ações', async () => {
-    await renderNpcsComponent({
+  it('com a cena em falha a lista abre igual, sem etiqueta nem ações de cena', async () => {
+    const t = await renderNpcsComponent({
       npcs: [npcMock], cenaApi: { ler: vi.fn(() => throwError(() => ({ status: 500 }))), porNpcs: vi.fn() },
     });
     expect(screen.getAllByText('Goblin Chefe').length).toBeGreaterThan(0);
     expect(screen.queryByText('Em cena')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Grupos' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Ações de Goblin Chefe' })).toBeNull();
+    const c = t.fixture.componentInstance as any;
+    c.abrirMenu(new Event('click'), npcMock, { toggle: vi.fn() });
+    expect(c.itensDoMenu().map((i: { label?: string }) => i.label)).not.toContain('Pôr em cena');
+  });
+});
+
+describe('NpcsComponent: ações da linha (FE-226)', () => {
+  const rotulos = (c: any) => c.itensDoMenu().map((i: { label?: string; separator?: boolean }) => i.label ?? '—');
+
+  it('NPC pronto: Editar abre o assistente e Excluir vem por último', async () => {
+    const t = await renderNpcsComponent({ npcs: [{ ...npcMock, status: 'ATIVA' }] });
+    const c = t.fixture.componentInstance as any;
+    c.abrirMenu(new Event('click'), { ...npcMock, status: 'ATIVA' }, { toggle: vi.fn() });
+    expect(rotulos(c)[0]).toBe('Editar');
+    expect(rotulos(c).slice(-2)).toEqual(['—', 'Excluir']);
+    c.itensDoMenu()[0].command();
+    expect(t.navigate).toHaveBeenCalledWith(['/mestre/fichas', npcMock.id, 'edit']);
+    const excluir = vi.spyOn(c, 'confirmarExclusao').mockImplementation(() => {});
+    c.itensDoMenu().at(-1).command();
+    expect(excluir).toHaveBeenCalled();
+  });
+
+  it('rascunho: Continuar fica na linha e o menu não repete Editar', async () => {
+    const t = await renderNpcsComponent({ npcs: [{ ...npcMock, status: 'RASCUNHO' }] });
+    const c = t.fixture.componentInstance as any;
+    c.abrirMenu(new Event('click'), { ...npcMock, status: 'RASCUNHO' }, { toggle: vi.fn() });
+    expect(rotulos(c)).not.toContain('Editar');
+    expect(screen.getByRole('button', { name: /Continuar/ })).toBeTruthy();
   });
 });
