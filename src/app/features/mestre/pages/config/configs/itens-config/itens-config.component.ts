@@ -77,6 +77,14 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { menos } from '@shared/sinal-de-menos';
+import { CamposDadivaComponent } from '@shared/components/campos-dadiva/campos-dadiva.component';
+import {
+  conferirDadiva, Dadiva, dadivaDe, dadivaVazia, ehDadiva, ErroDadiva, JA_DA_ISSO, mesmaDadiva, pedidoDaDadiva, textoDaDadiva,
+} from '@shared/components/campos-dadiva/dadiva';
+import { CondicaoConfig } from '@core/models/condicao.model';
+import { HabilidadeConfig } from '@core/models/habilidade-config.model';
+import { VantagemConfig } from '@core/models/vantagem-config.model';
+import { Parte } from '@core/services/regras/partes.catalogo';
 
 /** Motivo da recusa do servidor */
 type Recusa = { error?: { message?: string } };
@@ -104,6 +112,7 @@ import { Descarte } from '@shared/components/config-dialogo/descarte';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    CamposDadivaComponent,
     VOLTAR_FECHA,
     AvisoNaoSalvoComponent,
     DetalheGavetaComponent,
@@ -764,6 +773,9 @@ import { Descarte } from '@shared/components/config-dialogo/descarte';
                         <span class="text-sm text-color-secondary">
                           {{ descreverEfeito(efeito) }}
                         </span>
+                        @if (efeito.habilidadeNome) {
+                          <span class="text-sm text-color-secondary">Só deste item</span>
+                        }
                         @if (efeito.problema) {
                           <p-message severity="warn" icon="pi pi-exclamation-triangle">
                             {{ efeito.problema }} Edite ou remova.
@@ -863,6 +875,12 @@ import { Descarte } from '@shared/components/config-dialogo/descarte';
                     </div>
                   }
 
+                  @if (dadivaEscolhida(); as tipoDadiva) {
+                    <app-campos-dadiva [tipo]="tipoDadiva" [valor]="novaDadiva()" (valorChange)="mudarDadiva($event)" [vantagens]="vantagens()"
+                      [condicoes]="condicoes()" [habilidades]="habilidades()" [carregado]="apoioCarregado()"
+                      [erro]="erroDaDadiva()" />
+                  }
+
                   @if (alvoSemCadastro(); as alvo) {
                     <p-message severity="warn" styleClass="w-full">
                       <span>
@@ -872,7 +890,7 @@ import { Descarte } from '@shared/components/config-dialogo/descarte';
                     </p-message>
                   }
 
-                  @if (novoEfeitoTipo() !== 'FORMULA_CUSTOMIZADA' && novoEfeitoTipo() !== 'EFEITO_DADO') {
+                  @if (novoEfeitoTipo() !== 'FORMULA_CUSTOMIZADA' && novoEfeitoTipo() !== 'EFEITO_DADO' && !dadivaEscolhida()) {
                     <div class="flex flex-column gap-2">
                       <label class="font-semibold text-sm">
                         Valor Fixo <span class="text-red-400">*</span>
@@ -936,14 +954,16 @@ import { Descarte } from '@shared/components/config-dialogo/descarte';
                     </div>
                   }
 
-                  <div class="flex flex-column gap-2">
-                    <label class="font-semibold text-sm">Descrição do Efeito</label>
-                    <input
-                      pInputText
-                      [(ngModel)]="novoEfeitoDescricao"
-                      placeholder="Ex: +2 de Força enquanto equipado"
-                    />
-                  </div>
+                  @if (!dadivaEscolhida()) {
+                    <div class="flex flex-column gap-2">
+                      <label class="font-semibold text-sm">Descrição do Efeito</label>
+                      <input
+                        pInputText
+                        [(ngModel)]="novoEfeitoDescricao"
+                        placeholder="Ex: +2 de Força enquanto equipado"
+                      />
+                    </div>
+                  }
 
                   @if (erroEfeito()) {
                     <p-message severity="error">{{ erroEfeito() }}</p-message>
@@ -1179,12 +1199,14 @@ export class ItensConfigComponent extends BaseConfigComponent<
   protected readonly bonusConfigs = signal<BonusConfig[]>([]);
   private readonly racas = signal<Alvo[]>([]);
   private readonly classes = signal<Alvo[]>([]);
-  private readonly vantagens = signal<Alvo[]>([]);
+  protected readonly vantagens = signal<VantagemConfig[]>([]);
+  protected readonly condicoes = signal<CondicaoConfig[]>([]);
+  protected readonly habilidades = signal<HabilidadeConfig[]>([]);
   protected readonly moedas = signal<MoedaConfig[]>([]);
   private leituraDasMoedas?: Subscription;
 
   /** Só depois da resposta dá para afirmar que um cadastro está vazio */
-  private readonly apoioCarregado = signal(false);
+  protected readonly apoioCarregado = signal(false);
 
   protected readonly faltaCadastrar = computed(() => {
     if (!this.apoioCarregado()) return [];
@@ -1249,6 +1271,13 @@ export class ItensConfigComponent extends BaseConfigComponent<
   protected novoDadoFaces = signal<number | null>(null);
   protected novoDadoNome = signal<string>('');
   protected readonly erroEfeito = signal('');
+  protected novaDadiva = signal(dadivaVazia());
+  /** Vai abaixo do campo, não no pé do formulário */
+  protected readonly erroDaDadiva = signal<ErroDadiva | null>(null);
+  protected readonly dadivaEscolhida = computed(() => {
+    const tipo = this.novoEfeitoTipo();
+    return ehDadiva(tipo) ? tipo : null;
+  });
 
   protected readonly ondeSomaOptions = computed(() => {
     const itens = (campo: string, lista: { id: number; nome: string }[]) =>
@@ -1328,7 +1357,9 @@ export class ItensConfigComponent extends BaseConfigComponent<
   protected readonly tipoEfeitoOptions = computed<SelectOption[]>(() =>
     (Object.keys(TIPO_EFEITO_LABELS) as TipoItemEfeito[])
       .filter((k) => !(k === 'BONUS_APTIDAO' && !this.ligada('APTIDOES')) && !(k === 'BONUS_ESSENCIA' && !this.ligada('ESSENCIA'))
-        && !(k === 'BONUS_CARGA' && !this.ligada('PESO_CARGA')))
+        && !(k === 'BONUS_CARGA' && !this.ligada('PESO_CARGA'))
+        // o que está sendo editado continua escolhido, mesmo com a parte desligada
+        && !(ehDadiva(k) && !!this.parteDesligadaDe(k) && k !== this.tipoGravado()))
       .map((k) => ({ label: TIPO_EFEITO_LABELS[k], value: k })));
 
   protected readonly tipoRequisitoOptions: SelectOption[] = (Object.keys(TIPO_REQUISITO_LABELS) as TipoRequisito[])
@@ -1425,6 +1456,8 @@ export class ItensConfigComponent extends BaseConfigComponent<
   protected readonly podeAdicionarEfeito = computed(() => {
     const tipo = this.novoEfeitoTipo();
     if (!tipo) return false;
+    // O que falta aparece no campo ao tocar no botão
+    if (ehDadiva(tipo)) return true;
     if (tipo === 'BONUS_ATRIBUTO' && !this.novoEfeitoAtributoId()) return false;
     if (tipo === 'BONUS_APTIDAO' && !this.novoEfeitoAptidaoId()) return false;
     if (tipo === 'BONUS_DERIVADO' && !this.novoEfeitoBonusId()) return false;
@@ -1480,6 +1513,8 @@ export class ItensConfigComponent extends BaseConfigComponent<
       racas: this.configApi.listRacas(jogoId),
       classes: this.configApi.listClasses(jogoId),
       vantagens: this.configApi.listVantagens(jogoId),
+      condicoes: this.configApi.listCondicoes(jogoId),
+      habilidades: this.configApi.listHabilidades(jogoId),
     }).pipe(
       tap((r) => {
         this.raridades.set(r.raridades);
@@ -1491,6 +1526,8 @@ export class ItensConfigComponent extends BaseConfigComponent<
         this.racas.set(r.racas);
         this.classes.set(r.classes);
         this.vantagens.set(r.vantagens);
+        this.condicoes.set(r.condicoes);
+        this.habilidades.set(r.habilidades);
         this.apoioCarregado.set(true);
       }),
     );
@@ -1526,6 +1563,8 @@ export class ItensConfigComponent extends BaseConfigComponent<
     this.racas.set([]);
     this.classes.set([]);
     this.vantagens.set([]);
+    this.condicoes.set([]);
+    this.habilidades.set([]);
     this.efeitos.set([]);
     this.requisitos.set([]);
     // Roda também na primeira carga: a busca do endereço continua
@@ -1770,6 +1809,19 @@ export class ItensConfigComponent extends BaseConfigComponent<
     this.novoEfeitoValorFixo.set(null);
     this.novoEfeitoFormula.set('');
     this.limparFormulaEDado();
+    this.limparDadiva();
+    if (this.dadivaEscolhida()) this.novoEfeitoDescricao.set('');
+  }
+
+  /** Mexeu no campo, o erro dele sai */
+  protected mudarDadiva(dadiva: Dadiva): void {
+    this.novaDadiva.set(dadiva);
+    this.erroDaDadiva.set(null);
+  }
+
+  private limparDadiva(): void {
+    this.novaDadiva.set(dadivaVazia());
+    this.erroDaDadiva.set(null);
   }
 
   protected inteiro(valor: unknown): number | null {
@@ -1789,6 +1841,9 @@ export class ItensConfigComponent extends BaseConfigComponent<
   private pedidoDoEfeito(): ItemEfeitoRequest {
     const tipoEfeito = this.novoEfeitoTipo()!;
     const descricaoEfeito = this.novoEfeitoDescricao() || null;
+    if (ehDadiva(tipoEfeito)) {
+      return { tipoEfeito, ...pedidoDaDadiva(tipoEfeito, this.novaDadiva()), descricaoEfeito };
+    }
     if (tipoEfeito === 'EFEITO_DADO') {
       return {
         tipoEfeito,
@@ -1824,6 +1879,15 @@ export class ItensConfigComponent extends BaseConfigComponent<
     const editando = this.editandoEfeito();
     const dto = this.pedidoDoEfeito();
     this.erroEfeito.set('');
+    const tipoDadiva = this.dadivaEscolhida();
+    if (tipoDadiva) {
+      const erro = conferirDadiva(tipoDadiva, this.novaDadiva(), this.vantagens())
+        ?? (this.efeitos().some((e) => e.id !== editando && e.tipoEfeito === tipoDadiva && mesmaDadiva(e, dto))
+          ? { campo: 'alvo' as const, mensagem: JA_DA_ISSO }
+          : null);
+      this.erroDaDadiva.set(erro);
+      if (erro) return;
+    }
 
     if (!itemId) {
       this.porNaLista(this.efeitos, editando, { ...dto, id: editando ?? --this.idLocal });
@@ -1842,7 +1906,11 @@ export class ItensConfigComponent extends BaseConfigComponent<
           this.resetEfeitoForm();
           this.toastService.success(editando === null ? 'Efeito adicionado' : 'Efeito salvo', 'Sucesso');
         },
-        error: (erro: Recusa) => this.erroEfeito.set(erro.error?.message ?? FALHA_AO_SALVAR),
+        error: (erro: Recusa) => {
+          const mensagem = erro.error?.message ?? FALHA_AO_SALVAR;
+          if (tipoDadiva && erro.error?.message) this.erroDaDadiva.set({ campo: 'alvo', mensagem });
+          else this.erroEfeito.set(mensagem);
+        },
       });
   }
 
@@ -1866,6 +1934,15 @@ export class ItensConfigComponent extends BaseConfigComponent<
     this.novoDadoQuantidade.set(efeito.dadoQuantidade ?? 1);
     this.novoDadoFaces.set(efeito.dadoFaces ?? null);
     this.novoDadoNome.set(efeito.dadoNome ?? '');
+    if (ehDadiva(efeito.tipoEfeito)) {
+      const d = dadivaDe(efeito);
+      this.novaDadiva.set({
+        ...d,
+        vantagemId: existe(this.vantagens(), d.vantagemId),
+        condicaoId: existe(this.condicoes(), d.condicaoId),
+        habilidadeId: existe(this.habilidades(), d.habilidadeId),
+      });
+    }
 
     const ids = { atributoAlvoId: this.novoEfeitoAtributoId(), aptidaoAlvoId: this.novoEfeitoAptidaoId(), bonusAlvoId: this.novoEfeitoBonusId() };
     const gravado = (['atributoAlvoId', 'aptidaoAlvoId', 'bonusAlvoId'] as const).find((campo) => efeito[campo]);
@@ -1908,6 +1985,7 @@ export class ItensConfigComponent extends BaseConfigComponent<
     this.novoEfeitoFormula.set('');
     this.novoEfeitoDescricao.set('');
     this.limparFormulaEDado();
+    this.limparDadiva();
   }
 
   // ===== Requisitos =====
@@ -2044,7 +2122,21 @@ export class ItensConfigComponent extends BaseConfigComponent<
     return TIPO_REQUISITO_LABELS[tipo] ?? tipo;
   }
 
-  private ligada(parte: 'APTIDOES' | 'ESSENCIA' | 'PESO_CARGA'): boolean {
+  private tipoGravado(): TipoItemEfeito | undefined {
+    const id = this.editandoEfeito();
+    return this.efeitos().find((e) => e.id === id)?.tipoEfeito;
+  }
+
+  /** A frase do que está desligado e cala este tipo; vazia quando vale */
+  private parteDesligadaDe(tipo: TipoItemEfeito): string {
+    if (!ehDadiva(tipo)) return '';
+    if (!this.ligada('ITENS_QUE_DAO')) return 'itens que dão algo desligados';
+    if (tipo === 'DA_CONDICAO' && !this.ligada('CONDICOES')) return 'condições desligadas';
+    if (tipo === 'DA_HABILIDADE' && !this.ligada('HABILIDADES')) return 'habilidades desligadas';
+    return '';
+  }
+
+  private ligada(parte: Parte): boolean {
     return this.partes.ligada(parte, this.currentGameId());
   }
 
@@ -2061,10 +2153,21 @@ export class ItensConfigComponent extends BaseConfigComponent<
     if ((e.tipoEfeito === 'BONUS_APTIDAO' || e.aptidaoAlvoId) && !this.ligada('APTIDOES')) return 'sem efeito: aptidões desligadas';
     if ((e.tipoEfeito === 'BONUS_ESSENCIA' || e.alvoFormula === 'ESSENCIA') && !this.ligada('ESSENCIA')) return 'sem efeito: essência desligada';
     if (e.tipoEfeito === 'BONUS_CARGA' && !this.ligada('PESO_CARGA')) return 'sem efeito: peso e carga desligados';
-    return '';
+    const desligada = this.parteDesligadaDe(e.tipoEfeito);
+    return desligada ? `sem efeito: ${desligada}` : '';
   }
 
   private oQueFaz(efeito: ItemEfeitoResponse): string {
+    if (ehDadiva(efeito.tipoEfeito)) {
+      const habilidade = this.habilidades().find((h) => h.id === efeito.habilidadeAlvoId);
+      return textoDaDadiva(efeito.tipoEfeito, efeito, {
+        vantagem: efeito.vantagemAlvoNome ?? this.vantagens().find((v) => v.id === efeito.vantagemAlvoId)?.nome,
+        condicao: efeito.condicaoAlvoNome ?? this.condicoes().find((c) => c.id === efeito.condicaoAlvoId)?.nome,
+        habilidade: efeito.habilidadeAlvoNome ?? habilidade?.nome,
+        dano: habilidade?.danoEfeito,
+        custo: habilidade?.custoEssencia,
+      }) ?? efeito.descricaoEfeito ?? 'Efeito configurado';
+    }
     if (efeito.tipoEfeito === 'EFEITO_DADO' && efeito.dadoFaces) {
       return `Dado: ${efeito.dadoQuantidade ?? 1}D${efeito.dadoFaces} ${efeito.dadoNome ?? ''}`.trim();
     }

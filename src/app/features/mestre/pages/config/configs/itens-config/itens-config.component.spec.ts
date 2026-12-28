@@ -16,6 +16,7 @@ import { Confirmation, ConfirmationService } from 'primeng/api';
 import { ItensConfigComponent } from './itens-config.component';
 import { ItemConfigService } from '@core/services/business/config/item-config.service';
 import { ConfigApiService } from '@core/services/api/config-api.service';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { ToastService } from '@services/toast.service';
 import {
@@ -128,6 +129,8 @@ function criarConfigApiMock() {
     listRacas:           vi.fn().mockReturnValue(of([])),
     listClasses:         vi.fn().mockReturnValue(of([])),
     listVantagens:       vi.fn().mockReturnValue(of([])),
+    listCondicoes:       vi.fn().mockReturnValue(of([])),
+    listHabilidades:     vi.fn().mockReturnValue(of([])),
     updateItemEfeito:    vi.fn().mockReturnValue(of(efeitoMock)),
     updateItemRequisito: vi.fn().mockReturnValue(of(requisitoMock)),
     addItemEfeito:       vi.fn().mockReturnValue(of(efeitoMock)),
@@ -1280,5 +1283,108 @@ describe('ItensConfigComponent — tudo de uma vez', () => {
     expect(c.alvoDoEfeitoSumiu()).toBe(true);
     expect(c.podeAdicionarEfeito()).toBe(false);
   });
-});
 
+  // ----------------------------------------------------------
+  // Item que dá vantagem, condição ou habilidade (FE-189)
+  // ----------------------------------------------------------
+
+  describe('dá vantagem, condição ou habilidade', () => {
+    const forcaBruta = { id: 31, nome: 'Força Bruta', nivelMaximo: 5, tipoVantagem: 'VANTAGEM' };
+
+    async function itemNovo() {
+      const r = await renderItens();
+      const c = r.fixture.componentInstance as any;
+      c.openDialog();
+      c.vantagens.set([forcaBruta]);
+      c.form.patchValue({ nome: 'Anel de teste', raridadeId: 1, tipoId: 1 });
+      return { ...r, c };
+    }
+
+    function escolher(c: any, tipo: string, campos: Record<string, unknown>) {
+      c.novoEfeitoTipo.set(tipo);
+      c.onTipoEfeitoChange();
+      c.novaDadiva.update((d: object) => ({ ...d, ...campos }));
+    }
+
+    it('leva a vantagem e o nível no pedido do item novo', async () => {
+      const { c, itemServiceMock } = await itemNovo();
+
+      escolher(c, 'DA_VANTAGEM', { vantagemId: 31, nivel: 2 });
+      c.adicionarEfeito();
+      c.save();
+
+      expect(itemServiceMock.createItem).toHaveBeenCalledWith(expect.objectContaining({
+        efeitos: [{ tipoEfeito: 'DA_VANTAGEM', vantagemAlvoId: 31, vantagemNivel: 2, descricaoEfeito: null }],
+      }));
+    });
+
+    it('não leva sobra do tipo anterior ao trocar para habilidade', async () => {
+      const { c } = await itemNovo();
+
+      escolher(c, 'DA_VANTAGEM', { vantagemId: 31, nivel: 2 });
+      escolher(c, 'DA_HABILIDADE', { origem: 'ITEM', nome: ' Punho de Pedra ', dano: '2D8 de dano', custo: 3 });
+      c.adicionarEfeito();
+
+      expect(c.efeitos()).toEqual([expect.not.objectContaining({ vantagemAlvoId: 31 })]);
+      expect(c.efeitos()[0]).toEqual(expect.objectContaining({
+        habilidadeNome: 'Punho de Pedra', habilidadeDano: '2D8 de dano', habilidadeCusto: 3,
+      }));
+      expect(c.descreverEfeito(c.efeitos()[0])).toBe('Dá a habilidade Punho de Pedra: 2D8 de dano, 3 de essência');
+    });
+
+    it('sem nome na habilidade só do item, mostra o erro no campo e não adiciona nada', async () => {
+      const { c, configApiMock } = await itemNovo();
+
+      escolher(c, 'DA_HABILIDADE', { origem: 'ITEM', nome: '  ' });
+      c.adicionarEfeito();
+
+      expect(c.erroDaDadiva()).toEqual({
+        campo: 'alvo', mensagem: 'Escolha uma habilidade da lista ou escreva uma só deste item.',
+      });
+      expect(c.efeitos()).toEqual([]);
+      expect(configApiMock.addItemEfeito).not.toHaveBeenCalled();
+    });
+
+    it('tira o erro do campo assim que ele é mexido', async () => {
+      const { c } = await itemNovo();
+      escolher(c, 'DA_HABILIDADE', { origem: 'ITEM' });
+      c.adicionarEfeito();
+
+      c.mudarDadiva({ ...c.novaDadiva(), nome: 'Punho de Pedra' });
+
+      expect(c.erroDaDadiva()).toBeNull();
+    });
+
+    it('recusa o que o item já dá e o nível acima do máximo', async () => {
+      const { c } = await itemNovo();
+      escolher(c, 'DA_VANTAGEM', { vantagemId: 31, nivel: 2 });
+      c.adicionarEfeito();
+
+      escolher(c, 'DA_VANTAGEM', { vantagemId: 31, nivel: 3 });
+      c.adicionarEfeito();
+      expect(c.erroDaDadiva()).toEqual({ campo: 'alvo', mensagem: 'Este item já dá isso.' });
+
+      escolher(c, 'DA_VANTAGEM', { vantagemId: 31, nivel: 9 });
+      c.adicionarEfeito();
+      expect(c.erroDaDadiva()).toEqual({ campo: 'nivel', mensagem: 'O nível vai de 1 a 5.' });
+      expect(c.efeitos()).toHaveLength(1);
+    });
+
+    it('com "Itens que dão algo" desligado, os três somem do seletor e o salvo continua', async () => {
+      const { c } = await itemNovo();
+      escolher(c, 'DA_VANTAGEM', { vantagemId: 31, nivel: 2 });
+      c.adicionarEfeito();
+
+      TestBed.inject(PartesJogoService).aplicar(10, { partes: { ITENS_QUE_DAO: false } });
+      const tipos = () => c.tipoEfeitoOptions().map((o: { value: string }) => o.value);
+
+      expect(tipos()).not.toEqual(expect.arrayContaining(['DA_VANTAGEM']));
+      expect(tipos()).not.toEqual(expect.arrayContaining(['DA_HABILIDADE']));
+      expect(c.descreverEfeito(c.efeitos()[0]))
+        .toBe('Dá a vantagem Força Bruta, nível 2 · sem efeito: itens que dão algo desligados');
+
+      c.editarEfeito(c.efeitos()[0]);
+      expect(tipos()).toContain('DA_VANTAGEM');
+    });
+  });
+});

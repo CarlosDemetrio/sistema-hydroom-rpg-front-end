@@ -4,6 +4,9 @@ import { MoedaConfig } from '@core/models/moeda-config.model';
 import { Parte } from '@core/services/regras/partes.catalogo';
 import { precoEmMoedas } from '@shared/preco/preco-em-moedas';
 import { comSinal } from '../parcelas/parcelas.component';
+import { ehDadiva, TipoDadiva, textoDaDadiva } from '../campos-dadiva/dadiva';
+import { CondicaoConfig } from '@core/models/condicao.model';
+import { HabilidadeConfig } from '@core/models/habilidade-config.model';
 import { ContextoDetalhe, Detalhe, LinhaDetalhe, SecaoDetalhe, linhas, secoesComConteudo } from './detalhe.model';
 
 const EXCLUIDO = '(excluído)';
@@ -14,6 +17,37 @@ const DEPENDE: Partial<Record<ItemEfeitoResponse['tipoEfeito'], [Parte, string]>
   BONUS_ESSENCIA: ['ESSENCIA', 'essência desligada'],
   BONUS_CARGA: ['PESO_CARGA', 'peso e carga desligados'],
 };
+
+/** Além de "Itens que dão algo", cada um tem a parte do que empresta */
+const DO_EMPRESTIMO: Record<TipoDadiva, [Parte, string][]> = {
+  DA_VANTAGEM: [],
+  DA_CONDICAO: [['CONDICOES', 'condições desligadas']],
+  DA_HABILIDADE: [['HABILIDADES', 'habilidades desligadas']],
+};
+
+/** A vantagem, a condição ou a habilidade da lista abrem o detalhe delas */
+function linhaDoEmprestimo(e: ItemEfeitoResponse, tipo: TipoDadiva, contexto: ContextoDetalhe): LinhaDetalhe | null {
+  const { dados } = contexto;
+  const vantagem = dados?.vantagens.find((v) => v.id === e.vantagemAlvoId);
+  const condicao = (dados?.condicoes as CondicaoConfig[] | undefined)?.find((c) => c.id === e.condicaoAlvoId);
+  const habilidade = (dados?.habilidades as HabilidadeConfig[] | undefined)?.find((h) => h.id === e.habilidadeAlvoId);
+  // Insólitus que a pessoa não vê chega sem id nem nome
+  if (tipo === 'DA_VANTAGEM' && e.vantagemAlvoId == null) return { texto: SEGREDO };
+  const texto = textoDaDadiva(tipo, e, {
+    vantagem: e.vantagemAlvoNome ?? vantagem?.nome,
+    condicao: e.condicaoAlvoNome ?? condicao?.nome,
+    habilidade: e.habilidadeAlvoNome ?? habilidade?.nome,
+    dano: habilidade?.danoEfeito,
+    custo: habilidade?.custoEssencia,
+  });
+  if (!texto) return null;
+  const ligacao =
+    vantagem ? { tipo: 'vantagem' as const, id: vantagem.id }
+    : condicao ? { tipo: 'condicao' as const, id: condicao.id }
+    : habilidade ? { tipo: 'habilidade' as const, id: habilidade.id }
+    : null;
+  return ligacao ? { texto, ligacao } : { texto };
+}
 
 /** Os efeitos vêm só com ids: o nome está nas listas do pacote */
 function nomeDoAlvo(e: ItemEfeitoResponse, { dados }: ContextoDetalhe): string | null {
@@ -46,14 +80,27 @@ function textoDoEfeito(e: ItemEfeitoResponse, contexto: ContextoDetalhe): string
       return alvo && e.formula ? `Soma ${e.formula} em ${alvo}` : null;
     case 'EFEITO_DADO':
       return e.dadoFaces ? `${e.dadoQuantidade ?? 1}D${e.dadoFaces} ${e.dadoNome ?? ''}`.trim() : null;
+    case 'DA_VANTAGEM':
+    case 'DA_CONDICAO':
+    case 'DA_HABILIDADE':
+      return linhaDoEmprestimo(e, e.tipoEfeito, contexto)?.texto ?? null;
   }
 }
 
-function linhasDoEfeito(e: ItemEfeitoResponse, contexto: ContextoDetalhe): string[] {
+function linhasDoEfeito(e: ItemEfeitoResponse, contexto: ContextoDetalhe): LinhaDetalhe[] {
   let texto = textoDoEfeito(e, contexto);
-  const [parte, desligada] = DEPENDE[e.tipoEfeito] ?? [];
-  if (texto && parte && !contexto.ligada(parte)) texto += ` (sem efeito: ${desligada})`;
-  return [texto, e.descricaoEfeito, contexto.podeEditar ? e.problema : null].filter((t): t is string => !!t);
+  const dependencias: [Parte, string][] = ehDadiva(e.tipoEfeito)
+    ? [['ITENS_QUE_DAO', 'itens que dão algo desligados'], ...DO_EMPRESTIMO[e.tipoEfeito]]
+    : [DEPENDE[e.tipoEfeito]].filter((d): d is [Parte, string] => !!d);
+  const calada = dependencias.find(([parte]) => !contexto.ligada(parte));
+  if (texto && calada) texto += ` (sem efeito: ${calada[1]})`;
+  const ligacao = ehDadiva(e.tipoEfeito) ? linhaDoEmprestimo(e, e.tipoEfeito, contexto)?.ligacao : undefined;
+  // No segredo, a descrição que o servidor manda é a própria frase
+  const extras = [e.descricaoEfeito === SEGREDO ? null : e.descricaoEfeito, contexto.podeEditar ? e.problema : null];
+  return [
+    ...(texto ? [ligacao ? { texto, ligacao } : { texto }] : []),
+    ...linhas(e.habilidadeDescricao, ...extras),
+  ];
 }
 
 function linhaDoRequisito(r: ItemRequisitoResponse, contexto: ContextoDetalhe): LinhaDetalhe {
@@ -96,7 +143,7 @@ function doServidor(contexto: ContextoDetalhe): SecaoDetalhe[] {
     {
       titulo: 'O que faz',
       carregando,
-      linhas: linhas(...(completo?.efeitos ?? []).flatMap((e) => linhasDoEfeito(e, contexto))),
+      linhas: (completo?.efeitos ?? []).flatMap((e) => linhasDoEfeito(e, contexto)),
     },
     {
       titulo: 'Requisitos',

@@ -1390,6 +1390,19 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
       expect(comp.efeitosFechado()).toBe(false);
     });
 
+    it('"Só por item" vai no pedido e não acompanha quem já é só do Mestre', async () => {
+      const { comp, api } = await abrir();
+      comp.form.patchValue({ nome: 'Visão', categoriaVantagemId: 1, soDeItem: true });
+      comp.definirFormula('2');
+      comp.save(true);
+      expect(api['createVantagem']).toHaveBeenLastCalledWith(expect.objectContaining({ soDeItem: true }));
+
+      comp.form.patchValue({ nome: 'Dom', categoriaVantagemId: 1, soDeItem: true });
+      comp.tipo.set('INSOLITUS');
+      comp.save(true);
+      expect(api['createVantagem']).toHaveBeenLastCalledWith(expect.objectContaining({ soDeItem: false }));
+    });
+
     it('"Salvar e criar outro" limpa o formulário e mantém a categoria', async () => {
       const { comp } = await abrir();
       comp.form.patchValue({ nome: 'Visão', categoriaVantagemId: 1 });
