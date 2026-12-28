@@ -220,10 +220,10 @@ export class DadosComponent {
     desabilitada: this.quantos() ? undefined : SEM_DADOS,
     executar: () => this.rolarAgora(),
   }));
-  /** O total só aparece quando a animação termina */
+  /** O total só aparece quando a animação termina, e some enquanto a mesa mostra o dado de amostra da cor */
   protected readonly resultado = computed(() => {
     const ultima = this.rolagens.ultima();
-    if (!ultima || this.animando()) return null;
+    if (!ultima || this.animando() || this.escolhendo()) return null;
     return { total: menos(ultima.rolagem.total), conta: conta(ultima.rolagem), casas: casas(ultima.rolagem) };
   });
   /** A mão do personagem da ficha que foi aberta */
@@ -243,7 +243,7 @@ export class DadosComponent {
   protected readonly milagre = computed(() => {
     const a = this.rolagens.atalho();
     const ultima = this.rolagens.ultima();
-    if (!a || !ultima || this.animando()) return '';
+    if (!a || !ultima || this.animando() || this.escolhendo()) return '';
     const ascensao = a.daFicha.ascensao?.faces;
     const { dados, soma } = ultima.rolagem;
     const saiu = dados.map((d) => d.faces).sort((x, y) => x - y).join();

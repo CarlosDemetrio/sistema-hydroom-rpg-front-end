@@ -2,7 +2,7 @@
 // Entra no lugar da pintura da biblioteca, que não separa o número da face nem sabe qual deles vale.
 import {
   CanvasTexture, Color, LinearSRGBColorSpace, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry,
-  RepeatWrapping, TextureLoader, Vector2, Vector3, Vector4,
+  RepeatWrapping, TextureLoader, Vector2, Vector3,
 } from 'three';
 
 import type { Vista } from './fisica-gravada';
@@ -25,7 +25,7 @@ export interface Fabrica {
   baseScale: number;
   ensure(tipo: string): Tipo;
   createDiceGeometry(v: number[][], f: number[][], raio: number, tab: number, af: number, chanfro: number): Tres;
-  createMaterials(tipo: Tipo, tamanho: number, margem: number, guardar?: boolean, d4?: number): Promise<Tres[]>;
+  createMaterials(tipo: Tipo): Promise<Tres[]>;
   applyColorSet(cores: Cores): void;
   disposeCachedMaterials(): void;
 }
@@ -39,7 +39,7 @@ const ENTALHE = { metal: 0.8, wood: 2 };
 /** Altura do número, largura máxima e centro (de cima para baixo), em partes da face pintada */
 const NUMERO: Record<Forma, { alto: number; largo: number; y: number }> = {
   d2: { alto: 0.46, largo: 0.6, y: 0.5 },
-  d4: { alto: 0.21, largo: 0.3, y: 0.25 },
+  d4: { alto: 0.43, largo: 0.46, y: 0.51 },
   d6: { alto: 0.4, largo: 0.5, y: 0.5 },
   d8: { alto: 0.31, largo: 0.4, y: 0.52 },
   d10: { alto: 0.29, largo: 0.4, y: 0.59 },
@@ -61,8 +61,8 @@ const tela = (lado: number) => {
   return { canvas, c: canvas.getContext('2d')! };
 };
 
-/** O alto e o centro do número na face, no espaço do dado */
-function noDado(geom: Tres, grupo: Grupo, graus: number): { alto: Tres; centro: Tres } {
+/** Para onde aponta o alto do número na face, no espaço do dado */
+function noDado(geom: Tres, grupo: Grupo, graus: number): Tres {
   const i = [0, 1, 2].map((k) => (geom.index ? geom.index.getX(grupo.start + k) : grupo.start + k));
   const [p0, p1, p2] = i.map((k) => new Vector3().fromBufferAttribute(geom.attributes.position, k));
   const [t0, t1, t2] = i.map((k) => new Vector2().fromBufferAttribute(geom.attributes.uv, k));
@@ -70,7 +70,7 @@ function noDado(geom: Tres, grupo: Grupo, graus: number): { alto: Tres; centro: 
   const levar = (x: number, y: number) => p1.clone().sub(p0).multiplyScalar((x * b.y - y * b.x) / det)
     .add(p2.clone().sub(p0).multiplyScalar((a.x * y - a.y * x) / det));
   const r = (graus * Math.PI) / 180;
-  return { alto: levar(Math.sin(r), Math.cos(r)).normalize(), centro: levar(0.5 - t0.x, 0.5 - t0.y).add(p0) };
+  return levar(Math.sin(r), Math.cos(r)).normalize();
 }
 
 const normalDa = (geom: Tres, g: Grupo) =>
@@ -78,8 +78,7 @@ const normalDa = (geom: Tres, g: Grupo) =>
 
 /** A tinta do número entra por cima da face; o resto da conta de luz é o de sempre */
 const TINTA = `#include <map_fragment>
-  float vale = max(step(distance(vMapUv, forte.xy), forte.z), forte.w);
-  diffuseColor.rgb = mix(diffuseColor.rgb, corNumero * diffuse, (1.0 - texture2D(bumpMap, vBumpMapUv).r) * vale);`;
+  diffuseColor.rgb = mix(diffuseColor.rgb, corNumero * diffuse, (1.0 - texture2D(bumpMap, vBumpMapUv).r) * forte);`;
 
 export class PinturaDosDados implements Vista {
   private cores!: Cores;
@@ -98,7 +97,7 @@ export class PinturaDosDados implements Vista {
       this.soltar(this.faces);
       applyColorSet.call(fabrica, cores);
     };
-    fabrica.createMaterials = (tipo, _t, _m, _g, d4 = 0) => this.materiais(tipo, d4);
+    fabrica.createMaterials = (tipo) => this.materiais(tipo);
     fabrica.disposeCachedMaterials = () => {
       this.soltar(this.faces);
       this.soltar(this.numeros);
@@ -151,50 +150,42 @@ export class PinturaDosDados implements Vista {
 
   /** Só depois de a biblioteca pôr o número sorteado na face de cima */
   aoSortear(malhas: Malha[]): void {
-    for (const m of malhas) m.userData.vale = this.queVale(m, m.quaternion);
+    for (const m of malhas) {
+      const vale = (m.userData.vale = this.queVale(m, m.quaternion));
+      if (m.shape !== 'd4') continue;
+      // no d4 o sorteado vai na face virada para quem olha, de pé; as outras três ficam com o resto
+      const resto = [1, 2, 3, 4].filter((n) => n !== m.forcedValue);
+      m.material.forEach((mat: Tres, i: number) => {
+        if (mat.userData.forte) mat.bumpMap = i === vale.indice ? this.numero('d4', `${m.forcedValue}`, vale.graus) : this.numero('d4', `${resto.pop()}`, 0);
+      });
+    }
   }
 
   private destacar(malha: Malha, forca: number): void {
-    const { indices, uv } = malha.userData.vale ?? { indices: [], uv: null };
     malha.material.forEach((mat: Tres, i: number) => {
       const forte = mat.userData.forte;
       if (!forte) return;
-      const vale = indices.includes(i);
-      if (malha.shape === 'd4') {
-        const p = vale && uv.get(i);
-        forte.set(p ? p.x : 0, p ? p.y : 0, p ? 0.2 : 0, forca);
-      } else {
-        forte.w = vale ? 1 : forca;
-        mat.bumpScale = mat.userData.entalhe * Math.max(forte.w, VIZINHO.escuro);
-      }
+      forte.value = i === malha.userData.vale?.indice ? 1 : forca;
+      mat.bumpScale = mat.userData.entalhe * Math.max(forte.value, VIZINHO.escuro);
     });
   }
 
-  /** A face de cima; no d4, o número no bico, que se lê em três faces */
-  private queVale(malha: Malha, giro: Giro): { indices: number[]; alto: Tres; uv: Map<number, Tres> } {
+  /** A face que se lê: a de cima; no d4, a que fica virada para quem olha */
+  private queVale(malha: Malha, giro: Giro): { indice: number; graus: number; alto: Tres } {
     const geom = malha.geometry, grupos: Grupo[] = geom.groups.filter((g: Grupo) => g.materialIndex > 0);
     const z = (g: Grupo) => normalDa(geom, g).applyQuaternion(giro).z;
-    const uv = new Map<number, Tres>();
+    const ler = (g: Grupo, graus: number) => ({ indice: g.materialIndex, graus, alto: noDado(geom, g, graus).applyQuaternion(giro) });
+    const cima = grupos.reduce((a, b) => (z(b) > z(a) ? b : a));
     if (malha.shape !== 'd4') {
-      const cima = grupos.reduce((a, b) => (z(b) > z(a) ? b : a));
       const { values, shape } = this.fabrica.ensure(malha.throw.type);
-      const graus = giroDoTexto(shape, values.indexOf(malha.forcedValue) + primeira(shape));
-      return { indices: [cima.materialIndex], alto: noDado(geom, cima, graus).alto.applyQuaternion(giro), uv };
+      return ler(cima, giroDoTexto(shape, values.indexOf(malha.forcedValue) + primeira(shape)));
     }
+    const dePe = (g: Grupo, eixo: 'y' | 'z') => [0, 120, 240].map((r) => ler(g, r)).reduce((a, b) => (b.alto[eixo] > a.alto[eixo] ? b : a));
+    // já inclinado: a face virada para quem olha
+    if (z(cima) > 0.6) return dePe(cima, 'y');
     const baixo = grupos.reduce((a, b) => (z(b) < z(a) ? b : a));
-    let alto: Tres;
-    const indices: number[] = [];
-    for (const g of grupos) {
-      if (g === baixo) continue;
-      const [bico, graus] = [0, 120, 240].map((r) => [noDado(geom, g, r).alto.applyQuaternion(giro), r] as const)
-        .reduce((a, b) => (b[0].z > a[0].z ? b : a));
-      // dos três, o que precisa girar menos
-      if (!alto || bico.y > alto.y) alto = bico;
-      const r = (graus * Math.PI) / 180, d = 0.5 - NUMERO.d4.y;
-      uv.set(g.materialIndex, new Vector2(0.5 + Math.sin(r) * d, 0.5 + Math.cos(r) * d));
-      indices.push(g.materialIndex);
-    }
-    return { indices, alto, uv };
+    // ainda deitado: em cada face, o número aponta para a ponta de cima; das três, a que precisa girar menos
+    return grupos.filter((g) => g !== baixo).map((g) => dePe(g, 'z')).reduce((a, b) => (b.alto.y > a.alto.y ? b : a));
   }
 
   /** Mancha escura e macia embaixo do dado: é ela que o prende ao pano. Some quando ele sobe. */
@@ -216,27 +207,27 @@ export class PinturaDosDados implements Vista {
     s.material.opacity = 0.6 / (1 + altura * 2.5);
   }
 
-  private async materiais(tipo: Tipo, d4: number): Promise<Tres[]> {
+  private async materiais(tipo: Tipo): Promise<Tres[]> {
     const { foreground, background, edge, texture } = this.cores;
     const metal = texture.material === 'metal';
     const entalhe = metal ? ENTALHE.metal : ENTALHE.wood;
     const aspereza = await this.aspereza(metal ? 'metal' : 'wood');
     const base = { color: 0xb5b5b5, roughness: 1, metalness: metal ? 1 : 0, roughnessMap: aspereza };
     const corNumero = new Color().setStyle(foreground, LinearSRGBColorSpace);
-    const rotulos = (tipo.shape === 'd4' ? tipo.labels[d4] : tipo.labels) as (string | string[])[];
+    const rotulos = (tipo.shape === 'd4' ? ['', '', '1', '2', '3', '4'] : tipo.labels) as string[];
     return rotulos.map((rotulo, i) => {
       if (i < primeira(tipo.shape)) {
         return new MeshStandardMaterial({ ...base, map: this.face(edge, texture.composite !== 'source-over') });
       }
       const mat = new MeshStandardMaterial({
-        ...base, flatShading: true, map: this.face(background, true), bumpMap: this.numero(tipo.shape, rotulo, i), bumpScale: entalhe,
+        ...base, flatShading: true, map: this.face(background, true), bumpMap: this.numero(tipo.shape, rotulo, giroDoTexto(tipo.shape, i)), bumpScale: entalhe,
       });
       mat.userData.entalhe = entalhe;
-      const forte = (mat.userData.forte = new Vector4(0, 0, 0, 1));
+      const forte = (mat.userData.forte = { value: 1 });
       mat.onBeforeCompile = (s: Tres) => {
-        s.uniforms.forte = { value: forte };
+        s.uniforms.forte = forte;
         s.uniforms.corNumero = { value: corNumero };
-        s.fragmentShader = 'uniform vec4 forte;\nuniform vec3 corNumero;\n' + s.fragmentShader.replace('#include <map_fragment>', TINTA);
+        s.fragmentShader = 'uniform float forte;\nuniform vec3 corNumero;\n' + s.fragmentShader.replace('#include <map_fragment>', TINTA);
       };
       return mat;
     });
@@ -270,32 +261,29 @@ export class PinturaDosDados implements Vista {
   }
 
   /** O número em preto no branco: serve de entalhe e diz onde vai a tinta */
-  private numero(forma: Forma, rotulo: string | string[], i: number): Tres {
-    const giro = giroDoTexto(forma, i), textos = Array.isArray(rotulo) ? rotulo : [rotulo];
-    return guardar(this.numeros, `${forma} ${giro} ${textos} ${this.cores.font}`, () => {
+  private numero(forma: Forma, texto: string, giro: number): Tres {
+    return guardar(this.numeros, `${forma} ${giro} ${texto} ${this.cores.font}`, () => {
       const lado = this.fabrica.baseScale > 45 ? 512 : 256;
       const { canvas, c } = tela(lado), n = NUMERO[forma];
       c.fillStyle = '#fff';
       c.fillRect(0, 0, lado, lado);
       c.fillStyle = '#000';
-      textos.forEach((texto, k) => {
-        c.setTransform(1, 0, 0, 1, lado / 2, lado / 2);
-        c.rotate(((giro + 120 * k) * Math.PI) / 180);
-        c.font = `100px "${this.cores.font}"`;
-        const zero = c.measureText('0'), m = c.measureText(texto);
-        const largura = m.actualBoundingBoxLeft + m.actualBoundingBoxRight;
-        const escala = Math.min((n.alto * lado) / (zero.actualBoundingBoxAscent + zero.actualBoundingBoxDescent), (n.largo * lado) / largura);
-        c.translate(0, (n.y - 0.5) * lado);
-        c.scale(escala, escala);
-        const y = (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
-        c.fillText(texto, (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, y);
-        // o ponto diz qual é o lado de baixo do 6 e do 9
-        if (/^[69]$/.test(texto) && forma !== 'd4' && forma !== 'd2') {
-          c.beginPath();
-          c.arc(largura / 2 + 13, y - 7, 8, 0, 7);
-          c.fill();
-        }
-      });
+      c.translate(lado / 2, lado / 2);
+      c.rotate((giro * Math.PI) / 180);
+      c.font = `100px "${this.cores.font}"`;
+      const zero = c.measureText('0'), m = c.measureText(texto);
+      const largura = m.actualBoundingBoxLeft + m.actualBoundingBoxRight;
+      const escala = Math.min((n.alto * lado) / (zero.actualBoundingBoxAscent + zero.actualBoundingBoxDescent), (n.largo * lado) / largura);
+      c.translate(0, (n.y - 0.5) * lado);
+      c.scale(escala, escala);
+      const y = (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+      c.fillText(texto, (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, y);
+      // o ponto diz qual é o lado de baixo do 6 e do 9
+      if (/^[69]$/.test(texto) && forma !== 'd2') {
+        c.beginPath();
+        c.arc(largura / 2 + 13, y - 7, 8, 0, 7);
+        c.fill();
+      }
       const t = new CanvasTexture(canvas);
       t.anisotropy = 4;
       return t;
