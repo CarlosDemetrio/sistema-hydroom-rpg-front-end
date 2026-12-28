@@ -341,9 +341,11 @@ export class PainelVidaComponent implements OnChanges {
   private publicar(tipo: string, mensagem: ToastMessageOptions): void {
     this.avisos.delete(tipo);
     this.avisos.set(tipo, mensagem);
+    // Ao sair, o aviso desliza para longe do mouse e o p-toast rearma o tempo, trazendo-o de volta; fixo, não rearma
+    for (const naTela of this.avisos.values()) naTela.sticky = true;
     this.mensagens.clear(CHAVE);
     for (const [chave, anterior] of this.avisos) {
-      const copia = { ...anterior };
+      const copia = { ...anterior, sticky: false };
       this.avisos.set(chave, copia);
       this.mensagens.add(copia);
     }

@@ -12,7 +12,7 @@ import {
   output,
   signal,
 } from '@angular/core';
-import { requisitoPorCumprir } from '@shared/requisitos/irregular';
+import { requisitoPorCumprir, situacaoParaOMestre } from '@shared/requisitos/irregular';
 import { NgTemplateOutlet } from '@angular/common';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -359,7 +359,7 @@ const ORIGENS: Record<string, string> = {
 
         @if (item.situacao?.irregular) {
           <p-message severity="warn">
-            @if (requisitoPorCumprir(item.situacao); as falta) {
+            @if (requisitoPorCumprir(item.situacao, isMestre()); as falta) {
               {{ falta }}
             } @else {
               Saiu do perfil do personagem e impede a conclusão. Peça ao Mestre para removê-la.
@@ -511,7 +511,7 @@ const ORIGENS: Record<string, string> = {
 
         @if (item.situacao?.irregular) {
           <p-message severity="warn">
-            @if (requisitoPorCumprir(item.situacao); as falta) {
+            @if (requisitoPorCumprir(item.situacao, isMestre()); as falta) {
               {{ falta }}
             } @else {
               Saiu do perfil do personagem e impede a conclusão. Peça ao Mestre para removê-la, ou volte à raça
@@ -741,7 +741,8 @@ export class StepVantagensComponent implements OnInit {
 
   /** As vantagens do jogo; Insólitus que o Mestre não deu fica só em "Ainda não" */
   protected readonly itens = computed<Item[]>(() => {
-    const situacoes = new Map(this.disponiveis().map((d) => [d.vantagemConfigId, d]));
+    const mestre = this.isMestre();
+    const situacoes = new Map(this.disponiveis().map((d) => [d.vantagemConfigId, mestre ? situacaoParaOMestre(d) : d]));
     const minhas = new Map(this.compradas().map((v) => [v.vantagemConfigId, v]));
     return this.configs()
       // Título é só do Mestre, e não entra na criação
