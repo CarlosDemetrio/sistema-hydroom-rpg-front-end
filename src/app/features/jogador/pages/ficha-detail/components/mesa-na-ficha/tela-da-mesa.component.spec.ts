@@ -169,6 +169,32 @@ describe('TelaDaMesaComponent', () => {
     expect(rolar).toHaveBeenCalledWith(chamada);
   });
 
+  it('depois de "Agora não", o teste fica como secundário e volta "Rolar" da rolagem livre', async () => {
+    await mesa({ rolagemLivre: true, chamadas: [{ ...chamada, situacao: 'AGORA_NAO' }] });
+    await tocar('Rolar');
+    expect(rolar).toHaveBeenLastCalledWith(null);
+    expect(botao('Rolar Furtividade')!.textContent!.trim()).toBe('Rolar Furtividade');
+    expect(botao('Rolar Furtividade')!.getAttribute('severity') ?? botao('Rolar Furtividade')!.className).toContain('secondary');
+    await tocar('Rolar Furtividade');
+    expect(rolar).toHaveBeenLastCalledWith(expect.objectContaining({ id: chamada.id }));
+  });
+
+  it('adiada nesta tela, antes de o servidor responder, volta "Quero rolar" sem rolagem livre', async () => {
+    por(fixture.componentInstance, 'adiadas', new Set([chamada.id]));
+    await mesa({ chamadas: [chamada] });
+    expect(botao('Rolar Furtividade')).toBeDefined();
+    await tocar('Quero rolar');
+    expect(api['queroRolar']).toHaveBeenCalledWith(1, true);
+  });
+
+  it('com uma adiada e outra sem resposta, o principal é o da sem resposta', async () => {
+    const outra = { ...chamada, id: 'outra', titulo: 'Ofício' };
+    await mesa({ rolagemLivre: true, chamadas: [{ ...chamada, situacao: 'AGORA_NAO' }, outra] });
+    expect(botao('Rolar')).toBeUndefined();
+    expect(botao('Rolar Ofício')!.className).toContain('w-full');
+    expect(botao('Rolar Furtividade')!.className).not.toContain('w-full');
+  });
+
   it('recusa do servidor aparece no rodapé', async () => {
     api['queroRolar'] = vi.fn(() => throwError(() => ({ error: { message: 'Entre na mesa primeiro.' } })));
     await mesa();
