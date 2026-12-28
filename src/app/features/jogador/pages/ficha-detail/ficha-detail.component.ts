@@ -549,7 +549,7 @@ const SECOES_DO_DIARIO = [
                         @defer (on immediate) {
                           <app-ficha-galeria-tab
                             [fichaId]="fichaId()!" [userRole]="userRole()" [userId]="userIdNumber()"
-                            [fichaJogadorId]="ficha()!.jogadorId ?? null"
+                            [fichaJogadorId]="ficha()!.jogadorId ?? null" [npc]="ficha()!.isNpc"
                           />
                         } @placeholder {
                           <p-skeleton height="10rem" />
@@ -1130,13 +1130,13 @@ export class FichaDetailComponent implements OnInit {
     });
   }
 
-  /** Jogador olhando um NPC liberado: só o resumo */
+  /** Jogador olhando um NPC: só o resumo (só o ADMIN com liberação chega a vê-lo) */
   protected somenteResumo = linkedSignal<boolean, boolean>({
     source: () => !!this.ficha()?.isNpc && !this.isMestre(),
     // sessão caída não é troca de papel: a tela (e o texto aberto) fica como estava até o login
     computation: (novo, anterior) => (this.authService.currentUser() ? novo : (anterior?.value ?? novo)),
   });
-  /** NPC sem estatísticas liberadas: nada além de nome e imagem, e nada mais se pede */
+  /** Do NPC o Jogador tem só o nome e as imagens: nada mais se pede */
   protected travada = computed(() => {
     const f = this.ficha();
     return !!f && npcTravado(f);

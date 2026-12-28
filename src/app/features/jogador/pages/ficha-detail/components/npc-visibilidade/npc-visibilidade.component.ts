@@ -41,7 +41,7 @@ interface ParticipanteOption {
  *
  * Painel de controle de visibilidade de NPC para o Mestre.
  * - Toggle global: o NPC aparece na lista de todos os jogadores
- * - MultiSelect: quais jogadores podem ver os números
+ * - MultiSelect: quais jogadores veem o nome e as imagens com o NPC escondido
  * - Botão "Salvar" habilitado somente quando há alterações pendentes
  *
  * Inputs:
@@ -106,11 +106,12 @@ interface ParticipanteOption {
         />
       </label>
 
-      <!-- Acesso aos números é por jogador, com o NPC na lista ou não -->
+      <!-- Liberação por jogador: vale com o NPC escondido; os números são sempre só do Mestre -->
         <div class="flex flex-column gap-2">
           <label class="font-medium" for="jogadores-acesso">
-            Quem pode ver os números
+            Quem vê o nome e as imagens
           </label>
+          <span class="text-sm text-color-secondary">Vale para o NPC que não está visível para todos.</span>
           <p-multiselect
             inputId="jogadores-acesso"
             [options]="participantesOptions()"

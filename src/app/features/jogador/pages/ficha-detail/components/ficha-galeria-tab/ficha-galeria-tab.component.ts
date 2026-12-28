@@ -19,6 +19,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
 import { SelectButtonModule } from 'primeng/selectbutton';
 import { SkeletonModule } from 'primeng/skeleton';
+import { ToggleSwitchModule } from 'primeng/toggleswitch';
 import { FichaImagem, TipoImagem } from '@core/models/ficha-imagem.model';
 import { emSilencio } from '@core/services/tempo-real/leitura-calada';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
@@ -56,6 +57,7 @@ const MOTIVO_LIMITE = `Limite de ${LIMITE} imagens. Exclua uma para enviar outra
     MessageModule,
     SelectButtonModule,
     SkeletonModule,
+    ToggleSwitchModule,
     BarraAcoesComponent,
     EmptyStateComponent,
     ImagemCardComponent,
@@ -188,6 +190,17 @@ const MOTIVO_LIMITE = `Limite de ${LIMITE} imagens. Exclua uma para enviar outra
           [ngModel]="novoTipo()"
           (ngModelChange)="novoTipo.set($event)"
         />
+        @if (escolheQuemVe()) {
+          <label class="flex align-items-center justify-content-between gap-3 cursor-pointer" style="min-height: 44px"
+            for="enviarSoDoMestre">
+            <span class="flex flex-column gap-1">
+              <span class="font-semibold">Só para o Mestre</span>
+              <span class="text-sm text-color-secondary">Ligado, os jogadores não veem esta imagem.</span>
+            </span>
+            <p-toggleswitch inputId="enviarSoDoMestre" [ngModel]="novoSoDoMestre()"
+              (ngModelChange)="novoSoDoMestre.set($event)" [disabled]="uploading()" />
+          </label>
+        }
         @if (falhaEnvio()) {
           <p-message severity="error" icon="pi pi-exclamation-circle">
             {{ falhaEnvio() }} A foto continua aqui.
@@ -228,6 +241,17 @@ const MOTIVO_LIMITE = `Limite de ${LIMITE} imagens. Exclua uma para enviar outra
               [alt]="aberta.titulo || 'Imagem do personagem'"
               (error)="falhouAbrir.set(true)"
             />
+          }
+          @if (escolheQuemVe()) {
+            <label class="flex align-items-center justify-content-between gap-3 cursor-pointer" style="min-height: 44px"
+              for="soDoMestre">
+              <span class="flex flex-column gap-1">
+                <span class="font-semibold">Só para o Mestre</span>
+                <span class="text-sm text-color-secondary">Ligado, os jogadores não veem esta imagem.</span>
+              </span>
+              <p-toggleswitch inputId="soDoMestre" [ngModel]="aberta.soDoMestre === true"
+                (ngModelChange)="mudarSoDoMestre($event)" [disabled]="salvandoSoDoMestre()" />
+            </label>
           }
           @if (tituloEmEdicao() !== null) {
             <form class="flex flex-column gap-2" (ngSubmit)="salvarTitulo()">
@@ -282,6 +306,9 @@ export class FichaGaleriaTabComponent implements OnInit {
   userRole = input.required<'MESTRE' | 'JOGADOR'>();
   userId = input.required<number>();
   fichaJogadorId = input.required<number | null>();
+  /** Em NPC, o Mestre escolhe o que os jogadores veem */
+  npc = input(false);
+  protected escolheQuemVe = computed(() => this.npc() && this.userRole() === 'MESTRE');
 
   protected imagens = signal<FichaImagem[]>([]);
   protected loading = signal(false);
@@ -297,6 +324,7 @@ export class FichaGaleriaTabComponent implements OnInit {
   protected falhaEnvio = signal('');
   protected novoTipo = signal<TipoImagem>('GALERIA');
   protected novoTitulo = signal('');
+  protected novoSoDoMestre = signal(false);
   /** Muda ao abrir e fechar: resposta atrasada não mexe no envio aberto depois. */
   private abertura = 0;
 
@@ -305,6 +333,7 @@ export class FichaGaleriaTabComponent implements OnInit {
   protected tituloEmEdicao = signal<string | null>(null);
   protected salvandoTitulo = signal(false);
   protected falhouAbrir = signal(false);
+  protected salvandoSoDoMestre = signal(false);
 
   protected avatar = computed(() => this.imagens().find((i) => i.tipoImagem === 'AVATAR') ?? null);
   protected galeria = computed(() => this.imagens().filter((i) => i.tipoImagem === 'GALERIA'));
@@ -382,6 +411,7 @@ export class FichaGaleriaTabComponent implements OnInit {
     this.uploading.set(false);
     this.novoTitulo.set('');
     this.novoTipo.set('GALERIA');
+    this.novoSoDoMestre.set(false);
   }
 
   private soltarPrevia(): void {
@@ -413,6 +443,7 @@ export class FichaGaleriaTabComponent implements OnInit {
     const fichaId = this.fichaId();
     const tipoImagem = this.novoTipo();
     const titulo = this.novoTitulo().trim() || undefined;
+    const soDoMestre = (this.escolheQuemVe() && this.novoSoDoMestre()) || undefined;
     let pronta: ImagemPreparada;
     // Outra foto escolhida durante a redução: vale a última
     do {
@@ -436,7 +467,7 @@ export class FichaGaleriaTabComponent implements OnInit {
       return;
     }
     this.fichaBusinessService
-      .adicionarImagem(fichaId, { ...pronta, tipoImagem, titulo })
+      .adicionarImagem(fichaId, { ...pronta, tipoImagem, titulo, soDoMestre })
       // Sem o aviso global: o diálogo mostra o erro (401 e conta pendente continuam tratados)
       .pipe(emSilencio())
       .subscribe({
@@ -493,6 +524,21 @@ export class FichaGaleriaTabComponent implements OnInit {
         this.abrirImagem(salva);
       },
       error: () => this.salvandoTitulo.set(false),
+    });
+  }
+
+  protected mudarSoDoMestre(soDoMestre: boolean): void {
+    const aberta = this.imagemExpandida();
+    if (!aberta || this.salvandoSoDoMestre()) return;
+    this.salvandoSoDoMestre.set(true);
+    this.fichaBusinessService.atualizarImagem(this.fichaId(), aberta.id, { soDoMestre }).subscribe({
+      next: (salva) => {
+        this.salvandoSoDoMestre.set(false);
+        this.imagens.update((lista) => lista.map((i) => (i.id === salva.id ? salva : i)));
+        this.toastService.success(soDoMestre ? 'Só você vê esta imagem.' : 'Os jogadores veem esta imagem.');
+        if (this.imagemExpandida()?.id === salva.id) this.imagemExpandida.set(salva);
+      },
+      error: () => this.salvandoSoDoMestre.set(false),
     });
   }
 

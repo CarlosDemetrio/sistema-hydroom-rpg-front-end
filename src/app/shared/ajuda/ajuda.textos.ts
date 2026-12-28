@@ -411,7 +411,7 @@ export const AJUDA = {
   },
   'ficha.visibilidade': {
     titulo: 'Quem vê este NPC',
-    texto: 'Escolha quais jogadores podem ver os valores dele.',
+    texto: 'Escolha quem vê o nome e as imagens dele. Os números são só seus.',
     exemplo: '2 de 4 jogadores marcados.',
   },
   'config.regras.tela': {

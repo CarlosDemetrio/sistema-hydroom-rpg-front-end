@@ -31,6 +31,16 @@ function montar() {
 }
 
 describe('ImagemCardComponent', () => {
+  it('marca a imagem que os jogadores não veem', () => {
+    const { el, fixture, c } = montar();
+    expect(el.textContent).not.toContain('Só para o Mestre');
+
+    setSignalInput(c, 'imagem', { ...imagem, soDoMestre: true });
+    fixture.detectChanges();
+
+    expect(el.textContent).toContain('Só para o Mestre');
+  });
+
   it('a lista mostra a miniatura, pelo endereco que veio do servidor', () => {
     const img = montar().el.querySelector('img')!;
 
