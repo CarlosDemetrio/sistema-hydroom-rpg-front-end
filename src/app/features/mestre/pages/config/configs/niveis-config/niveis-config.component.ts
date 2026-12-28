@@ -97,6 +97,9 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
         <p filtros class="text-sm text-color-secondary mt-0 mb-3">
           Os pontos de vantagem de cada nível mudam em
           <a routerLink="/mestre/config/pontos-vantagem" class="font-semibold text-color inline-block py-2">Pontos de vantagem</a>.
+          Pontos a mais por nível, em
+          <a routerLink="/mestre/config/classes" class="font-semibold text-color inline-block py-2">Classes</a> e
+          <a routerLink="/mestre/config/racas" class="font-semibold text-color inline-block py-2">Raças</a>.
         </p>
         <ng-template #customCell let-item let-col="col">
           @if (col.field === 'xp' && niveisComXpInvalida().has(item.nivel)) {

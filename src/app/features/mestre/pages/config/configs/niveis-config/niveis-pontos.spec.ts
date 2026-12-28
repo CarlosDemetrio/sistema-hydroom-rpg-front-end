@@ -58,6 +58,9 @@ describe('Níveis e Pontos de vantagem', () => {
     expect(t.comp.columns.map((c: any) => c.header)).toContain('Pontos de vantagem');
     expect(t.comp.filteredItems().map((n: any) => n.pontosVantagem)).toEqual(['6 pontos', 'Nenhum', '1 ponto']);
     expect(t.container.innerHTML).toContain('/mestre/config/pontos-vantagem');
+    // O que classe e raça dão a mais por nível se edita nelas
+    expect(t.container.innerHTML).toContain('/mestre/config/classes');
+    expect(t.container.innerHTML).toContain('/mestre/config/racas');
   });
 
   it('Pontos de vantagem mostra o que mais o nível dá e leva a Níveis', async () => {
