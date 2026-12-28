@@ -195,6 +195,17 @@ describe('RolarNaMesaComponent', () => {
     expect(texto()).not.toContain('Quem vê');
   });
 
+  it('em "Quem vê", o apoio do Mestre muda ao escolher "Todos"', async () => {
+    await abrir({ mestre: true });
+    await teste();
+    expect(texto()).toContain('Você pode mostrar depois.');
+    // As opções do p-selectbutton não são <button>
+    Array.from(el.querySelectorAll<HTMLElement>('p-togglebutton')).find((o) => o.textContent!.trim() === 'Todos')!.click();
+    await atualizar();
+    expect(texto()).toContain('À vista: todos veem os dados e o bônus.');
+    expect(texto()).not.toContain('Você pode mostrar depois.');
+  });
+
   it('com ROLAR_DADOS desligado não há "Rolar": só o dado físico', async () => {
     await abrir({ desligadas: ['ROLAR_DADOS'] });
     await teste();

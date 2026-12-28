@@ -123,7 +123,8 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
               <span class="font-semibold" id="quem-ve">Quem vê</span>
               <p-selectbutton [fluid]="true" ariaLabelledBy="quem-ve" [options]="visibilidades" optionLabel="rotulo" optionValue="valor"
                 [allowEmpty]="false" [disabled]="travado()" [ngModel]="visibilidade()" (ngModelChange)="visibilidade.set($event)" />
-              <small class="text-color-secondary">Você pode mostrar depois.</small>
+              <small class="text-color-secondary">{{ visibilidade() === 'ABERTA'
+                ? 'À vista: todos veem os dados e o bônus.' : 'Você pode mostrar depois.' }}</small>
             </div>
           }
           @if (comFisico()) {

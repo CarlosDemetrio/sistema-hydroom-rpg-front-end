@@ -10,6 +10,7 @@ import {
   DestroyRef,
   effect,
   inject,
+  Injector,
   signal,
   untracked,
   ViewChild,
@@ -41,6 +42,7 @@ import { EscolherNpcsComponent } from '../../components/cena/escolher-npcs.compo
 import { GrupoNpcDialogComponent } from '../../components/cena/grupo-npc-dialog.component';
 import { erroDaCena } from '../../components/cena/erro-da-cena';
 import { PainelVidaGrupoComponent } from './painel-vida-grupo.component';
+import { MesaNoPainelComponent } from './mesa-no-painel.component';
 import { firstValueFrom, Observable } from 'rxjs';
 
 import { Ficha, FichaEstadoCombate, FichaResumo, ProspeccaoUsoResponse, ehCompanheiro } from '@core/models/ficha.model';
@@ -128,6 +130,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
     EscolherNpcsComponent,
     GrupoNpcDialogComponent,
     BarraDeCenasComponent,
+    MesaNoPainelComponent,
     MenuModule,
     NgTemplateOutlet,
     FormsModule,
@@ -205,6 +208,11 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
       min-width: 0;
     }
 
+    /* Sem mesa aberta o lado não existe no desenho: os pedidos ficam onde sempre estiveram */
+    .lado-solto {
+      display: contents;
+    }
+
     .colunas {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(min(100%, 37rem), 1fr));
@@ -260,6 +268,15 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
       .pedidos {
         flex: none;
         width: 20rem;
+      }
+
+      .lado {
+        flex: none;
+        width: 22rem;
+      }
+
+      .lado .pedidos {
+        width: auto;
       }
 
       /* Vida em cima de Essência, cada uma numa linha */
@@ -359,6 +376,10 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
           />
           <app-influencia-na-mesa [jogoId]="jogoId()!" />
           @if (!tela.celular() && pronto()) {
+            @if (acaoMesa(); as mesa) {
+              <p-button [label]="mesa.rotulo" [icon]="mesa.icone" severity="secondary" [text]="true"
+                (onClick)="mesa.executar()" />
+            }
             @if (acaoSessao(); as sessao) {
               <p-button [label]="sessao.rotulo" [icon]="sessao.icone" severity="secondary" [text]="true"
                 (onClick)="sessao.executar()" />
@@ -425,6 +446,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
         </div>
       } @else {
         <div class="flex flex-column lg:flex-row gap-3">
+          <div [class]="mesaAberta() ? 'lado flex flex-column gap-3 lg:flex-order-2' : 'lado-solto'">
           @if (temPedidos()) {
             <section class="pedidos lg:flex-order-2" aria-label="Esperando você">
               <div class="titulo flex align-items-center">
@@ -486,6 +508,12 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
               </ul>
             </section>
           }
+          @if (mesaAberta()) {
+            @defer (on immediate) {
+              <app-mesa-no-painel class="lg:flex-order-2" [jogoId]="jogoId()!" [fichas]="todas()" />
+            }
+          }
+          </div>
 
           <section class="flex-1 min-w-0 lg:flex-order-1" aria-label="Personagens">
             <app-barra-de-cenas [jogoId]="jogoId()!" [cenas]="cenas()" [ativa]="cenaAtiva()" [marcados]="marcados()"
@@ -1570,6 +1598,36 @@ export class DashboardMestreComponent {
     });
   }
 
+  // Mesa online: a coluna só existe com a mesa aberta, e a ação só com ela fechada
+  private readonly injector = inject(Injector);
+  protected readonly mesaAberta = computed(() => {
+    const jogoId = this.jogoId();
+    return !!jogoId && this.partes.mesaAberta(jogoId);
+  });
+  protected readonly acaoMesa = computed<AcaoBarra | null>(() => {
+    const jogoId = this.jogoId();
+    if (!jogoId || !this.partes.ligada('MESA_ONLINE', jogoId) || this.mesaAberta()) return null;
+    return { id: 'mesa', rotulo: 'Abrir mesa online', icone: 'pi pi-comments', executar: () => this.abrirMesa() };
+  });
+
+  private abrirMesa(): void {
+    const jogoId = this.jogoId()!;
+    this.confirmacao.confirm({
+      header: 'Abrir a mesa online?',
+      message: 'Os jogadores recebem o convite na ficha. Nada muda na ficha deles.',
+      acceptButtonProps: { label: 'Abrir mesa' },
+      rejectButtonProps: { label: 'Cancelar', severity: 'secondary', outlined: true },
+      // A API só é baixada por quem abre a mesa
+      accept: async () => {
+        const { MesaApiService } = await import('@core/services/api/mesa-api.service');
+        this.injector.get(MesaApiService).abrir(jogoId).subscribe({
+          next: () => this.partes.mesaMudou(jogoId, true),
+          error: (erro) => this.toast.error(erro?.error?.message ?? 'Não foi possível abrir a mesa.'),
+        });
+      },
+    });
+  }
+
   /** Só com o 20 em jogo e alguém que já renasceu: sem isso o Painel fica como sempre */
   protected readonly acaoSessao = computed<AcaoBarra | null>(() => {
     const lida = this.sessaoLida();
@@ -1594,7 +1652,7 @@ export class DashboardMestreComponent {
   protected readonly maisAcoes = computed(() => {
     const naBarra = this.secundaria()?.id;
     // Encerrar a sessão nunca vai para a barra: fica por último no "Mais"
-    return [this.acaoRodada(), this.acaoVidaGrupo(), this.acaoDinheiro(), this.acaoSessao()]
+    return [this.acaoRodada(), this.acaoVidaGrupo(), this.acaoDinheiro(), this.acaoMesa(), this.acaoSessao()]
       .filter((a): a is AcaoBarra => !!a && a.id !== naBarra);
   });
 
