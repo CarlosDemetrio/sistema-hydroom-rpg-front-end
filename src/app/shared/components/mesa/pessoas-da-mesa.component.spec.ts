@@ -43,4 +43,21 @@ describe('PessoasDaMesaComponent', () => {
     expect(itens[1].textContent).toContain('fora agora');
     expect(itens[1].querySelector('.apagada')).not.toBeNull();
   });
+
+  it('quem quer rolar tem o aviso embaixo da foto', () => {
+    TestBed.overrideComponent(PessoasDaMesaComponent, {
+      remove: { imports: [FotoUsuarioComponent] },
+      add: { imports: [FotoFalsaComponent] },
+    });
+    const fixture = TestBed.createComponent(PessoasDaMesaComponent);
+    por(fixture.componentInstance, 'pessoas', [
+      { nome: 'Bia', mestre: false, eu: false, fora: false, querRolar: true },
+      { nome: 'Duda', mestre: false, eu: false, fora: false },
+    ]);
+    fixture.detectChanges();
+
+    const itens = (fixture.nativeElement as HTMLElement).querySelectorAll('li');
+    expect(itens[0].textContent).toContain('quer rolar');
+    expect(itens[1].textContent).not.toContain('quer rolar');
+  });
 });

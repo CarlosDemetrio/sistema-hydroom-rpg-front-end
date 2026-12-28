@@ -6,7 +6,7 @@ import { of, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Ficha } from '@core/models';
-import type { EstadoDaMesa, JogadaAVista } from '@core/models/mesa.model';
+import type { EstadoDaMesa, JogadaAVista, Pedido } from '@core/models/mesa.model';
 import { MesaApiService } from '@core/services/api/mesa-api.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
@@ -17,6 +17,7 @@ import { registrarInputs } from '@shared/components/distribuidor-pontos/signal-i
 import { JanelaDaCarteiraComponent } from '@features/jogador/pages/ficha-detail/components/carteira/janela-da-carteira.component';
 import { DadoDaMesaComponent } from '@shared/components/mesa/dado-da-mesa.component';
 import { LinhaDaJogadaComponent } from '@shared/components/mesa/linha-da-jogada.component';
+import { MesaStore } from '@shared/components/mesa/mesa.store';
 import { PessoasDaMesaComponent } from '@shared/components/mesa/pessoas-da-mesa.component';
 import { RolarNaMesaComponent } from '@shared/components/mesa/rolar-na-mesa.component';
 import { MesaNoPainelComponent } from './mesa-no-painel.component';
@@ -93,13 +94,15 @@ describe('MesaNoPainelComponent', () => {
     await assentar();
   };
 
-  async function montar(jogadas: JogadaAVista[] = [jogada()], opcoes: { celular?: boolean; temMais?: boolean } = {}) {
+  async function montar(jogadas: JogadaAVista[] = [jogada()], opcoes: { celular?: boolean; temMais?: boolean; extra?: Partial<EstadoDaMesa> } = {}) {
     const estado: EstadoDaMesa = {
       aberta: true, codigo: 'm1', entrei: true, rolagemLivre: false, pessoas: [], jogadas, temMais: !!opcoes.temMais,
+      ...opcoes.extra,
     };
     api = {
       estado: vi.fn(() => of(estado)),
       encerrar: vi.fn(() => of({ aberta: false })),
+      cancelarPedido: vi.fn(() => of(estado)),
       rolagemLivre: vi.fn(() => of(estado)),
       mostrar: vi.fn((_j: number, _id: string, visibilidade: string) => of({ ...jogadas[0], visibilidade: visibilidade as 'ABERTA' })),
       anular: vi.fn((_j: number, _id: string, motivo: string) => of(jogada({ anulada: true, motivo }))),
@@ -225,6 +228,14 @@ describe('MesaNoPainelComponent', () => {
     expect(texto()).toContain('rolando por 2 como true');
   });
 
+  it('no celular há respiro entre as fotos e o "Rolar"', async () => {
+    await montar([jogada()], { celular: true });
+    await tocar('Mesa online · Bia tirou 23');
+    const caixa = document.querySelector('app-pessoas-da-mesa')!.parentElement!;
+    expect([...caixa.classList]).toEqual(expect.arrayContaining(['flex', 'flex-column', 'gap-3']));
+    expect(caixa.textContent).toContain('Rolar');
+  });
+
   it('mesa anterior: manda sempre o código dela e é só para ler', async () => {
     await montar();
     await tocar('Mais da mesa');
@@ -240,5 +251,68 @@ describe('MesaNoPainelComponent', () => {
     expect(el.querySelector('app-linha-da-jogada')).toBeNull();
     await tocar('Mesa online · Bia tirou 23');
     expect(document.querySelector('app-linha-da-jogada')).toBeTruthy();
+  });
+
+  const pedido = (extra: Partial<Pedido> = {}): Pedido => ({
+    id: 'p1', titulo: 'Furtividade', ajuste: 0, dificuldade: 15, em: '2026-12-28T10:00:00',
+    respostas: [
+      { fichaId: 1, nome: 'Bia', situacao: 'ROLOU', jogadaId: 'j1' },
+      { fichaId: 4, nome: 'Duda', situacao: 'ESPERANDO' },
+      { fichaId: 5, nome: 'Lia', situacao: 'AGORA_NAO' },
+    ],
+    ...extra,
+  });
+  const chamadas = () => [...el.querySelectorAll('[aria-label="Chamadas"] li')]
+    .map((li) => [...li.querySelectorAll('span.block')].map((s) => s.textContent!.trim()));
+
+  it('chamada: fica acima das jogadas, com número, esperando e agora não, sem dizer quem passou', async () => {
+    await montar([jogada({ pedidoId: 'p1' })], { extra: { pedidos: [pedido()] } });
+    expect(chamadas()).toEqual([['Furtividade · Dificuldade 15', 'Bia 23 · Duda esperando · Lia agora não']]);
+    const lista = el.querySelector('[aria-label="Chamadas"]')!;
+    expect(lista.compareDocumentPosition(el.querySelector('app-linha-da-jogada')!) & Node.DOCUMENT_POSITION_FOLLOWING)
+      .toBeTruthy();
+    expect(texto()).not.toMatch(/passou|falhou/i);
+  });
+
+  it('chamada: sem dificuldade é só o nome; jogada anulada ou fora da lista não mostra número', async () => {
+    await montar([jogada({ anulada: true })], {
+      extra: {
+        pedidos: [pedido({
+          dificuldade: undefined,
+          respostas: [
+            { fichaId: 1, nome: 'Bia', situacao: 'ROLOU', jogadaId: 'j1' },
+            { fichaId: 4, nome: 'Duda', situacao: 'ROLOU', jogadaId: 'longe' },
+          ],
+        })],
+      },
+    });
+    expect(chamadas()).toEqual([['Furtividade', 'Bia anulada · Duda rolou']]);
+  });
+
+  it('chamada: enquanto o dado não para, o número não aparece', async () => {
+    await montar([], { extra: { pedidos: [pedido()] } });
+    const store = fixture.debugElement.injector.get(MesaStore);
+    store.receber(jogada());
+    await assentar();
+    expect(chamadas()[0][1]).toContain('Bia está rolando…');
+    expect(chamadas()[0][1]).not.toContain('23');
+  });
+
+  it('chamada: o menu cancela e relê a mesa', async () => {
+    await montar([], { extra: { pedidos: [pedido()] } });
+    await tocar('Opções da chamada Furtividade');
+    expect(itensDoMenu()).toEqual(['Cancelar chamada']);
+    api['estado'].mockClear();
+    await tocar('Cancelar chamada');
+    expect(api['cancelarPedido']).toHaveBeenCalledExactlyOnceWith(10, 'p1');
+    expect(api['estado']).toHaveBeenCalled();
+  });
+
+  it('quem quer rolar aparece no alto, sem botão', async () => {
+    const pessoa = (nome: string, querRolar: boolean) => ({ nome, mestre: false, eu: false, fora: false, querRolar });
+    await montar([], { extra: { pessoas: [pessoa('Bia', true), pessoa('Duda', false)] } });
+    expect(texto()).toContain('Bia quer rolar');
+    expect(texto()).not.toContain('Duda quer rolar');
+    expect(botao('Chamar')).toBeUndefined();
   });
 });

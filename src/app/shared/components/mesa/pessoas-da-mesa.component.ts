@@ -19,6 +19,9 @@ import { FotoUsuarioComponent } from '@shared/components/foto-usuario/foto-usuar
             [foto]="pessoa.imagem ?? pessoa.foto"
           />
           <span class="w-full text-sm white-space-nowrap overflow-hidden text-overflow-ellipsis">{{ pessoa.nome }}</span>
+          @if (pessoa.querRolar) {
+            <span class="text-xs">quer rolar</span>
+          }
           @if (pessoa.fora) {
             <span class="text-xs text-color-secondary">fora agora</span>
           }
@@ -33,6 +36,11 @@ import { FotoUsuarioComponent } from '@shared/components/foto-usuario/foto-usuar
 
     .pessoa {
       width: 4.5rem;
+    }
+
+    /* Sem foto, o círculo tem o tom do fundo da página no claro: a borda é que o desenha */
+    :host ::ng-deep .p-avatar {
+      box-shadow: inset 0 0 0 1px var(--app-campo-borda);
     }
 
     .apagada {

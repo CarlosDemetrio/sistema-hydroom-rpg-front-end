@@ -15,7 +15,7 @@ import { TextareaModule } from 'primeng/textarea';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
 
 import type { Ficha, FichaResumo } from '@core/models/ficha.model';
-import type { Jogada, JogadaAVista, MesaAnterior, VisibilidadeJogada } from '@core/models/mesa.model';
+import type { Jogada, JogadaAVista, MesaAnterior, Pedido, VisibilidadeJogada } from '@core/models/mesa.model';
 import { MesaApiService } from '@core/services/api/mesa-api.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { JanelaDaCarteiraComponent } from '@features/jogador/pages/ficha-detail/components/carteira/janela-da-carteira.component';
@@ -112,37 +112,59 @@ interface Anteriores {
 
     <ng-template #conteudo>
       @if (store.estado(); as estado) {
-        <app-pessoas-da-mesa [pessoas]="estado.pessoas ?? []" />
-        <p-button label="Rolar" icon="pi pi-box" styleClass="w-full" class="block"
-          [style]="{ 'min-height': '44px' }" (onClick)="abrirQuemRola()" />
-        @if (store.erro(); as erro) {
-          <p class="m-0" role="alert">{{ erro }}</p>
-        }
-        <div class="rolavel">
-          @if (store.jogadas().length) {
-            <ul class="list-none p-0 m-0">
-              @for (jogada of store.jogadas(); track jogada.id) {
-                <li>
-                  @if (temAcoes(jogada)) {
-                    <div class="jogada" role="button" tabindex="0" aria-haspopup="menu"
-                      (click)="abrirMenu($event, jogada, menu)" (keydown.enter)="abrirMenu($event, jogada, menu)"
-                      (keydown.space)="$event.preventDefault(); abrirMenu($event, jogada, menu)">
-                      <app-linha-da-jogada [jogada]="jogada" [mestre]="true" />
-                    </div>
-                  } @else {
-                    <app-linha-da-jogada [jogada]="jogada" [mestre]="true" />
-                  }
-                </li>
-              }
-            </ul>
-            @if (store.temMais()) {
-              <p-button label="Ver mais antigas" severity="secondary" [text]="true" [style]="{ 'min-height': '44px' }"
-                (onClick)="store.verMais()" />
-            }
-          } @else {
-            <app-empty-state icon="pi pi-comments" message="Nenhuma jogada ainda"
-              description="As jogadas da mesa aparecem aqui." />
+        <div class="flex flex-column gap-3">
+          @for (pessoa of querem(); track $index) {
+            <p class="m-0 font-semibold" role="status" style="overflow-wrap: anywhere">{{ pessoa.nome }} quer rolar</p>
           }
+          <app-pessoas-da-mesa [pessoas]="estado.pessoas ?? []" />
+          <p-button label="Rolar" icon="pi pi-box" styleClass="w-full" class="block"
+            [style]="{ 'min-height': '44px' }" (onClick)="abrirQuemRola()" />
+          @if (store.erro(); as erro) {
+            <p class="m-0" role="alert">{{ erro }}</p>
+          }
+          <div class="rolavel">
+            @if (chamadas().length) {
+              <ul class="list-none p-0 m-0" aria-label="Chamadas">
+                @for (c of chamadas(); track c.id) {
+                  <li class="flex align-items-center gap-2 py-2 border-bottom-1 surface-border">
+                    <div class="flex-1" style="min-width: 0; overflow-wrap: anywhere">
+                      <span class="block font-semibold">{{ c.titulo }}</span>
+                      <span class="block text-sm">{{ c.respostas }}</span>
+                    </div>
+                    <button pButton type="button" severity="secondary" [text]="true" class="flex-shrink-0"
+                      style="min-width: 44px; min-height: 44px" aria-haspopup="menu"
+                      [attr.aria-label]="'Opções da chamada ' + c.nome" (click)="abrirMenuDaChamada($event, c.id, menu)">
+                      <i class="pi pi-ellipsis-v" aria-hidden="true"></i>
+                    </button>
+                  </li>
+                }
+              </ul>
+            }
+            @if (store.jogadas().length) {
+              <ul class="list-none p-0 m-0">
+                @for (jogada of store.jogadas(); track jogada.id) {
+                  <li>
+                    @if (temAcoes(jogada)) {
+                      <div class="jogada" role="button" tabindex="0" aria-haspopup="menu"
+                        (click)="abrirMenu($event, jogada, menu)" (keydown.enter)="abrirMenu($event, jogada, menu)"
+                        (keydown.space)="$event.preventDefault(); abrirMenu($event, jogada, menu)">
+                        <app-linha-da-jogada [jogada]="jogada" [mestre]="true" />
+                      </div>
+                    } @else {
+                      <app-linha-da-jogada [jogada]="jogada" [mestre]="true" />
+                    }
+                  </li>
+                }
+              </ul>
+              @if (store.temMais()) {
+                <p-button label="Ver mais antigas" severity="secondary" [text]="true" [style]="{ 'min-height': '44px' }"
+                  (onClick)="store.verMais()" />
+              }
+            } @else {
+              <app-empty-state icon="pi pi-comments" message="Nenhuma jogada ainda"
+                description="As jogadas da mesa aparecem aqui." />
+            }
+          </div>
         </div>
       } @else if (store.erro()) {
         <div role="alert" class="flex flex-wrap align-items-center gap-2">
@@ -294,6 +316,28 @@ export class MesaNoPainelComponent {
       : `Mesa online · ${ultima.quem} tirou ${ultima.total}`;
   });
 
+  protected readonly querem = computed(() => (this.store.estado()?.pessoas ?? []).filter((p) => p.querRolar));
+
+  /** O que cada chamado fez. O sistema não diz quem passou. */
+  protected readonly chamadas = computed(() => {
+    const jogadas = new Map(this.store.jogadas().map((j) => [j.id, j]));
+    const rolando = this.store.rolando();
+    const fez = (r: Pedido['respostas'][number]): string => {
+      if (r.situacao !== 'ROLOU') return r.situacao === 'AGORA_NAO' ? 'agora não' : 'esperando';
+      // O número só aparece com o dado parado, como na lista
+      if (r.jogadaId && rolando.has(r.jogadaId)) return 'está rolando…';
+      const jogada = jogadas.get(r.jogadaId ?? '');
+      if (!jogada) return 'rolou';
+      return jogada.anulada ? 'anulada' : String(jogada.total);
+    };
+    return (this.store.estado()?.pedidos ?? []).map((p) => ({
+      id: p.id,
+      nome: p.titulo,
+      titulo: p.dificuldade ? `${p.titulo} · Dificuldade ${p.dificuldade}` : p.titulo,
+      respostas: p.respostas.map((r) => `${r.nome} ${fez(r)}`).join(' · '),
+    }));
+  });
+
   protected readonly livre = linkedSignal(() => !!this.store.estado()?.rolagemLivre);
   protected readonly itens = signal<MenuItem[]>([]);
 
@@ -336,6 +380,17 @@ export class MesaNoPainelComponent {
       { label: 'Anular', icon: 'pi pi-ban', command: () => this.abrirAnular(jogada) },
     ]);
     menu.toggle(evento);
+  }
+
+  protected abrirMenuDaChamada(evento: Event, id: string, menu: { toggle: (e: Event) => void }): void {
+    this.itens.set([{ label: 'Cancelar chamada', icon: 'pi pi-times', command: () => this.cancelarChamada(id) }]);
+    menu.toggle(evento);
+  }
+
+  private cancelarChamada(id: string): void {
+    this.api.cancelarPedido(this.jogoId(), id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({ next: () => this.store.reler(), error: (e) => this.recusou(e) });
   }
 
   private mostrarATodos(jogada: JogadaAVista): void {
