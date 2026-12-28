@@ -11,8 +11,24 @@ type Fabrica = Parameters<Controlador['buildSpawnPayloads']>[1];
 type Forma = SpawnPayload['shape'];
 type Vetor = [number, number, number];
 type Giro = BodyState['quaternion'];
-interface Medidas { raio: number; altura: number; normais: number[][] }
-interface Repouso { f: Medidas; inclinacao: number; ajuste: Giro; x: number; y: number }
+interface Medidas { raio: number; altura: number; normais: number[][]; pontas: number[][] }
+interface Repouso { f: Medidas; inclinacao: number; ajuste: Giro; x: number; y: number; chao: number }
+
+/** Quem pinta os dados: diz para onde o número aponta e acompanha o movimento */
+export interface Vista {
+  /** Quanto o número que vale está girado para quem olha, em radianos: 0 é de pé */
+  rumo(malha: Dados[number], giro: Giro): number;
+  aoSortear(malhas: Dados): void;
+  aoLancar(malhas: Dados): void;
+  aoMover(malhas: Dados, progresso: number): void;
+  aoLimpar(): void;
+}
+/** O número para de pé, com um desvio de até este tanto para cada lado */
+const DESVIO = (12 * Math.PI) / 180;
+/** Distância entre dois dados parados: um pouco mais que encostados */
+const FOLGA = 1.07;
+/** Altura da câmera da biblioteca para cada unidade de altura do quadro */
+const CAMERA = 1 / Math.tan(Math.PI / 18);
 
 const rodar = (q: Giro, [x, y, z]: number[]): Vetor => {
   const tx = 2 * (q.y * z - q.z * y), ty = 2 * (q.z * x - q.x * z), tz = 2 * (q.x * y - q.y * x);
@@ -37,7 +53,7 @@ function forma(s: Forma): Medidas {
   let f = guardadas.get(s);
   if (f) return f;
   if (s.kind === 'cylinder') {
-    f = { raio: s.radiusTop, altura: s.height / 2, normais: [[0, 1, 0], [0, -1, 0]] };
+    f = { raio: s.radiusTop, altura: s.height / 2, normais: [[0, 1, 0], [0, -1, 0]], pontas: [[s.radiusTop, 0, 0], [0, 0, s.radiusTop]] };
   } else {
     const { vertices: v, faces } = s as Extract<Forma, { kind: 'convex' }>;
     const normais = faces.map(([a, b, c]) => {
@@ -48,7 +64,7 @@ function forma(s: Forma): Medidas {
       return n.map((k) => (k / m) * sinal);
     });
     const A = v[faces[0][0]];
-    f = { raio: Math.hypot(...A), altura: Math.abs(normais[0][0] * A[0] + normais[0][1] * A[1] + normais[0][2] * A[2]), normais };
+    f = { raio: Math.hypot(...A), altura: Math.abs(normais[0][0] * A[0] + normais[0][1] * A[1] + normais[0][2] * A[2]), normais, pontas: v };
   }
   guardadas.set(s, f);
   return f;
@@ -64,6 +80,16 @@ const assentar = (estado: BodyState, f: Medidas) => {
   return { inclinacao: Math.acos(Math.min(1, -z)), ajuste: { x: q.x / m, y: q.y / m, z: 0, w: q.w / m } };
 };
 
+/** Em quantas colunas e linhas `n` dados ocupam melhor o quadro, e o lado de cada casa */
+export function grade(n: number, w: number, h: number): { colunas: number; linhas: number; casa: number } {
+  let melhor = { colunas: 1, linhas: n, casa: 0 };
+  for (let colunas = 1; colunas <= n; colunas++) {
+    const linhas = Math.ceil(n / colunas), casa = Math.min(w / colunas, h / linhas);
+    if (casa > melhor.casa) melhor = { colunas, linhas, casa };
+  }
+  return melhor;
+}
+
 export class FisicaGravada implements Pick<Controlador, keyof Controlador> {
   active = false;
   readonly #h = new LocalPhysicsHost();
@@ -73,6 +99,8 @@ export class FisicaGravada implements Pick<Controlador, keyof Controlador> {
   #filme: BodyState[][] = [];
   #pos = 0;
   #passo = 1;
+  #malhas?: Dados;
+  vista?: Vista;
   duracao = 1.6;
   pulado = false;
   /** Dados de um mesmo d1000: têm de parar em ordem, centena, dezena e unidade, da esquerda para a direita */
@@ -115,7 +143,8 @@ export class FisicaGravada implements Pick<Controlador, keyof Controlador> {
       p.pos.x = lado * Math.max(-W, W - r * 0.2 - col * r * 2.15);
       p.pos.y = (lin - (nesta - 1) / 2) * vao + (nesta === 1 ? (Math.random() - 0.5) * H : 0);
       p.pos.z = r * (1.6 + Math.random() * 1.6);
-      const f = W * (5.2 + Math.random() * 3.4), a = (Math.random() - 0.5) * 1.1;
+      // dado grande em pano pequeno tem pouco chão, mas não pode sair devagar
+      const f = Math.max(W, this.#w * 0.5) * (5.2 + Math.random() * 3.4), a = (Math.random() - 0.5) * 1.1;
       p.velocity.x = -lado * f * Math.cos(a);
       p.velocity.y = f * Math.sin(a);
       p.velocity.z = -80 - Math.random() * 250;
@@ -144,15 +173,19 @@ export class FisicaGravada implements Pick<Controlador, keyof Controlador> {
   #repouso(q: BodyState[]): { R: Repouso[]; nota: number } {
     const R: Repouso[] = q.map((e) => {
       const f = forma(this.#lancados[e.index].shape);
-      return { f, ...assentar(e, f), x: e.position.x, y: e.position.y };
+      const a = assentar(e, f), q = mul(a.ajuste, e.quaternion);
+      // o que ele ocupa no pano, visto de cima
+      const chao = Math.max(...f.pontas.map((p) => { const [x, y] = rodar(q, p); return Math.hypot(x, y); }));
+      return { f, ...a, x: e.position.x, y: e.position.y, chao };
     });
-    for (let v = 0; v < 40; v++) {
+    let apertado = false;
+    for (let v = 0; v < 80; v++) {
       let mexeu = false;
       for (let i = 0; i < R.length; i++) {
         for (let j = i + 1; j < R.length; j++) {
           const a = R[i], b = R[j];
           let dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
-          const m = (a.f.raio + b.f.raio) * 0.93;
+          const m = (a.chao + b.chao) * FOLGA;
           if (d < m) {
             if (d < 1) { dx = 1; dy = 0.3; d = 1.05; }
             const k = (m - d) / 2 / d + 0.002;
@@ -165,22 +198,46 @@ export class FisicaGravada implements Pick<Controlador, keyof Controlador> {
         }
       }
       for (const a of R) {
-        const W = this.#w - a.f.raio * 1.2, H = this.#a - a.f.raio * 1.2;
+        const b = this.#borda(a.f), W = Math.max(0, this.#w * b - a.chao), H = Math.max(0, this.#a * b - a.chao);
         a.x = Math.max(-W, Math.min(W, a.x));
         a.y = Math.max(-H, Math.min(H, a.y));
       }
+      apertado = mexeu;
       if (!mexeu) break;
     }
+    if (apertado) this.#emFileiras(R);
     let nota = 0;
     R.forEach((a, i) => {
       const p = q[i].position, d = Math.hypot(a.x - p.x, a.y - p.y) / a.f.raio;
-      nota += Math.max(0, d - 0.35) * 4 + Math.max(0, a.inclinacao - 0.45) * 6 + Math.max(0, p.z / a.f.altura - 1.6) * (a.f.altura < 10 ? 0.3 : 4);
+      // o passo até o lugar final se dilui no rolar: até um raio não se nota
+      nota += Math.max(0, d - 1) * 2 + Math.max(0, a.inclinacao - 0.45) * 6 + Math.max(0, p.z / a.f.altura - 1.6) * (a.f.altura < 10 ? 0.3 : 4);
     });
     return { R, nota };
   }
 
+  /** Até que parte do quadro o dado pode ir: quanto mais alto, mais perto da câmera e maior ele aparece */
+  #borda(f: Medidas): number {
+    return 0.95 - f.altura / (this.#a * CAMERA);
+  }
+
+  /** Sem jeito de espalhar: cada um vai para a casa mais perto de uma grade que sempre cabe */
+  #emFileiras(R: Repouso[]): void {
+    const { colunas, linhas } = grade(R.length, this.#w, this.#a), b = Math.min(...R.map((r) => this.#borda(r.f)));
+    const casas = R.map((_, i) => {
+      const lin = Math.floor(i / colunas), nesta = Math.min(colunas, R.length - lin * colunas);
+      return { x: ((2 * (i % colunas) + 1) / nesta - 1) * this.#w * b, y: (1 - (2 * lin + 1) / linhas) * this.#a * b, nesta };
+    });
+    const deCima = [...R].sort((a, b) => b.y - a.y);
+    for (let i = 0; i < R.length;) {
+      const { nesta } = casas[i];
+      deCima.slice(i, i + nesta).sort((a, b) => a.x - b.x).forEach((r, k) => Object.assign(r, { x: casas[i + k].x, y: casas[i + k].y }));
+      i += nesta;
+    }
+  }
+
   #gravar(): BodyState[][] {
     const F: BodyState[][] = [];
+    const t0 = performance.now();
     let quieto = 0;
     for (let i = 0; i < 340; i++) {
       const { states } = this.#h.step(1);
@@ -195,7 +252,8 @@ export class FisicaGravada implements Pick<Controlador, keyof Controlador> {
             Math.hypot(A.quaternion.x - B.quaternion.x, A.quaternion.y - B.quaternion.y, A.quaternion.z - B.quaternion.z, A.quaternion.w - B.quaternion.w) * 40);
         }
         quieto = mexe < 0.12 ? quieto + 1 : 0;
-        if (quieto > 5) break;
+        // muitos dados juntos custam caro no celular: do quase parado em diante, o assentar termina
+        if (quieto > 5 || (i > 170 && mexe < 1.5 && performance.now() - t0 > this.orcamento)) break;
       }
     }
     return F;
@@ -210,12 +268,13 @@ export class FisicaGravada implements Pick<Controlador, keyof Controlador> {
       const F = this.#gravar(), { R, nota } = this.#repouso(F[F.length - 1]);
       n++;
       if (!melhor || nota < melhor.nota) melhor = { nota, F, R };
-    } while (melhor.nota > 0.8 && n < 60 && performance.now() - t0 < this.orcamento);
+    } while (melhor.nota > 0.8 && n < 60 && (performance.now() - t0) * (1 + 1 / n) < this.orcamento);
 
     const { F } = melhor;
     const R = this.#enfileirar(F, melhor.R);
     const fim = F[F.length - 1], N = Math.min(F.length, 44);
     while (F.length < 60) F.push(fim);
+    const peso = this.#quantoRolou(F), giro = this.#ficarDePe(fim, R);
     for (let i = F.length - N; i < F.length; i++) {
       let t = (i - (F.length - N) + 1) / N;
       t = t * t * (3 - 2 * t);
@@ -223,8 +282,23 @@ export class FisicaGravada implements Pick<Controlador, keyof Controlador> {
         const r = R[k], p = fim[k].position;
         return {
           ...e,
-          position: { x: e.position.x + (r.x - p.x) * t, y: e.position.y + (r.y - p.y) * t, z: Math.max(r.f.altura, e.position.z + (r.f.altura - p.z) * t) },
+          position: { ...e.position, z: Math.max(r.f.altura, e.position.z + (r.f.altura - p.z) * t) },
           quaternion: mul(nlerp({ x: 0, y: 0, z: 0, w: 1 }, r.ajuste, t), e.quaternion),
+        };
+      });
+    }
+    // O giro que põe o número de pé e o passo até o lugar final entram aos poucos, enquanto o dado rola:
+    // parado, ele não gira nem escorrega.
+    const destino = fim.map((e, k) => ({ x: R[k].x - e.position.x, y: R[k].y - e.position.y }));
+    for (let i = 0; i < F.length; i++) {
+      F[i] = F[i].map((e, k) => {
+        const s = peso[i][k], g = (giro[k] * s) / 2;
+        const W = this.#w - R[k].chao, H = this.#a - R[k].chao, ultimo = i === F.length - 1;
+        const x = e.position.x + destino[k].x * s, y = e.position.y + destino[k].y * s;
+        return {
+          ...e,
+          position: { x: ultimo ? R[k].x : Math.max(-W, Math.min(W, x)), y: ultimo ? R[k].y : Math.max(-H, Math.min(H, y)), z: e.position.z },
+          quaternion: mul({ x: 0, y: 0, z: Math.sin(g), w: Math.cos(g) }, e.quaternion),
         };
       });
     }
@@ -241,6 +315,28 @@ export class FisicaGravada implements Pick<Controlador, keyof Controlador> {
     return { states: F[F.length - 1], allAsleep: true, collideEvents: [] };
   }
 
+  /** De 0 a 1, em cada quadro, quanto do seu rolar cada dado já fez */
+  #quantoRolou(F: BodyState[][]): number[][] {
+    const soma = F[0].map(() => 0);
+    const P = F.map((q, i) => q.map((e, k) => {
+      if (i) {
+        const a = F[i - 1][k].quaternion, b = e.quaternion;
+        soma[k] += Math.acos(Math.min(1, Math.abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w)));
+      }
+      return soma[k];
+    }));
+    return P.map((q, i) => q.map((v, k) => (soma[k] > 0.01 ? v / soma[k] : i / (F.length - 1))));
+  }
+
+  #ficarDePe(fim: BodyState[], R: Repouso[]): number[] {
+    return fim.map((e, k) => {
+      const malha = this.#malhas?.[k];
+      if (!malha || !this.vista) return 0;
+      const falta = (Math.random() * 2 - 1) * DESVIO - this.vista.rumo(malha, mul(R[k].ajuste, e.quaternion));
+      return Math.atan2(Math.sin(falta), Math.cos(falta));
+    });
+  }
+
   // Os três dados têm a mesma forma: basta trocar quem segue qual trajetória. A biblioteca põe o número em quem chega.
   #enfileirar(F: BodyState[][], R: Repouso[]): Repouso[] {
     const segue = R.map((_, i) => i);
@@ -252,7 +348,7 @@ export class FisicaGravada implements Pick<Controlador, keyof Controlador> {
     for (let i = 0; i < F.length; i++) F[i] = F[i].map((e, k) => ({ ...F[i][segue[k]], index: e.index }));
     // sozinho na mesa, o d1000 para numa linha só
     if (this.trios.length === 1 && fila.length === 3) {
-      fila.forEach((r, k) => Object.assign(r, { x: (k - 1) * r.f.raio * 2.25, y: 0 }));
+      fila.forEach((r, k) => Object.assign(r, { x: (k - 1) * Math.min(r.chao * 2.3, (this.#w * 2 * this.#borda(r.f)) / 3), y: 0 }));
     }
     return fila;
   }
@@ -285,10 +381,11 @@ export class FisicaGravada implements Pick<Controlador, keyof Controlador> {
   async tossReroll(): Promise<void> {
     // o sistema nunca rola um dado de novo na mesa
   }
-  clear(): void { this.#h.clear(); }
+  clear(): void { this.#h.clear(); this.vista?.aoLimpar(); }
   destroy(): void { this.#h.destroy(); this.active = false; }
 
   buildSpawnPayloads(d: Dados, f: Fabrica): SpawnPayload[] {
+    this.#malhas = d;
     return d.map((m, index) => ({
       index, shape: f.getShapeDescriptor(m.throw!.type) as Forma, mass: m.mass, shapeTag: m.shape,
       pos: m.throw!.pos, velocity: m.throw!.velocity, angle: m.throw!.angle, axis: m.throw!.axis,
@@ -306,6 +403,7 @@ export class FisicaGravada implements Pick<Controlador, keyof Controlador> {
       m.body?.quaternion.copy(s.quaternion as never);
       if (m.body) m.body.sleepState = s.sleepState;
     }
+    this.vista?.aoMover(d, this.#pos / Math.max(1, this.#filme.length - 1));
   }
 
   markAllKinematic(d: Dados): void {
@@ -313,6 +411,9 @@ export class FisicaGravada implements Pick<Controlador, keyof Controlador> {
   }
 
   resetMeshesToInitial(_l: SpawnPayload[], d: Dados): void {
+    // aqui a biblioteca já pôs o número sorteado na face de cima, e o dado está na posição final
+    this.vista?.aoSortear(d);
+    this.vista?.aoLancar(d);
     this.applyStates(this.#filme[0], d);
     for (const m of d) {
       if (m.body) { m.body.sleepState = 0; m.body.type = 1; }

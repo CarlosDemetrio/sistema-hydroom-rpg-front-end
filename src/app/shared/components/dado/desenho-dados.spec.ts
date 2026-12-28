@@ -1,4 +1,4 @@
-import { lancamentos } from './desenho-dados';
+import { escalaDos, lancamentos } from './desenho-dados';
 
 const um = (faces: number, valor: number) => lancamentos([{ faces, valor, fora: false }]);
 
@@ -26,5 +26,21 @@ describe('lancamentos', () => {
     expect(d1000(100)).toEqual([1, 100, 10]);
     expect(d1000(1000)).toEqual([10, 100, 10]);
     expect(um(1000, 347).map((l) => l.faces)).toEqual([10, { kind: 'percentile' }, 10]);
+  });
+});
+
+describe('escalaDos', () => {
+  const de = (n: number, faces: number, w = 164, h = 172) => escalaDos(Array.from({ length: n }, () => ({ faces, results: [1] })), w, h);
+
+  it('com espaço, o dado cresce; muitos, encolhem até caber todos', () => {
+    // no pano do celular: antes eram 107, 44 e 25
+    expect(de(1, 20)).toBeGreaterThan(107);
+    expect(de(4, 6)).toBeGreaterThan(80);
+    expect(de(12, 20)).toBeGreaterThan(25);
+    expect(de(12, 20)).toBeLessThan(de(4, 20));
+  });
+
+  it('não passa do tamanho máximo em tela grande', () => {
+    expect(de(1, 6, 900, 400)).toBe(150);
   });
 });
