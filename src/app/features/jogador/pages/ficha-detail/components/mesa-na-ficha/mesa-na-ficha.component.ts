@@ -18,9 +18,11 @@ import { TelaDaMesaComponent } from './tela-da-mesa.component';
   selector: 'app-mesa-na-ficha',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [MesaStore],
+  host: { '[class.ao-lado]': 'naColuna()' },
   imports: [ButtonDirective, DadoDaMesaComponent, RolarNaMesaComponent, TelaDaMesaComponent],
   styles: `
     :host { display: contents; }
+    :host(.ao-lado) { display: block; min-width: 0; }
     button { min-height: 44px; }
     .linha {
       position: sticky; top: 0; z-index: 10;
@@ -59,13 +61,14 @@ import { TelaDaMesaComponent } from './tela-da-mesa.component';
     .embaixo .recusa { top: auto; bottom: 100%; }
   `,
   template: `
-    @if (visivel()) {
+    <!-- ao lado não há faixa: a chamada está no rodapé da coluna, sempre à vista -->
+    @if (visivel() && !naColuna()) {
       <div class="linha" [class.embaixo]="telaCelular.celular()"
         [class.sobre-abas]="telaCelular.celular() && !telaCelular.deitado()">
         <!-- sempre na tela, para o leitor ouvir quando a chamada chega sem perder o foco -->
         <span role="status" class="p-hidden-accessible">@if (chamada(); as c) {O Mestre chamou: {{ c.titulo }}@if (outras()) {, mais {{ outras() }}}}</span>
         @if (cobreAFicha()) {
-          <button type="button" class="troca" (click)="tela.set(false)">
+          <button type="button" class="troca" (click)="escolha.set(false)">
             <i class="pi pi-arrow-left" aria-hidden="true"></i>
             <span><small>Voltar à ficha</small>&ngsp;<strong>{{ aba() }}</strong></span>
           </button>
@@ -76,7 +79,7 @@ import { TelaDaMesaComponent } from './tela-da-mesa.component';
               <span><small>O Mestre chamou{{ outras() ? ' · mais ' + outras() : '' }}</small>&ngsp;<strong>{{ c.titulo }}</strong></span>
             </div>
           } @else {
-            <button type="button" class="troca" (click)="tela.set(true)">
+            <button type="button" class="troca" (click)="escolha.set(true)">
               <i class="pi pi-comments" aria-hidden="true"></i>
               <span><small>O Mestre chamou{{ outras() ? ' · mais ' + outras() : '' }}</small>&ngsp;<strong>{{ c.titulo }}</strong></span>
             </button>
@@ -92,7 +95,7 @@ import { TelaDaMesaComponent } from './tela-da-mesa.component';
           <span class="corta">O Mestre abriu a mesa online</span>
           <button pButton type="button" (click)="entrar()">Entrar</button>
         } @else {
-          <button type="button" class="troca" (click)="tela.set(true)">
+          <button type="button" class="troca" (click)="escolha.set(true)">
             <i class="pi pi-comments" aria-hidden="true"></i>
             <span><small>Mesa online</small>&ngsp;<strong>{{ resumoDaMesa() }}</strong></span>
           </button>
@@ -106,8 +109,8 @@ import { TelaDaMesaComponent } from './tela-da-mesa.component';
     @if (tela()) {
       <app-tela-da-mesa [jogoId]="jogoId()" [fichaId]="fichaId()" [adiadas]="adiadas()" (rolar)="rolar($event)"
         [coberta]="janela() !== null && !guardada()"
-        (adiou)="adiar($event)"
-        (fechar)="tela.set(false)" />
+        (adiou)="adiar($event)" [emColuna]="naColuna() && !grande()" (ampliar)="grande.set(true)"
+        (fechar)="grande() ? grande.set(false) : escolha.set(false)" />
     }
     <!-- pela identidade: outra chamada é outra janela, sem herdar o que se digitou na primeira -->
     @for (j of janela() ? [janela()!] : []; track j) {
@@ -128,12 +131,23 @@ export class MesaNaFichaComponent {
   readonly emUso = output<boolean>();
   /** A faixa está na tela: a ficha reserva o espaço dela */
   readonly faixa = output<boolean>();
+  /** A mesa está numa coluna ao lado: a ficha abre lugar para ela */
+  readonly aoLado = output<boolean>();
 
   protected readonly store = inject(MesaStore);
   protected readonly telaCelular = inject(TelaCelular);
   private readonly api = inject(MesaApiService);
 
-  protected readonly tela = linkedSignal({ source: this.fichaId, computation: () => false });
+  /** Nulo: a pessoa ainda não escolheu. No computador largo, quem entrou já vê a mesa ao lado */
+  protected readonly escolha = linkedSignal<number, boolean | null>({ source: this.fichaId, computation: () => null });
+  protected readonly cabeAoLado = computed(() => !this.telaCelular.celular() && this.telaCelular.duasListas());
+  /** A mesa grande, na gaveta, a pedido de quem está com a coluna */
+  protected readonly grande = linkedSignal({ source: this.fichaId, computation: () => false });
+  protected readonly tela = computed(() => {
+    const e = this.store.estado();
+    return this.grande() || (this.escolha() ?? (this.cabeAoLado() && !!e?.aberta && e.entrei !== false));
+  });
+  protected readonly naColuna = computed(() => this.tela() && this.cabeAoLado());
   protected readonly janela = linkedSignal<number, { chamada: Chamada | null } | null>(
     { source: this.fichaId, computation: () => null });
   /** A janela da chamada, fora da vista e com o que foi digitado */
@@ -165,7 +179,8 @@ export class MesaNaFichaComponent {
       untracked(() => this.store.ligar(jogoId));
     });
     effect(() => {
-      const emUso = this.tela() || (this.janela() !== null && !this.guardada());
+      // A coluna que abriu sozinha some com a mesa encerrada; a que a pessoa abriu fica para ler
+      const emUso = this.escolha() === true || this.grande() || (this.janela() !== null && !this.guardada());
       untracked(() => this.emUso.emit(emUso));
     });
     // Guardada, a janela some se o Mestre cancelou a chamada ou encerrou a mesa; "Agora não" não a apaga
@@ -176,15 +191,19 @@ export class MesaNaFichaComponent {
       untracked(() => this.janela.set(null));
     });
     effect(() => {
-      const ha = this.visivel();
+      const ha = this.visivel() && !this.naColuna();
       untracked(() => this.faixa.emit(ha));
+    });
+    effect(() => {
+      const aoLado = this.naColuna();
+      untracked(() => this.aoLado.emit(aoLado));
     });
   }
 
   /** Fecha a mesa que cobre a ficha; falso se não havia o que fechar */
   voltarAFicha(): boolean {
     if (!this.cobreAFicha()) return false;
-    this.tela.set(false);
+    this.escolha.set(false);
     return true;
   }
 
@@ -196,7 +215,9 @@ export class MesaNaFichaComponent {
 
   protected verFicha(): void {
     this.guardada.set(true);
-    this.tela.set(false);
+    this.grande.set(false);
+    // A coluna não cobre nada: fica
+    if (!this.naColuna()) this.escolha.set(false);
   }
 
   protected adiar(id: string): void {
