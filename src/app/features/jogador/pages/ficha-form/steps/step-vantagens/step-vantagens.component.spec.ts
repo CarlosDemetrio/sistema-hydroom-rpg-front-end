@@ -1025,6 +1025,18 @@ describe('Vantagens: busca depois da compra e de quem veio', () => {
     expect(t.toast.error).not.toHaveBeenCalled();
   });
 
+  it('insólita que a raça dá diz a raça, não o Mestre', async () => {
+    const t = await montar({
+      configs: [config(1, 'Dom Divino', { tipoVantagem: 'INSOLITUS' })],
+      compradas: [comprada(1, 'Dom Divino', { origem: 'SISTEMA', custoPago: 0 })],
+      daRaca: [1],
+    });
+    await t.clicar(/Minhas/);
+
+    expect(t.texto()).toContain('· da raça Atlas');
+    expect(t.texto()).not.toContain('Dado pelo Mestre');
+  });
+
   it('lê uma vez, calado, e nada sem vantagem de SISTEMA', async () => {
     const sem = await montar({ compradas: [comprada(1, 'Combate Ofensivo', { origem: 'JOGADOR' })] });
     expect(sem.doadores.listRacaVantagensPreDefinidas).not.toHaveBeenCalled();

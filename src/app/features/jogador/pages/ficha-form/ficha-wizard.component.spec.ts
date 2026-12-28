@@ -2505,3 +2505,189 @@ describe('Criação: exigência recusada se conserta no passo das Aptidões', ()
     c.avancar(); TestBed.tick(); expect(c.passo()).toBe(4); expect(gravado).toEqual({ 9: 0, 8: 1 });
   });
 });
+
+describe('editar personagem já criado (FE-211)', () => {
+  beforeEach(() => sessionStorage.clear());
+
+  const editar = (o: Opcoes = {}) => montar({ id: '7', ...o, ficha: { status: 'ATIVA', ...o.ficha } });
+  const mudarNome = (t: ReturnType<typeof montar>, nome = 'Bia') =>
+    t.c.formPasso1.update((f) => ({ ...f, nome }));
+  const emQuem = (o: Opcoes = {}) => editar({ query: { passo: '1' }, ...o });
+  const mais = (t: ReturnType<typeof montar>) => t.c.mais().map((a) => a.rotulo);
+
+  it('falta de escolha no kit não trava o "Salvar alterações"', () => {
+    const t = editar({ api: { getKitInicial: vi.fn(() => of(kitDeGuerreiro({ editavel: false }))) } });
+    t.c.irPara(5);
+
+    expect(t.c.principal().desabilitada).toBeUndefined();
+  });
+
+  it.each([
+    [false, '/jogador/fichas'],
+    [true, '/mestre/fichas'],
+  ])('sem o passo Equipamentos, abre a Mochila da ficha (mestre %s)', (mestre, area) => {
+    const t = editar({ mestre });
+
+    t.c.abrirMochila();
+
+    expect(t.navegar).toHaveBeenCalledWith([area, 7], { queryParams: { aba: 'mochila' } });
+  });
+
+  it('"Mais" oferece "Salvar" e "Sair", sem "continuar depois"', () => {
+    const t = emQuem();
+
+    expect(mais(t)).toContain('Salvar');
+    expect(mais(t)).toContain('Sair');
+    expect(mais(t)).not.toContain('Sair e continuar depois');
+  });
+
+  it('em rascunho nada muda: sem "Salvar" e com "Sair e continuar depois"', () => {
+    const t = montar({ id: '7' });
+
+    expect(mais(t)).not.toContain('Salvar');
+    expect(mais(t)).toContain('Sair e continuar depois');
+  });
+
+  it('"Salvar" no passo 1 grava o nome, avisa e fica no passo', () => {
+    const t = emQuem();
+    mudarNome(t);
+
+    t.c.salvar();
+
+    expect(t.api.updateFicha).toHaveBeenCalledWith(7, expect.objectContaining({ nome: 'Bia' }));
+    expect(t.toast.success).toHaveBeenCalledWith('Alterações salvas.');
+    expect(t.c.passo()).toBe(1);
+  });
+
+  it('"Salvar" sem mudança não grava nem diz que salvou', () => {
+    const t = emQuem();
+
+    t.c.salvar();
+
+    expect(t.api.updateFicha).not.toHaveBeenCalled();
+    expect(t.toast.success).not.toHaveBeenCalled();
+    expect(t.toast.info).toHaveBeenCalledWith('Nada para salvar.');
+  });
+
+  it('"Salvar" sem nome não grava e mostra o campo', () => {
+    const t = emQuem();
+    mudarNome(t, '');
+
+    t.c.salvar();
+
+    expect(t.api.updateFicha).not.toHaveBeenCalled();
+    expect(t.toast.success).not.toHaveBeenCalled();
+    expect(t.c.mostrarErros()).toBe(true);
+  });
+
+  it('"Próximo" com mudança grava e diz que gravou', () => {
+    const t = emQuem();
+    mudarNome(t);
+
+    t.c.avancar();
+
+    expect(t.c.passo()).toBe(2);
+    expect(t.toast.success).toHaveBeenCalledWith('Alterações salvas.');
+  });
+
+  it('"Próximo" sem mudança não avisa nada', () => {
+    const t = emQuem();
+
+    t.c.avancar();
+
+    expect(t.c.passo()).toBe(2);
+    expect(t.toast.success).not.toHaveBeenCalled();
+  });
+
+  const mudarAtributo = (t: ReturnType<typeof montar>) =>
+    t.c.atributos.itens.update((l) => l.map((a, i) => (i === 0 ? { ...a, base: 1 } : a)));
+
+  it('"Voltar" com mudança pergunta antes e não grava', () => {
+    const t = editar();
+    mudarAtributo(t);
+
+    t.c.voltar();
+
+    expect(t.c.confirmacao()).toBeTruthy();
+    expect(t.c.perguntaDeEdicao()).toBe('voltar');
+    expect(t.c.passo()).toBe(2);
+    expect(t.api.atualizarAtributos).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['salvar', 1, 1, 1],
+    ['descartar', 1, 0, 3],
+    ['continuar', 2, 0, 1],
+  ] as const)('respondendo "%s" ao voltar', (resposta, passo, gravacoes, base) => {
+    const t = editar();
+    mudarAtributo(t);
+    t.c.voltar();
+
+    t.c.responderEdicao(resposta);
+
+    expect(t.c.confirmacao()).toBeNull();
+    expect(t.c.passo()).toBe(passo);
+    expect(t.api.atualizarAtributos).toHaveBeenCalledTimes(gravacoes);
+    expect(t.c.atributos.itens()[0].base).toBe(base);
+  });
+
+  it('descartar devolve o nome gravado', async () => {
+    const t = emQuem();
+    mudarNome(t);
+
+    const saida = t.c.podeSair();
+    t.c.responderEdicao('descartar');
+
+    expect(await saida).toBe(true);
+    expect(t.c.formPasso1().nome).toBe('Aria');
+    expect(t.api.updateFicha).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['salvar', true, 1],
+    ['descartar', true, 0],
+    ['continuar', false, 0],
+  ] as const)('sair com mudança pergunta; "%s"', async (resposta, sai, gravacoes) => {
+    const t = emQuem();
+    mudarNome(t);
+
+    const saida = t.c.podeSair();
+    expect(t.c.perguntaDeEdicao()).toBe('sair');
+    expect(t.api.updateFicha).not.toHaveBeenCalled();
+    t.c.responderEdicao(resposta);
+
+    expect(await saida).toBe(sai);
+    expect(t.api.updateFicha).toHaveBeenCalledTimes(gravacoes);
+  });
+
+  it('sair sem mudança não pergunta', () => {
+    const t = emQuem();
+
+    expect(t.c.podeSair()).toBe(true);
+    expect(t.c.confirmacao()).toBeNull();
+  });
+
+  it('o "voltar" do navegador para um passo anterior também pergunta', () => {
+    const t = editar();
+    mudarAtributo(t);
+
+    t.c['aoNavegarNoHistorico']('/jogador/fichas/criar?fichaId=7&passo=1');
+
+    expect(t.c.perguntaDeEdicao()).toBe('voltar');
+    expect(t.c.passo()).toBe(2);
+    expect(t.api.atualizarAtributos).not.toHaveBeenCalled();
+    t.c.responderEdicao('descartar');
+    expect(t.c.passo()).toBe(1);
+  });
+
+  it('fechar a pergunta no "X" é continuar aqui', async () => {
+    const t = emQuem();
+    mudarNome(t);
+
+    const saida = t.c.podeSair();
+    t.c.responder(false);
+
+    expect(await saida).toBe(false);
+    expect(t.c.formPasso1().nome).toBe('Bia');
+  });
+});
