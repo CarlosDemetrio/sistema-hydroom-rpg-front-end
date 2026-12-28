@@ -24,13 +24,15 @@ import { TelaDaMesaComponent } from './tela-da-mesa.component';
   `,
   template: `
     @if (visivel()) {
-      <div class="linha flex align-items-center flex-wrap gap-2 px-3 py-1 border-bottom-1 surface-border">
+      <div class="linha flex align-items-center flex-wrap gap-2 px-2 py-1 border-bottom-1 surface-border">
         <!-- sempre na tela, para o leitor ouvir quando a chamada chega sem perder o foco -->
-        <span role="status" [class.flex-1]="!!chamada()" style="min-width: 12rem" [class.p-hidden-accessible]="!chamada()">
+        <!-- numa linha só; sem espaço ao lado, os botões descem e o nome do teste fica inteiro -->
+        <span role="status" class="flex" [class.px-2]="!!chamada()" [class.p-hidden-accessible]="!chamada()"
+          [style.flex]="chamada() ? '1 1 18rem' : null" style="min-width: 0">
           @if (chamada(); as c) {
-            <strong>O Mestre chamou: {{ c.titulo }}</strong>
+            <strong class="corta">O Mestre chamou: {{ c.titulo }}</strong>
             @if (outras()) {
-              <span class="text-color-secondary"> mais {{ outras() }}</span>
+              <span class="flex-none ml-1 text-color-secondary">&ngsp;mais {{ outras() }}</span>
             }
           }
         </span>
@@ -40,13 +42,13 @@ import { TelaDaMesaComponent } from './tela-da-mesa.component';
             <button pButton type="button" (click)="rolar(c)">Rolar</button>
           </div>
         } @else if (!store.estado()) {
-          <span class="flex-1 corta">Não foi possível ler a mesa</span>
+          <span class="flex-1 px-2 corta">Não foi possível ler a mesa</span>
           <button pButton type="button" severity="secondary" [outlined]="true" (click)="store.reler()">Tentar de novo</button>
         } @else if (store.estado()!.entrei === false) {
-          <span class="flex-1 corta">O Mestre abriu a mesa online</span>
+          <span class="flex-1 px-2 corta">O Mestre abriu a mesa online</span>
           <button pButton type="button" (click)="entrar()">Entrar</button>
         } @else {
-          <button pButton type="button" severity="secondary" [text]="true" class="flex-1 justify-content-between gap-2 px-0"
+          <button pButton type="button" severity="secondary" [text]="true" class="flex-1 justify-content-between gap-2 px-2"
             style="min-width: 0" (click)="tela.set(true)">
             <span class="corta">{{ resumoDaMesa() }}</span> <span aria-hidden="true">›</span>
           </button>
