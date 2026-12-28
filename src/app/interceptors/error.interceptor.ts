@@ -31,6 +31,26 @@ const ESPERA_DA_TELA_MS = 1500;
 const telaJaDiz = () => [...document.querySelectorAll('button')].some(
   (b) => /^Tentar (novamente|de novo)$/.test(b.textContent?.trim() ?? '') && (b.checkVisibility?.() ?? true));
 
+/**
+ * No atributo e na aptidão o servidor diz "Faltam 4 pontos" quando se gastou 4 além do total, e a
+ * pessoa entende que precisa pôr mais. Vantagem fica de fora: ali falta saldo mesmo.
+ */
+function pontosARetirar(error: HttpErrorResponse): HttpErrorResponse {
+  const message: unknown = error.error?.message;
+  const trocada = typeof message === 'string'
+    ? message.replace(/^Faltam? (\d+ pontos? de (?:atributo|aptidão)\.)$/, 'Retire $1')
+    : message;
+  return comMensagem(error, trocada);
+}
+
+function comMensagem(error: HttpErrorResponse, message: unknown): HttpErrorResponse {
+  if (message === error.error?.message) return error;
+  const { headers, status, statusText, url } = error;
+  return new HttpErrorResponse({
+    error: { ...error.error, message }, headers, status, statusText, url: url ?? undefined,
+  });
+}
+
 /** "Ficha não encontrada: 64" → sem o número, que não diz nada a quem lê. */
 function semNumeroInterno(error: HttpErrorResponse): HttpErrorResponse {
   const message: unknown = error.error?.message;
@@ -40,11 +60,7 @@ function semNumeroInterno(error: HttpErrorResponse): HttpErrorResponse {
       .replace(/ com ID \d+(?= não encontrad)/, '')
       .replace(/(não encontrada) para ficha \d+ e dado(?: de prospecção)? \d+$/, '$1')
     : message;
-  if (limpa === message) return error;
-  const { headers, status, statusText, url } = error;
-  return new HttpErrorResponse({
-    error: { ...error.error, message: limpa }, headers, status, statusText, url: url ?? undefined,
-  });
+  return comMensagem(error, limpa);
 }
 
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
@@ -68,7 +84,8 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
     }),
     catchError((original: HttpErrorResponse) => {
       // Antes de tudo: também quem mostra o erro na própria tela lê a mensagem limpa
-      const error = original.status === 404 ? semNumeroInterno(original) : original;
+      const error = original.status === 404 ? semNumeroInterno(original)
+        : original.status === 422 ? pontosARetirar(original) : original;
       if (error.status === 404 && req.method !== 'GET') injector.get(AcessoNegadoService).naoAchado();
       // Ação recusada: o Mestre pode ter desligado a parte agora
       if (error.status === 422) injector.get(PartesJogoService).relerLidas();
