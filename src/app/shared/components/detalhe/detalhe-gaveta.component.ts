@@ -1,8 +1,9 @@
 import {
-  ChangeDetectionStrategy, Component, DOCUMENT, ElementRef, afterRenderEffect, computed, effect, inject, input,
-  linkedSignal, output, signal, untracked, viewChild,
+  ChangeDetectionStrategy, Component, DOCUMENT, ElementRef, Injector, afterRenderEffect, computed, effect, inject,
+  input, linkedSignal, output, signal, untracked, viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { Router } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
 import { DadosRegras } from '@core/services/regras/regras-jogo.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
@@ -17,6 +18,7 @@ import { MoedaConfig } from '@core/models/moeda-config.model';
 import { GAVETA } from '@shared/gaveta/gaveta';
 import { passosNoVoltar } from '@shared/voltar-fecha/passos-no-voltar';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { VoltarFechaService } from '@shared/voltar-fecha/voltar-fecha.service';
 import { AberturaDoDetalhe } from './abertura-automatica';
 import { TelaCelular } from '../barra-acoes/tela-celular.service';
 import { DetalheConteudoComponent } from './detalhe-conteudo.component';
@@ -74,6 +76,12 @@ const MONTADORES: Partial<Record<TipoDetalhe, Montador>> = {
   genero: (r) => detalheSimples(r),
   indole: (r) => detalheSimples(r),
   presenca: (r) => detalheSimples(r),
+};
+
+/** A tela de Configurações de cada tipo que é alvo de ligação */
+const CADASTRO: Partial<Record<TipoDetalhe, string>> = {
+  vantagem: 'vantagens', badalar: 'badalares', raca: 'racas', classe: 'classes', aptidao: 'aptidoes',
+  tipoAptidao: 'tipos-aptidao', item: 'itens', habilidade: 'habilidades',
 };
 
 /** O que o registro não traz e é pedido à parte */
@@ -202,7 +210,10 @@ function registroDe(dados: DadosRegras | null, { tipo, id }: Ligacao): { id: num
     </ng-template>
 
     <ng-template #rodape>
-      @if (!pilha().length && aberta()) {
+      @if (pilha().length && podeEditar()) {
+        <p-button label="Editar" icon="pi pi-pencil" severity="secondary" [outlined]="true" [fluid]="true"
+          (onClick)="editarLigacao($event)" />
+      } @else if (!pilha().length && aberta()) {
         <div class="flex align-items-center gap-2 w-full">
           <p-button icon="pi pi-angle-left" severity="secondary" [text]="true" [rounded]="true" ariaLabel="Anterior"
             [disabled]="indice() === 0" (onClick)="passo(-1)" />
@@ -235,6 +246,9 @@ export class DetalheGavetaComponent {
   /** Quem lê é jogador: o que só o Mestre sabe fica sem nome */
   jogador = input(false);
 
+  /** Para a tela com edição aberta perguntar antes de se sair dela */
+  antesDeIr = input<(ir: () => void) => void>((ir) => ir());
+
   indiceMudou = output<number>();
   editar = output<any>();
   fechou = output<void>();
@@ -245,6 +259,7 @@ export class DetalheGavetaComponent {
   private readonly document = inject(DOCUMENT);
   private readonly fonte = inject(FonteDetalheService);
   private readonly partes = inject(PartesJogoService);
+  private readonly injector = inject(Injector);
 
   private readonly idDaLinha = computed<number | null>(() => {
     const indice = this.indice();
@@ -449,9 +464,25 @@ export class DetalheGavetaComponent {
     this.tentativa.update((n) => n + 1);
   }
 
+  /** O da própria lista abre aqui mesmo; o de outro cadastro, na tela dele */
+  protected editarLigacao(evento: Event): void {
+    const ligado = this.registro() as { id: number; nome: string };
+    const tipo = this.tipoAtual();
+    const daLista = !this.sobreposta() && tipo === this.tipo() && this.itens().find((i) => i.id === ligado.id);
+    if (daLista) {
+      this.pedirEdicao(evento, daLista);
+      return;
+    }
+    const voltar = this.injector.get(VoltarFechaService);
+    const router = this.injector.get(Router);
+    this.antesDeIr()(() => {
+      voltar.fecharTudo();
+      voltar.depois(() => void router.navigate(['/mestre/config', CADASTRO[tipo]], { queryParams: { busca: ligado.nome } }));
+    });
+  }
+
   /** A gaveta fecha antes, para o diálogo não abrir por cima; o painel ao lado fica */
-  protected pedirEdicao(evento?: Event): void {
-    const registro = this.raiz();
+  protected pedirEdicao(evento?: Event, registro = this.raiz()): void {
     if (this.aoLado()) {
       this.botaoEditar = (evento?.target as Element | undefined)?.closest('button') ?? null;
       this.painel = this.botaoEditar?.closest('aside') ?? null;
