@@ -221,383 +221,386 @@ const ALVOS_DE_AJUSTE = ['ATRIBUTO', 'APTIDAO', 'BONUS', 'VIDA', 'ESSENCIA', 'AM
       <div class="px-3">
         <app-aviso-mudou-fora [visivel]="deFora.pendente()" (atualizar)="deFora.atualizar()" />
       </div>
-      @if (comMesa() || mesaEmUso()) {
-        @defer (on immediate) {
-          <app-mesa-na-ficha [jogoId]="ficha()!.jogoId" [fichaId]="ficha()!.id" [resumo]="resumo()!"
-            (emUso)="mesaEmUso.set($event)" (faixa)="faixaDaMesa.set($event)" />
-        }
-      }
-      <app-ficha-header
-        [ficha]="ficha()!"
-        [resumo]="resumoDoCabecalho()!"
-        [mostrarVida]="abaAtiva() !== 'sessao' && !somenteResumo()"
-        [podeEditar]="podeEditar()"
-        [podeDeletar]="podeDeletar()"
-        [podeDuplicar]="podeDuplicar()"
-        [mostrarBotaoVisibilidade]="mostrarPainelNpc() && !tela.painelAoLado()"
-        [podeResetar]="podeResetar()"
-        [podeConcederXp]="isMestre()"
-        [xpProprio]="xpProprio()"
-        [podeMarcar]="podeMarcar()"
-        [resetando]="resetando()"
-        [area]="area()"
-        [animandoLevelUp]="fichaHeaderAnimando()"
-        (voltarClick)="voltar()"
-        (gloriaClick)="gloriaDe.set(ficha()!.id)"
-        (vidaClick)="onTabChange('sessao')"
-        (editarClick)="irParaEdicao()"
-        [podeReabrir]="podeReabrir()"
-        (reabrirClick)="abrirReabertura()"
-        (deletarClick)="abrirConfirmacaoDeletar()"
-        (duplicarClick)="abrirDuplicar()"
-        [podeCriarCompanheiro]="podeCriarCompanheiro()"
-        (novoCompanheiroClick)="dialogoCompanheiro.set('novo')"
-        (visibilidadeClick)="drawerVisibilidadeAberto.set(true)"
-        (tagsClick)="dialogTagsAberto.set(true)"
-        [emCena]="emCena()"
-        (cenaClick)="alternarCena()"
-        (resetarClick)="abrirConfirmacaoReset()"
-        (concederXpClick)="dialogXpVisivel.set(true)"
-        (renascimentoClick)="dialogEtapaVisivel.set(true)"
-        [atoDesfazivel]="atoDesfazivel()"
-        (renascerClick)="dialogRenascerVisivel.set(true)"
-        (desfazerClick)="atoADesfazer.set(atoDesfazivel())"
-        (marcarClick)="abrirConfirmacaoStatus($event)"
-      />
-
-      @if (gloriaDe() === ficha()!.id) {
-        <app-ficha-ajustes [painelGloria]="true" [fichaId]="ficha()!.id" [isMestre]="isMestre()" [alvos]="alvosAjuste()!"
-          [encerrada]="ficha()!.status === 'MORTA' || ficha()!.status === 'ABANDONADA'"
-          [gloria]="resumo()!.gloria ?? null" [etapa]="resumo()!.renascimento ?? null" [recarregar]="estadoMudou()"
-          (ajustesAlterados)="aoMudarEstado()" (painelFechado)="gloriaDe.set(null)" />
-      }
-
       @if (ajusteAberto(); as pedido) {
         <app-ficha-ajustes [pedido]="pedido" [fichaId]="pedido.fichaId" [isMestre]="true" [alvos]="alvosAjuste()!"
           [gloria]="resumo()!.gloria ?? null" [etapa]="resumo()!.renascimento ?? null" [companheiro]="companheiro()"
           (ajustesAlterados)="aoAjustarPeloDetalhe()" (painelFechado)="aoFecharAjuste()" />
       }
 
-      <div class="corpo" [class.corpo--com-painel]="mostrarPainelNpc()"
-        [style.--faixa-topo]="faixaDaMesa() && !tela.celular() ? '56px' : null">
-        <div class="min-w-0">
-          @if (ficha()!.status === 'RASCUNHO' && !somenteResumo()) {
-            <div class="faixa-estado">
-              <p-message severity="warn" icon="pi pi-pencil">Rascunho: falta finalizar a criação do personagem.</p-message>
-              <app-ajuda chave="ficha.status" />
-              @if (podeEditar() && !tela.celular()) {
-                <p-button label="Continuar no assistente" (onClick)="continuarNoAssistente()" />
-              }
-            </div>
-          } @else if (ficha()!.status === 'MORTA' || ficha()!.status === 'ABANDONADA') {
-            <div class="faixa-estado">
-              <p-message severity="secondary" icon="pi pi-info-circle">
-                Este personagem está marcado como {{ ficha()!.status === 'MORTA' ? 'morto' : 'abandonado' }}.
-              </p-message>
-            </div>
+      <div class="ficha-e-mesa" [class.lado-a-lado]="mesaAoLado()">
+        @if (comMesa() || mesaEmUso()) {
+          @defer (on immediate) {
+            <app-mesa-na-ficha [jogoId]="ficha()!.jogoId" [fichaId]="ficha()!.id" [resumo]="resumo()!" [aba]="nomeDaAba()"
+              (emUso)="mesaEmUso.set($event)" (faixa)="faixaDaMesa.set($event)"
+              (aoLado)="mesaAoLado.set($event)" />
           }
+        }
+        <app-ficha-header
+          [ficha]="ficha()!"
+          [resumo]="resumoDoCabecalho()!"
+          [mostrarVida]="abaAtiva() !== 'sessao' && !somenteResumo()"
+          [podeEditar]="podeEditar()"
+          [podeDeletar]="podeDeletar()"
+          [podeDuplicar]="podeDuplicar()"
+          [mostrarBotaoVisibilidade]="mostrarPainelNpc() && !tela.painelAoLado()"
+          [podeResetar]="podeResetar()"
+          [podeConcederXp]="isMestre()"
+          [xpProprio]="xpProprio()"
+          [podeMarcar]="podeMarcar()"
+          [resetando]="resetando()"
+          [area]="area()"
+          [animandoLevelUp]="fichaHeaderAnimando()"
+          (voltarClick)="voltar()"
+          (gloriaClick)="gloriaDe.set(ficha()!.id)"
+          (vidaClick)="onTabChange('sessao')"
+          (editarClick)="irParaEdicao()"
+          [podeReabrir]="podeReabrir()"
+          (reabrirClick)="abrirReabertura()"
+          (deletarClick)="abrirConfirmacaoDeletar()"
+          (duplicarClick)="abrirDuplicar()"
+          [podeCriarCompanheiro]="podeCriarCompanheiro()"
+          (novoCompanheiroClick)="dialogoCompanheiro.set('novo')"
+          (visibilidadeClick)="drawerVisibilidadeAberto.set(true)"
+          (tagsClick)="dialogTagsAberto.set(true)"
+          [emCena]="emCena()"
+          (cenaClick)="alternarCena()"
+          (resetarClick)="abrirConfirmacaoReset()"
+          (concederXpClick)="dialogXpVisivel.set(true)"
+          (renascimentoClick)="dialogEtapaVisivel.set(true)"
+          [atoDesfazivel]="atoDesfazivel()"
+          (renascerClick)="dialogRenascerVisivel.set(true)"
+          (desfazerClick)="atoADesfazer.set(atoDesfazivel())"
+          (marcarClick)="abrirConfirmacaoStatus($event)"
+        />
 
-          @if (somenteResumo()) {
-            <app-minha-influencia [fichaId]="ficha()!.id" [jogoId]="ficha()!.jogoId" />
-            <app-ficha-resumo-tab [resumo]="resumo()!" [ficha]="ficha()" [isMestre]="false" [recarregar]="estadoMudou()"
-              (tituloMudou)="aoMudarTitulo($event)" />
-          } @else {
-            <p-tabs class="abas" [class.abas--embaixo]="abasEmbaixo()" [lazy]="true"
-              [value]="abaAtiva()" (valueChange)="onTabChange($event)">
-              <p-tablist>
-                @for (aba of abas; track aba.id) {
-                  <p-tab [value]="aba.id">
-                    <i [class]="aba.icone" aria-hidden="true"></i>
-                    <span>{{ aba.rotulo }}</span>
-                    @if (aba.id === 'diario' && avisosDoMural()) {
-                      <span class="ponto-novo" aria-hidden="true"></span>
-                      <span class="p-hidden-accessible">, {{ rotuloDoMural(avisosDoMural()) }} no mural</span>
-                    }
-                  </p-tab>
+        @if (gloriaDe() === ficha()!.id) {
+          <app-ficha-ajustes [painelGloria]="true" [fichaId]="ficha()!.id" [isMestre]="isMestre()" [alvos]="alvosAjuste()!"
+            [encerrada]="ficha()!.status === 'MORTA' || ficha()!.status === 'ABANDONADA'"
+            [gloria]="resumo()!.gloria ?? null" [etapa]="resumo()!.renascimento ?? null" [recarregar]="estadoMudou()"
+            (ajustesAlterados)="aoMudarEstado()" (painelFechado)="gloriaDe.set(null)" />
+        }
+
+        <div class="corpo" [class.corpo--com-painel]="mostrarPainelNpc()"
+          [style.--faixa-topo]="faixaDaMesa() && !tela.celular() ? '56px' : null">
+          <div class="min-w-0">
+            @if (ficha()!.status === 'RASCUNHO' && !somenteResumo()) {
+              <div class="faixa-estado">
+                <p-message severity="warn" icon="pi pi-pencil">Rascunho: falta finalizar a criação do personagem.</p-message>
+                <app-ajuda chave="ficha.status" />
+                @if (podeEditar() && !tela.celular()) {
+                  <p-button label="Continuar no assistente" (onClick)="continuarNoAssistente()" />
                 }
-              </p-tablist>
+              </div>
+            } @else if (ficha()!.status === 'MORTA' || ficha()!.status === 'ABANDONADA') {
+              <div class="faixa-estado">
+                <p-message severity="secondary" icon="pi pi-info-circle">
+                  Este personagem está marcado como {{ ficha()!.status === 'MORTA' ? 'morto' : 'abandonado' }}.
+                </p-message>
+              </div>
+            }
 
-              <p-tabpanels>
-                <p-tabpanel value="sessao" class="px-3">
-                  <ng-template #content>
-                    @for (g of [geracao()]; track g) {
-                      @if (visitadas().has('sessao')) {
-                        <app-ficha-sessao-tab
-                          [comLigacao]="comLigacao()"
-                          [fichaId]="fichaId()!"
-                          [jogoId]="ficha()!.jogoId"
-                          [resumo]="resumo()!"
-                          [isMestre]="isMestre()"
-                          [companheiro]="companheiro()"
-                          [ativa]="abaAtiva() === 'sessao'"
-                          (estadoAlterado)="aoMudarEstado()"
-                        />
-                        @if (comProspeccao()) {
-                          @defer (on immediate) {
-                            <app-prospeccao [fichaId]="fichaId()!" [jogoId]="ficha()!.jogoId"
-                              [isMestre]="isMestre()" [recarregar]="estadoMudou()" [nome]="ficha()!.nome"
-                              [renascimento]="resumo()!.renascimento ?? null" [status]="ficha()!.status"
-                              [companheiro]="!!ficha()!.donoFichaId" />
-                          } @placeholder {
-                            <p-skeleton height="4rem" />
+            @if (somenteResumo()) {
+              <app-minha-influencia [fichaId]="ficha()!.id" [jogoId]="ficha()!.jogoId" />
+              <app-ficha-resumo-tab [resumo]="resumo()!" [ficha]="ficha()" [isMestre]="false" [recarregar]="estadoMudou()"
+                (tituloMudou)="aoMudarTitulo($event)" />
+            } @else {
+              <p-tabs class="abas" [class.abas--embaixo]="abasEmbaixo()" [lazy]="true"
+                [value]="abaAtiva()" (valueChange)="onTabChange($event)">
+                <p-tablist (click)="mesaOnline()?.voltarAFicha()">
+                  @for (aba of abas; track aba.id) {
+                    <p-tab [value]="aba.id">
+                      <i [class]="aba.icone" aria-hidden="true"></i>
+                      <span>{{ aba.rotulo }}</span>
+                      @if (aba.id === 'diario' && avisosDoMural()) {
+                        <span class="ponto-novo" aria-hidden="true"></span>
+                        <span class="p-hidden-accessible">, {{ rotuloDoMural(avisosDoMural()) }} no mural</span>
+                      }
+                    </p-tab>
+                  }
+                </p-tablist>
+
+                <p-tabpanels>
+                  <p-tabpanel value="sessao" class="px-3">
+                    <ng-template #content>
+                      @for (g of [geracao()]; track g) {
+                        @if (visitadas().has('sessao')) {
+                          <app-ficha-sessao-tab
+                            [comLigacao]="comLigacao()"
+                            [fichaId]="fichaId()!"
+                            [jogoId]="ficha()!.jogoId"
+                            [resumo]="resumo()!"
+                            [isMestre]="isMestre()"
+                            [companheiro]="companheiro()"
+                            [ativa]="abaAtiva() === 'sessao'"
+                            (estadoAlterado)="aoMudarEstado()"
+                          />
+                          @if (comProspeccao()) {
+                            @defer (on immediate) {
+                              <app-prospeccao [fichaId]="fichaId()!" [jogoId]="ficha()!.jogoId"
+                                [isMestre]="isMestre()" [recarregar]="estadoMudou()" [nome]="ficha()!.nome"
+                                [renascimento]="resumo()!.renascimento ?? null" [status]="ficha()!.status"
+                                [companheiro]="!!ficha()!.donoFichaId" />
+                            } @placeholder {
+                              <p-skeleton height="4rem" />
+                            }
                           }
                         }
                       }
-                    }
-                  </ng-template>
-                </p-tabpanel>
+                    </ng-template>
+                  </p-tabpanel>
 
-                <p-tabpanel value="ficha">
-                  <ng-template #content>
-                    @if (visitadas().has('ficha')) {
-                      @if (numerosSoDoMestre()) {
-                        <p class="m-0 px-3 pt-3 text-sm text-color-secondary">Os números do companheiro são do Mestre.</p>
-                      }
-                      @if (mostrarAvisoDePontos()) {
-                        <div class="faixa-estado">
-                          <p-message severity="warn" icon="pi pi-exclamation-triangle">{{ textoDosPontos() }}</p-message>
-                          <app-ajuda chave="ficha.pontos" [valores]="valoresPontos()" />
-                          @if (!tela.celular()) {
-                            <p-button [label]="rotuloDoBotao()" (onClick)="levelUpDialogVisivel.set(true)" />
-                          }
-                        </div>
-                      }
-                      @if (avisoDeHabilidade(); as aviso) {
-                        <div class="faixa-estado">
-                          <p-message severity="info" icon="pi pi-bolt">{{ aviso }}</p-message>
-                          <p-button label="Ver habilidades" severity="secondary" [outlined]="true" (onClick)="verHabilidades()" />
-                        </div>
-                      }
-                      <div #topoDaFicha></div>
-                      <ng-template #seletorDeParte>
-                        <div class="seletor-parte px-3 pt-3" [class.seletor-preso]="tela.celular()">
-                          <p-selectbutton
-                            [options]="opcoesDeParte()" optionLabel="rotulo" optionValue="id"
-                            [allowEmpty]="false" [fluid]="true" ariaLabel="Parte da ficha"
-                            [ngModel]="parteAberta()" (ngModelChange)="trocarParte($event)"
-                          />
-                        </div>
-                      </ng-template>
-                      @if (!emColunas()) {
-                        <ng-container [ngTemplateOutlet]="seletorDeParte" />
-                      }
-                      <div [class.colunas]="emColunas()">
-                        <!-- parte já aberta fica montada e só some: trocar não repete pedidos -->
-                        @if (emColunas() || partesVistas().has('numeros')) {
-                          <div class="min-w-0 parte-numeros" [hidden]="!emColunas() && parteAberta() !== 'numeros'">
-                            <app-ficha-resumo-tab
-                              [comLigacao]="comLigacao()"
-                              parte="numeros"
-                              [resumo]="resumo()!"
-                              [ficha]="ficha()"
-                              [isMestre]="isMestre()"
-                              [avisarExcesso]="!mostrarAvisoDePontos()"
-                              [recarregar]="estadoMudou()"
-                            />
-                            @if (loadingAtributos()) {
-                              <div class="p-3"><p-skeleton height="10rem" /></div>
-                            } @else if (erroAtributos() && !atributos().length) {
-                              <div role="alert" class="p-3">
-                                <app-empty-state icon="pi pi-exclamation-circle" message="Não foi possível carregar os atributos"
-                                  description="Confira sua conexão." actionLabel="Tentar novamente" (action)="carregarListas(fichaId()!)" />
-                              </div>
-                            } @else {
-                              @if (ehNpcDoMestre()) {
-                                <app-pontos-npc class="block px-3 pt-3" [semLimite]="semLimite()" [salvando]="mudandoLimite()"
-                                  [nivel]="ficha()!.nivel" [companheiro]="companheiro()" [linhas]="aMais()"
-                                  [bonusAMais]="resumo()!.pontos?.bonusAMais ?? []" (semLimiteMudou)="mudarLimite($event)" />
-                              }
-                              <app-ficha-atributos-tab
-                                [comLigacao]="comLigacao()"
-                                [isMestre]="isMestre()"
-                                [atributos]="atributos()"
-                                [origens]="resumo()!.origens?.atributos"
-                                [limitadorAtributo]="tetoDeAtributo()"
-                                [pontosAtributoTotal]="pontosAtributo().total"
-                                [pontosAtributoUsados]="pontosAtributo().usados"
-                                [semLimite]="semLimite()"
-                              />
+                  <p-tabpanel value="ficha">
+                    <ng-template #content>
+                      @if (visitadas().has('ficha')) {
+                        @if (numerosSoDoMestre()) {
+                          <p class="m-0 px-3 pt-3 text-sm text-color-secondary">Os números do companheiro são do Mestre.</p>
+                        }
+                        @if (mostrarAvisoDePontos()) {
+                          <div class="faixa-estado">
+                            <p-message severity="warn" icon="pi pi-exclamation-triangle">{{ textoDosPontos() }}</p-message>
+                            <app-ajuda chave="ficha.pontos" [valores]="valoresPontos()" />
+                            @if (!tela.celular()) {
+                              <p-button [label]="rotuloDoBotao()" (onClick)="levelUpDialogVisivel.set(true)" />
                             }
                           </div>
                         }
-                        <div class="min-w-0" [hidden]="parteAberta() === 'numeros'">
-                          @if (emColunas() && comAptidoes()) {
-                            <ng-container [ngTemplateOutlet]="seletorDeParte" />
-                          }
-                          @if (comAptidoes() && partesVistas().has('aptidoes')) {
-                            <div class="parte-aptidoes" [hidden]="parteAberta() !== 'aptidoes'">
-                              @if (loadingAptidoes()) {
-                                <div class="p-3"><p-skeleton height="10rem" /></div>
-                              } @else if (erroAptidoes() && !aptidoes().length) {
-                                <div role="alert" class="p-3">
-                                  <app-empty-state icon="pi pi-exclamation-circle" message="Não foi possível carregar as aptidões"
-                                    description="Confira sua conexão." actionLabel="Tentar novamente" (action)="carregarListas(fichaId()!)" />
-                                </div>
-                              } @else {
-                                <app-ficha-aptidoes-tab
-                                  [comLigacao]="comLigacao()"
-                                  [aptidoes]="aptidoes()"
-                                  [origens]="resumo()?.origens?.aptidoes"
-                                  [jogoId]="ficha()!.jogoId"
-                                  [daFicha]="daFicha()"
-                                  [fichaId]="fichaId()!"
-                                  [isMestre]="isMestre()"
-                                  [podeDarSorte]="isMestre() && ficha()!.status !== 'MORTA' && ficha()!.status !== 'ABANDONADA'"
-                                  (aptidoesAlteradas)="aoMudarNumeros()"
-                                />
-                              }
-                            </div>
-                          }
-                          @if (partesVistas().has('personagem')) {
-                            <div class="parte-personagem" [hidden]="parteAberta() !== 'personagem'">
-                              @if (!isMestre()) {
-                                <app-minha-influencia [fichaId]="ficha()!.id" [jogoId]="ficha()!.jogoId" />
-                              }
+                        @if (avisoDeHabilidade(); as aviso) {
+                          <div class="faixa-estado">
+                            <p-message severity="info" icon="pi pi-bolt">{{ aviso }}</p-message>
+                            <p-button label="Ver habilidades" severity="secondary" [outlined]="true" (onClick)="verHabilidades()" />
+                          </div>
+                        }
+                        <div #topoDaFicha></div>
+                        <ng-template #seletorDeParte>
+                          <div class="seletor-parte px-3 pt-3" [class.seletor-preso]="tela.celular()">
+                            <p-selectbutton
+                              [options]="opcoesDeParte()" optionLabel="rotulo" optionValue="id"
+                              [allowEmpty]="false" [fluid]="true" ariaLabel="Parte da ficha"
+                              [ngModel]="parteAberta()" (ngModelChange)="trocarParte($event)"
+                            />
+                          </div>
+                        </ng-template>
+                        @if (!emColunas()) {
+                          <ng-container [ngTemplateOutlet]="seletorDeParte" />
+                        }
+                        <div [class.colunas]="emColunas()">
+                          <!-- parte já aberta fica montada e só some: trocar não repete pedidos -->
+                          @if (emColunas() || partesVistas().has('numeros')) {
+                            <div class="min-w-0 parte-numeros" [hidden]="!emColunas() && parteAberta() !== 'numeros'">
                               <app-ficha-resumo-tab
                                 [comLigacao]="comLigacao()"
-                                parte="personagem"
+                                parte="numeros"
                                 [resumo]="resumo()!"
                                 [ficha]="ficha()"
                                 [isMestre]="isMestre()"
-                                [aparencia]="aparencia()"
-                                [podeEditar]="podeEditar()"
-                                (editarAparencia)="editarAparencia()"
-                                (abrirDialogXp)="dialogXpVisivel.set(true)"
+                                [avisarExcesso]="!mostrarAvisoDePontos()"
                                 [recarregar]="estadoMudou()"
-                                (ajustesAlterados)="aoMudarNumeros()"
-                                (xpCorrigido)="aoCorrigirXp()"
-                                (tituloMudou)="aoMudarTitulo($event)"
                               />
-                              <div #habilidades>
-                              @defer (on immediate) {
-                                <app-ficha-habilidades
-                                  [fichaId]="fichaId()!"
-                                  [jogoId]="ficha()!.jogoId"
-                                  [nome]="ficha()!.nome"
-                                  [podeEditar]="podeEditar() && ficha()!.status !== 'MORTA' && ficha()!.status !== 'ABANDONADA'"
-                                  [recarregar]="estadoMudou()"
-                                  [progressao]="progressao()"
-                                  [classe]="ficha()!.classeNome ?? ''"
-                                  [classeId]="ficha()!.classeId"
-                                  [nivel]="ficha()!.nivel"
+                              @if (loadingAtributos()) {
+                                <div class="p-3"><p-skeleton height="10rem" /></div>
+                              } @else if (erroAtributos() && !atributos().length) {
+                                <div role="alert" class="p-3">
+                                  <app-empty-state icon="pi pi-exclamation-circle" message="Não foi possível carregar os atributos"
+                                    description="Confira sua conexão." actionLabel="Tentar novamente" (action)="carregarListas(fichaId()!)" />
+                                </div>
+                              } @else {
+                                @if (ehNpcDoMestre()) {
+                                  <app-pontos-npc class="block px-3 pt-3" [semLimite]="semLimite()" [salvando]="mudandoLimite()"
+                                    [nivel]="ficha()!.nivel" [companheiro]="companheiro()" [linhas]="aMais()"
+                                    [bonusAMais]="resumo()!.pontos?.bonusAMais ?? []" (semLimiteMudou)="mudarLimite($event)" />
+                                }
+                                <app-ficha-atributos-tab
+                                  [comLigacao]="comLigacao()"
                                   [isMestre]="isMestre()"
-                                  (mudou)="relerProgressao()"
+                                  [atributos]="atributos()"
+                                  [origens]="resumo()!.origens?.atributos"
+                                  [limitadorAtributo]="tetoDeAtributo()"
+                                  [pontosAtributoTotal]="pontosAtributo().total"
+                                  [pontosAtributoUsados]="pontosAtributo().usados"
+                                  [semLimite]="semLimite()"
                                 />
-                              } @placeholder {
-                                <p-skeleton height="7rem" />
                               }
-                              </div>
                             </div>
                           }
+                          <div class="min-w-0" [hidden]="parteAberta() === 'numeros'">
+                            @if (emColunas() && comAptidoes()) {
+                              <ng-container [ngTemplateOutlet]="seletorDeParte" />
+                            }
+                            @if (comAptidoes() && partesVistas().has('aptidoes')) {
+                              <div class="parte-aptidoes" [hidden]="parteAberta() !== 'aptidoes'">
+                                @if (loadingAptidoes()) {
+                                  <div class="p-3"><p-skeleton height="10rem" /></div>
+                                } @else if (erroAptidoes() && !aptidoes().length) {
+                                  <div role="alert" class="p-3">
+                                    <app-empty-state icon="pi pi-exclamation-circle" message="Não foi possível carregar as aptidões"
+                                      description="Confira sua conexão." actionLabel="Tentar novamente" (action)="carregarListas(fichaId()!)" />
+                                  </div>
+                                } @else {
+                                  <app-ficha-aptidoes-tab
+                                    [comLigacao]="comLigacao()"
+                                    [aptidoes]="aptidoes()"
+                                    [origens]="resumo()?.origens?.aptidoes"
+                                    [jogoId]="ficha()!.jogoId"
+                                    [daFicha]="daFicha()"
+                                    [fichaId]="fichaId()!"
+                                    [isMestre]="isMestre()"
+                                    [podeDarSorte]="isMestre() && ficha()!.status !== 'MORTA' && ficha()!.status !== 'ABANDONADA'"
+                                    (aptidoesAlteradas)="aoMudarNumeros()"
+                                  />
+                                }
+                              </div>
+                            }
+                            @if (partesVistas().has('personagem')) {
+                              <div class="parte-personagem" [hidden]="parteAberta() !== 'personagem'">
+                                @if (!isMestre()) {
+                                  <app-minha-influencia [fichaId]="ficha()!.id" [jogoId]="ficha()!.jogoId" />
+                                }
+                                <app-ficha-resumo-tab
+                                  [comLigacao]="comLigacao()"
+                                  parte="personagem"
+                                  [resumo]="resumo()!"
+                                  [ficha]="ficha()"
+                                  [isMestre]="isMestre()"
+                                  [aparencia]="aparencia()"
+                                  [podeEditar]="podeEditar()"
+                                  (editarAparencia)="editarAparencia()"
+                                  (abrirDialogXp)="dialogXpVisivel.set(true)"
+                                  [recarregar]="estadoMudou()"
+                                  (ajustesAlterados)="aoMudarNumeros()"
+                                  (xpCorrigido)="aoCorrigirXp()"
+                                  (tituloMudou)="aoMudarTitulo($event)"
+                                />
+                                <div #habilidades>
+                                @defer (on immediate) {
+                                  <app-ficha-habilidades
+                                    [fichaId]="fichaId()!"
+                                    [jogoId]="ficha()!.jogoId"
+                                    [nome]="ficha()!.nome"
+                                    [podeEditar]="podeEditar() && ficha()!.status !== 'MORTA' && ficha()!.status !== 'ABANDONADA'"
+                                    [recarregar]="estadoMudou()"
+                                    [progressao]="progressao()"
+                                    [classe]="ficha()!.classeNome ?? ''"
+                                    [classeId]="ficha()!.classeId"
+                                    [nivel]="ficha()!.nivel"
+                                    [isMestre]="isMestre()"
+                                    (mudou)="relerProgressao()"
+                                  />
+                                } @placeholder {
+                                  <p-skeleton height="7rem" />
+                                }
+                                </div>
+                              </div>
+                            }
+                          </div>
                         </div>
-                      </div>
-                    }
-                  </ng-template>
-                </p-tabpanel>
-
-                <p-tabpanel value="vantagens" class="px-3">
-                  <ng-template #content>
-                    @if (numerosSoDoMestre()) {
-                      <p class="m-0 pt-3 text-sm text-color-secondary">Os números do companheiro são do Mestre.</p>
-                    }
-                    @for (g of [geracao()]; track g) {
-                      @if (visitadas().has('vantagens')) {
-                        <app-ficha-vantagens-tab
-                          [fichaId]="fichaId()!"
-                          [jogoId]="ficha()!.jogoId"
-                          [podeAumentarNivel]="podeEditar() && !numerosSoDoMestre()"
-                          [isMestre]="isMestre()"
-                          [ativa]="abaAtiva() === 'vantagens'"
-                          (vantagensAlteradas)="relerResumo()"
-                        />
                       }
-                    }
-                  </ng-template>
-                </p-tabpanel>
+                    </ng-template>
+                  </p-tabpanel>
 
-                <p-tabpanel value="mochila" class="px-3">
-                  <ng-template #content>
-                    @for (g of [geracao()]; track g) {
-                      @if (visitadas().has('mochila')) {
-                        @defer (on immediate) {
-                          <app-ficha-equipamentos-tab
+                  <p-tabpanel value="vantagens" class="px-3">
+                    <ng-template #content>
+                      @if (numerosSoDoMestre()) {
+                        <p class="m-0 pt-3 text-sm text-color-secondary">Os números do companheiro são do Mestre.</p>
+                      }
+                      @for (g of [geracao()]; track g) {
+                        @if (visitadas().has('vantagens')) {
+                          <app-ficha-vantagens-tab
                             [fichaId]="fichaId()!"
                             [jogoId]="ficha()!.jogoId"
-                            [podeEditar]="podeEditar()"
+                            [podeAumentarNivel]="podeEditar() && !numerosSoDoMestre()"
                             [isMestre]="isMestre()"
-                            [ehDono]="ficha()!.jogadorId === userIdNumber()"
-                            [ativa]="abaAtiva() === 'mochila'"
-                            [rascunho]="ficha()!.status === 'RASCUNHO'"
-                            [encerrada]="ficha()!.status === 'MORTA' || ficha()!.status === 'ABANDONADA'"
-                            [alvos]="alvosAjuste()!"
-                            (inventarioAlterado)="relerResumo()"
+                            [ativa]="abaAtiva() === 'vantagens'"
+                            (vantagensAlteradas)="relerResumo()"
                           />
-                        } @placeholder {
-                          <p-skeleton height="10rem" />
                         }
                       }
-                    }
-                  </ng-template>
-                </p-tabpanel>
+                    </ng-template>
+                  </p-tabpanel>
 
-                <p-tabpanel value="diario" class="px-3">
-                  <ng-template #content>
-                    @if (visitadas().has('diario')) {
-                      <div class="pt-3">
-                        <p-selectbutton
-                          [options]="secoesDoDiario()" optionLabel="rotulo" optionValue="id"
-                          [allowEmpty]="false" [fluid]="true" ariaLabel="Parte do diário"
-                          [ngModel]="secaoDoDiario()" (ngModelChange)="secaoDoDiario.set($event)"
-                        />
-                      </div>
-                      @if (secaoDoDiario() === 'anotacoes') {
-                        @defer (on immediate) {
-                          <app-ficha-anotacoes-tab [fichaId]="fichaId()!" [userRole]="userRole()" [userId]="userIdNumber()"
-                            [pedida]="anotacaoPedida()" [descricaoDaFicha]="ficha()!.descricao"
-                            (pedidaAtendida)="anotacaoPedida.set(null)" />
-                        } @placeholder {
-                          <p-skeleton height="10rem" />
-                        }
-                      } @else if (secaoDoDiario() === 'mural') {
-                        @defer (on immediate) {
-                          <div class="pt-3">
-                            <app-mural [jogoId]="ficha()!.jogoId" [ativo]="abaAtiva() === 'diario'" />
-                          </div>
-                        } @placeholder {
-                          <p-skeleton height="10rem" />
-                        }
-                      } @else {
-                        @defer (on immediate) {
-                          <app-ficha-galeria-tab
-                            [fichaId]="fichaId()!" [userRole]="userRole()" [userId]="userIdNumber()"
-                            [fichaJogadorId]="ficha()!.jogadorId ?? null" [npc]="ficha()!.isNpc"
-                          />
-                        } @placeholder {
-                          <p-skeleton height="10rem" />
+                  <p-tabpanel value="mochila" class="px-3">
+                    <ng-template #content>
+                      @for (g of [geracao()]; track g) {
+                        @if (visitadas().has('mochila')) {
+                          @defer (on immediate) {
+                            <app-ficha-equipamentos-tab
+                              [fichaId]="fichaId()!"
+                              [jogoId]="ficha()!.jogoId"
+                              [podeEditar]="podeEditar()"
+                              [isMestre]="isMestre()"
+                              [ehDono]="ficha()!.jogadorId === userIdNumber()"
+                              [ativa]="abaAtiva() === 'mochila'"
+                              [rascunho]="ficha()!.status === 'RASCUNHO'"
+                              [encerrada]="ficha()!.status === 'MORTA' || ficha()!.status === 'ABANDONADA'"
+                              [alvos]="alvosAjuste()!"
+                              (inventarioAlterado)="relerResumo()"
+                            />
+                          } @placeholder {
+                            <p-skeleton height="10rem" />
+                          }
                         }
                       }
-                    }
-                  </ng-template>
-                </p-tabpanel>
-              </p-tabpanels>
-            </p-tabs>
+                    </ng-template>
+                  </p-tabpanel>
+
+                  <p-tabpanel value="diario" class="px-3">
+                    <ng-template #content>
+                      @if (visitadas().has('diario')) {
+                        <div class="pt-3">
+                          <p-selectbutton
+                            [options]="secoesDoDiario()" optionLabel="rotulo" optionValue="id"
+                            [allowEmpty]="false" [fluid]="true" ariaLabel="Parte do diário"
+                            [ngModel]="secaoDoDiario()" (ngModelChange)="secaoDoDiario.set($event)"
+                          />
+                        </div>
+                        @if (secaoDoDiario() === 'anotacoes') {
+                          @defer (on immediate) {
+                            <app-ficha-anotacoes-tab [fichaId]="fichaId()!" [userRole]="userRole()" [userId]="userIdNumber()"
+                              [pedida]="anotacaoPedida()" [descricaoDaFicha]="ficha()!.descricao"
+                              (pedidaAtendida)="anotacaoPedida.set(null)" />
+                          } @placeholder {
+                            <p-skeleton height="10rem" />
+                          }
+                        } @else if (secaoDoDiario() === 'mural') {
+                          @defer (on immediate) {
+                            <div class="pt-3">
+                              <app-mural [jogoId]="ficha()!.jogoId" [ativo]="abaAtiva() === 'diario'" />
+                            </div>
+                          } @placeholder {
+                            <p-skeleton height="10rem" />
+                          }
+                        } @else {
+                          @defer (on immediate) {
+                            <app-ficha-galeria-tab
+                              [fichaId]="fichaId()!" [userRole]="userRole()" [userId]="userIdNumber()"
+                              [fichaJogadorId]="ficha()!.jogadorId ?? null" [npc]="ficha()!.isNpc"
+                            />
+                          } @placeholder {
+                            <p-skeleton height="10rem" />
+                          }
+                        }
+                      }
+                    </ng-template>
+                  </p-tabpanel>
+                </p-tabpanels>
+              </p-tabs>
+            }
+          </div>
+
+          @if (mostrarPainelNpc()) {
+            <aside class="painel-npc p-3">
+              <app-npc-tags class="mb-4" inputId="npc-tags-painel" [fichaId]="fichaId()!" [jogoId]="ficha()!.jogoId"
+                [tags]="ficha()!.tags" (mudou)="aoMudarTags($event)" [entregarDepois]="tagsChegaram" />
+              @for (v of [versaoVisibilidade()]; track v) {
+                <app-npc-visibilidade
+                  [fichaId]="fichaId()!"
+                  [jogoId]="ficha()!.jogoId"
+                  [visivelGlobalmente]="ficha()!.visivelGlobalmente ?? false"
+                  (visibilidadeAtualizada)="onVisibilidadeAtualizada($event)"
+                />
+              }
+            </aside>
           }
         </div>
-
-        @if (mostrarPainelNpc()) {
-          <aside class="painel-npc p-3">
-            <app-npc-tags class="mb-4" inputId="npc-tags-painel" [fichaId]="fichaId()!" [jogoId]="ficha()!.jogoId"
-              [tags]="ficha()!.tags" (mudou)="aoMudarTags($event)" [entregarDepois]="tagsChegaram" />
-            @for (v of [versaoVisibilidade()]; track v) {
-              <app-npc-visibilidade
-                [fichaId]="fichaId()!"
-                [jogoId]="ficha()!.jogoId"
-                [visivelGlobalmente]="ficha()!.visivelGlobalmente ?? false"
-                (visibilidadeAtualizada)="onVisibilidadeAtualizada($event)"
-              />
-            }
-          </aside>
-        }
       </div>
 
       @if (tela.celular() && acaoDaTela(); as acao) {
@@ -857,6 +860,14 @@ const ALVOS_DE_AJUSTE = ['ATRIBUTO', 'APTIDAO', 'BONUS', 'VIDA', 'ESSENCIA', 'AM
       }
     }
 
+    /* a sobra vai para a última linha: sem isso a coluna alta esticaria o cabeçalho */
+    .lado-a-lado { display: grid; grid-template-columns: minmax(0, 1fr) 366px; grid-template-rows: auto auto 1fr; }
+    .lado-a-lado > * { grid-column: 1; min-width: 0; }
+    .lado-a-lado > app-ficha-header { grid-row: 1; }
+    .lado-a-lado > app-ficha-ajustes { grid-row: 2; }
+    .lado-a-lado > .corpo { grid-row: 3; width: 100%; }
+    .lado-a-lado > app-mesa-na-ficha { grid-column: 2; grid-row: 1 / -1; }
+
     .colunas {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -937,6 +948,7 @@ export class FichaDetailComponent implements OnInit {
   private readonly habilidadesApi = inject(FichaHabilidadeService);
   private documento = inject(DOCUMENT);
   protected readonly tela = inject(TelaCelular);
+  protected readonly mesaOnline = viewChild(MesaNaFichaComponent);
   private readonly diario = viewChild(FichaAnotacoesTabComponent);
   private readonly abaVantagens = viewChild(FichaVantagensTabComponent);
   private readonly abaSessao = viewChild(FichaSessaoTabComponent);
@@ -1167,16 +1179,20 @@ export class FichaDetailComponent implements OnInit {
   });
   /** A tela da mesa ou a janela de rolar aberta: fica até fechar, mesmo com a mesa encerrada */
   protected readonly mesaEmUso = linkedSignal({ source: () => this.ficha()?.id, computation: () => false });
+  /** Um valor só: como fonte solta, o linkedSignal voltaria a falso a cada abrir e fechar da mesa */
+  private readonly mesaMontada = computed(() => this.comMesa() || this.mesaEmUso());
   /** Some junto com a mesa, que é destruída sem avisar */
-  protected readonly faixaDaMesa = linkedSignal({
-    source: () => this.comMesa() || this.mesaEmUso(), computation: () => false,
-  });
+  protected readonly faixaDaMesa = linkedSignal({ source: this.mesaMontada, computation: () => false });
+  /** A mesa numa coluna à direita da ficha; some junto com ela, como a faixa */
+  protected readonly mesaAoLado = linkedSignal({ source: this.mesaMontada, computation: () => false });
   /** Do NPC o Jogador tem só o nome e as imagens: nada mais se pede */
   protected travada = computed(() => {
     const f = this.ficha();
     return !!f && npcTravado(f);
   });
-  protected emColunas = computed(() => this.tela.fichaEmColunas() && !this.mostrarPainelNpc());
+  /** Com a mesa ao lado, as duas colunas da aba Ficha só cabem na tela larga */
+  protected emColunas = computed(() => this.tela.fichaEmColunas() && !this.mostrarPainelNpc()
+    && (!this.mesaAoLado() || this.tela.larga()));
   /** Em colunas, Números está sempre à esquerda e a parte aberta é a da direita */
   protected parteAberta = computed<Parte>(() => {
     const parte = this.parte();
@@ -1194,6 +1210,7 @@ export class FichaDetailComponent implements OnInit {
       new Set([...(antes?.source.ficha === ficha ? antes.value : []), aberta]),
   });
 
+  protected nomeDaAba = computed(() => ABAS.find((a) => a.id === this.abaAtiva())?.rotulo ?? '');
   protected abasEmbaixo = computed(() => this.tela.celular() && !this.tela.deitado());
 
   protected nivelAtual = computed(() => {
@@ -1906,7 +1923,10 @@ export class FichaDetailComponent implements OnInit {
   protected onTabChange(valor: unknown): void {
     const aba = ABAS.find((a) => a.id === valor)?.id;
     if (!aba || aba === this.abaAtiva()) return;
-    this.abrirAba(aba);
+    if (!this.mesaOnline()?.voltarAFicha()) return this.abrirAba(aba);
+    // A gaveta tem uma entrada no histórico: primeiro ela sai, depois o endereço muda.
+    // `depois` só espera essa saída se a gaveta já tiver sido desmontada
+    afterNextRender(() => this.voltarFecha.depois(() => this.abrirAba(aba)), { injector: this.injetorDaTela });
   }
 
   protected trocarParte(parte: Parte): void {

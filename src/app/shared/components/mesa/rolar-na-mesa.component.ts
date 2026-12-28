@@ -35,7 +35,8 @@ const AJUSTE_MAXIMO = 99;
     input { font-size: 16px; }
   `,
   template: `
-    <app-janela-da-carteira [titulo]="cabecalho()" [travada]="envio() === 'enviando'" (fechar)="sair()">
+    @if (!escondida()) {
+    <app-janela-da-carteira [titulo]="cabecalho()" [travada]="envio() === 'enviando'" (fechar)="fecharJanela()">
       @if (envio() === 'encerrada') {
         <p class="m-0" role="alert">O Mestre encerrou a mesa.</p>
       } @else if (!alvo()) {
@@ -46,7 +47,12 @@ const AJUSTE_MAXIMO = 99;
             <p class="m-0 text-color-secondary">{{ f }}</p>
           }
           @if (chamada()) {
-            <p class="m-0">Ajuste do Mestre: {{ sinal(ajuste()) }}</p>
+            <div class="flex align-items-center gap-2">
+              <p class="m-0 flex-1">Ajuste do Mestre: {{ sinal(ajuste()) }}</p>
+              @if (podeGuardar()) {
+                <button pButton type="button" [text]="true" [disabled]="envio() === 'enviando'" (click)="verFicha.emit()">Ver a ficha</button>
+              }
+            </div>
           } @else {
             <div class="flex align-items-center gap-3">
               <span class="flex-1 font-semibold">Ajuste</span>
@@ -111,6 +117,7 @@ const AJUSTE_MAXIMO = 99;
         }
       </div>
     </app-janela-da-carteira>
+    }
   `,
 })
 export class RolarNaMesaComponent {
@@ -124,6 +131,10 @@ export class RolarNaMesaComponent {
   readonly comecarNoFisico = input(false);
   readonly rolou = output<Jogada>();
   readonly fechar = output<void>();
+  /** Fora da vista, sem perder o que se escolheu e digitou */
+  readonly escondida = input(false);
+  readonly guardar = output<void>();
+  readonly verFicha = output<void>();
 
   private readonly api = inject(MesaApiService);
   private readonly partes = inject(PartesJogoService);
@@ -264,6 +275,15 @@ export class RolarNaMesaComponent {
     this.store.receber(jogada);
     this.rolou.emit(jogada);
     this.sair();
+  }
+
+  /** A chamada do jogador ainda por responder não se perde ao fechar */
+  protected readonly podeGuardar = computed(() => !!this.chamada() && !this.mestre() && this.envio() !== 'encerrada');
+
+  /** X, toque fora e voltar do celular */
+  protected fecharJanela(): void {
+    if (this.podeGuardar()) this.guardar.emit();
+    else this.sair();
   }
 
   protected sair(): void {

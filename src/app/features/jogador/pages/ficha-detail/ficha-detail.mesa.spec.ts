@@ -45,7 +45,7 @@ function montar(extra: { jogadorId?: number; status?: string; mestre?: boolean }
       { provide: CurrentGameService, useValue: { currentGameId: () => 10 } },
       { provide: ContextService, useValue: { ehMestreAtivo: () => false, contextOptions: () => [] } },
       { provide: ToastService, useValue: { success: vi.fn(), error: vi.fn() } },
-      { provide: TelaCelular, useValue: { celular: signal(true), deitado: signal(false), painelAoLado: signal(false), fichaEmColunas: signal(false) } },
+      { provide: TelaCelular, useValue: { celular: signal(true), deitado: signal(false), painelAoLado: signal(false), fichaEmColunas: signal(false), larga: signal(false) } },
       { provide: Router, useValue: { navigate: vi.fn(), url: '/jogador/fichas/1' } },
       { provide: ActivatedRoute, useValue: { paramMap: new BehaviorSubject(convertToParamMap({ id: '1' })), snapshot: { queryParamMap: convertToParamMap({}) } } },
     ],
@@ -142,6 +142,63 @@ describe('Ficha: a linha da mesa online', () => {
 
     t.fixture.destroy();
     expect(altura()).toBe('');
+  });
+
+  it('com a mesa aberta, tocar em outra aba ou na mesma fecha a mesa', async () => {
+    const t = montar();
+    const comp = t.fixture.componentInstance as unknown as Record<string, unknown> & {
+      onTabChange(v: string): void; abaAtiva(): string;
+    };
+    let aberta = true;
+    const voltarAFicha = vi.fn(() => {
+      const havia = aberta;
+      aberta = false;
+      return havia;
+    });
+    // sem os imports, a mesa não é criada: entra um dublê no lugar dela
+    comp['mesaOnline'] = () => ({ voltarAFicha });
+    await t.atualizar();
+
+    comp.onTabChange('mochila');
+    await t.atualizar();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(voltarAFicha).toHaveBeenCalled();
+    expect(comp.abaAtiva()).toBe('mochila');
+
+    aberta = true;
+    t.el.querySelector<HTMLElement>('p-tablist')!.click();
+    expect(aberta).toBe(false);
+  });
+
+  it('a mesa ao lado põe a ficha em duas colunas; mesa encerrada desfaz', async () => {
+    const t = montar();
+    await t.responderRegras({ partes: { MESA_ONLINE: true }, mesaAberta: true });
+    const grade = () => t.el.querySelector('.ficha-e-mesa')!.classList.contains('lado-a-lado');
+    expect(grade()).toBe(false);
+    t.fixture.debugElement.query(By.css('app-mesa-na-ficha')).triggerEventHandler('aoLado', true);
+    await t.atualizar();
+    expect(grade()).toBe(true);
+
+    const { PartesJogoService } = await import('@core/services/regras/partes-jogo.service');
+    TestBed.inject(PartesJogoService).aplicar(10, { partes: { MESA_ONLINE: true }, mesaAberta: false });
+    await t.atualizar();
+    expect(grade()).toBe(false);
+  });
+
+  it('encerrada com a mesa aberta pela pessoa, a coluna continua na grade', async () => {
+    const t = montar();
+    await t.responderRegras({ partes: { MESA_ONLINE: true }, mesaAberta: true });
+    const avisar = async (saida: string) => {
+      t.fixture.debugElement.query(By.css('app-mesa-na-ficha')).triggerEventHandler(saida, true);
+      await t.atualizar();
+    };
+    await avisar('aoLado');
+    await avisar('emUso');
+
+    const { PartesJogoService } = await import('@core/services/regras/partes-jogo.service');
+    TestBed.inject(PartesJogoService).aplicar(10, { partes: { MESA_ONLINE: true }, mesaAberta: false });
+    await t.atualizar();
+    expect(t.el.querySelector('.ficha-e-mesa')!.classList).toContain('lado-a-lado');
   });
 
   it.each([

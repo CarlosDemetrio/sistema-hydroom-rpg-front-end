@@ -23,6 +23,9 @@ class JanelaFalsa {
   @Input() fichaId: number | null = null;
   @Input() resumo: unknown = null;
   @Input() chamada: Chamada | null = null;
+  @Input() escondida = false;
+  @Output() guardar = new EventEmitter<void>();
+  @Output() verFicha = new EventEmitter<void>();
   @Output() rolou = new EventEmitter<Jogada>();
   @Output() fechar = new EventEmitter<void>();
   constructor() {
@@ -36,8 +39,11 @@ class TelaFalsa {
   @Input() fichaId = 0;
   @Input() adiadas: ReadonlySet<string> = new Set();
   @Input() coberta = false;
+  @Input() emColuna = false;
+  @Output() ampliar = new EventEmitter<void>();
   @Output() fechar = new EventEmitter<void>();
   @Output() rolar = new EventEmitter<Chamada | null>();
+  @Output() adiou = new EventEmitter<string>();
   constructor() {
     TelaFalsa.aberta = this;
   }
@@ -66,6 +72,8 @@ describe('MesaNaFichaComponent', () => {
   let faixa: ReturnType<typeof vi.fn<(v: boolean) => void>>;
   const celular = signal(false);
   const deitado = signal(false);
+  const duasListas = signal(false);
+  let aoLado: ReturnType<typeof vi.fn<(v: boolean) => void>>;
 
   async function atualizar() {
     fixture.detectChanges();
@@ -77,12 +85,13 @@ describe('MesaNaFichaComponent', () => {
     leituras = [];
     celular.set(false);
     deitado.set(false);
+    duasListas.set(false);
     avisos = new Subject();
-    api = { entrar: vi.fn(() => of({ aberta: true })), agoraNao: vi.fn(() => of(undefined)) };
+    api = { sair: vi.fn(() => of(undefined)), entrar: vi.fn(() => of({ aberta: true })), agoraNao: vi.fn(() => of(undefined)) };
     TestBed.configureTestingModule({
       providers: [
         { provide: TempoRealService, useValue: { conectado: signal(true), mesa: () => avisos, voltas: () => new Subject() } },
-        { provide: TelaCelular, useValue: { celular, deitado } },
+        { provide: TelaCelular, useValue: { celular, deitado, duasListas } },
         { provide: PartesJogoService, useValue: { mesaMudou: vi.fn() } },
         {
           provide: MesaApiService,
@@ -110,6 +119,8 @@ describe('MesaNaFichaComponent', () => {
     fixture.componentInstance.emUso.subscribe((v) => emUso(v));
     faixa = vi.fn<(v: boolean) => void>();
     fixture.componentInstance.faixa.subscribe((v) => faixa(v));
+    aoLado = vi.fn<(v: boolean) => void>();
+    fixture.componentInstance.aoLado.subscribe((v) => aoLado(v));
     el = fixture.nativeElement;
     await atualizar();
     store = fixture.debugElement.injector.get(MesaStore);
@@ -299,5 +310,201 @@ describe('MesaNaFichaComponent', () => {
     leituras.at(-1)!.next({ aberta: false });
     await atualizar();
     expect(faixa).toHaveBeenLastCalledWith(false);
+  });
+
+  async function abrirAMesa() {
+    el.querySelector<HTMLButtonElement>('.linha button.troca')!.click();
+    await atualizar();
+  }
+
+  it('celular com a mesa aberta: a faixa inteira é a volta, com chamada ou sem', async () => {
+    celular.set(true);
+    por(fixture.componentInstance, 'aba', 'Mochila');
+    await mesa();
+    await abrirAMesa();
+    expect(texto()).toBe('Voltar à ficha Mochila');
+    await mesa({ chamadas: [chamada('p1', 'Furtividade')] });
+    expect(texto()).toBe('O Mestre chamou: FurtividadeVoltar à ficha Mochila');
+    await tocar('Voltar à ficha Mochila');
+    expect(el.textContent).not.toContain('tela da mesa');
+    expect(api['sair']).not.toHaveBeenCalled();
+    expect(texto()).toContain('O Mestre chamou');
+  });
+
+  it('a ficha fecha a mesa que a cobre; no computador não há o que fechar', async () => {
+    await mesa();
+    await abrirAMesa();
+    expect(fixture.componentInstance.voltarAFicha()).toBe(false);
+    celular.set(true);
+    await atualizar();
+    expect(fixture.componentInstance.voltarAFicha()).toBe(true);
+    await atualizar();
+    expect(el.textContent).not.toContain('tela da mesa');
+    expect(fixture.componentInstance.voltarAFicha()).toBe(false);
+  });
+
+  it('"Agora não" de dentro da mesa tira a chamada da faixa', async () => {
+    await mesa({ chamadas: [chamada('p1', 'Furtividade')] });
+    await abrirAMesa();
+    TelaFalsa.aberta.adiou.emit('p1');
+    await atualizar();
+    expect([...TelaFalsa.aberta.adiadas]).toEqual(['p1']);
+    expect(texto()).toContain('Nenhuma jogada ainda');
+  });
+
+  it('janela guardada: "Rolar" da mesma chamada devolve a mesma; outra chamada, outra janela', async () => {
+    await mesa({ chamadas: [chamada('p1', 'Furtividade')] });
+    await tocar('Rolar');
+    const primeira = JanelaFalsa.aberta;
+    primeira.guardar.emit();
+    await atualizar();
+    expect(primeira.escondida).toBe(true);
+    await tocar('Rolar');
+    expect(JanelaFalsa.aberta).toBe(primeira);
+    expect(primeira.escondida).toBe(false);
+    primeira.guardar.emit();
+    await atualizar();
+    await abrirAMesa();
+    TelaFalsa.aberta.rolar.emit(chamada('p2', 'Ofício'));
+    await atualizar();
+    expect(JanelaFalsa.aberta).not.toBe(primeira);
+    expect(JanelaFalsa.aberta.escondida).toBe(false);
+  });
+
+  it('guardada, some com a chamada cancelada ou a mesa encerrada; "Agora não" não apaga', async () => {
+    await mesa({ chamadas: [chamada('p1', 'Furtividade')] });
+    await tocar('Rolar');
+    JanelaFalsa.aberta.guardar.emit();
+    await atualizar();
+    await tocar('Agora não');
+    expect(el.textContent).toContain('janela de rolar');
+    await mesa({ chamadas: [] });
+    expect(el.textContent).not.toContain('janela de rolar');
+
+    await mesa({ chamadas: [chamada('p3', 'Ofício')] });
+    await tocar('Rolar');
+    JanelaFalsa.aberta.guardar.emit();
+    await atualizar();
+    avisos.next();
+    leituras.at(-1)!.next({ aberta: false });
+    await atualizar();
+    expect(el.textContent).not.toContain('janela de rolar');
+  });
+
+  it('guardada não conta como mesa em uso nem cobre a mesa', async () => {
+    await mesa({ chamadas: [chamada('p1', 'Furtividade')] });
+    await tocar('Rolar');
+    JanelaFalsa.aberta.guardar.emit();
+    await atualizar();
+    expect(emUso).toHaveBeenLastCalledWith(false);
+    await abrirAMesa();
+    expect(TelaFalsa.aberta.coberta).toBe(false);
+  });
+
+  it('"Ver a ficha" com a mesa aberta por baixo fecha as duas', async () => {
+    await mesa({ chamadas: [chamada('p1', 'Furtividade')] });
+    await abrirAMesa();
+    TelaFalsa.aberta.rolar.emit(chamada('p1', 'Furtividade'));
+    await atualizar();
+    JanelaFalsa.aberta.verFicha.emit();
+    await atualizar();
+    expect(el.textContent).not.toContain('tela da mesa');
+    expect(JanelaFalsa.aberta.escondida).toBe(true);
+  });
+
+  const telas = () => el.querySelectorAll('app-tela-da-mesa').length;
+  async function encerrar() {
+    avisos.next();
+    leituras.at(-1)!.next({ aberta: false });
+    await atualizar();
+  }
+
+  it('computador largo: quem entrou já vê a mesa ao lado, sem faixa', async () => {
+    duasListas.set(true);
+    await mesa();
+    expect(telas()).toBe(1);
+    expect(TelaFalsa.aberta.emColuna).toBe(true);
+    expect(texto()).toBeNull();
+    expect(el.classList).toContain('ao-lado');
+    expect(faixa).toHaveBeenLastCalledWith(false);
+    expect(aoLado).toHaveBeenLastCalledWith(true);
+    expect(emUso).toHaveBeenLastCalledWith(false);
+  });
+
+  it('computador largo sem ter entrado: a faixa convida; entrando, a mesa vem ao lado', async () => {
+    duasListas.set(true);
+    await mesa({ entrei: false });
+    expect(telas()).toBe(0);
+    expect(botao('Entrar')).toBeDefined();
+    await mesa();
+    expect(telas()).toBe(1);
+  });
+
+  it('fechar a coluna traz a faixa, e tocar nela traz a coluna de volta', async () => {
+    duasListas.set(true);
+    await mesa();
+    TelaFalsa.aberta.fechar.emit();
+    await atualizar();
+    expect(telas()).toBe(0);
+    expect(faixa).toHaveBeenLastCalledWith(true);
+    expect(aoLado).toHaveBeenLastCalledWith(false);
+    expect(el.classList).not.toContain('ao-lado');
+    await abrirAMesa();
+    expect(TelaFalsa.aberta.emColuna).toBe(true);
+    expect(emUso).toHaveBeenLastCalledWith(true);
+  });
+
+  it.each([['de 768 a 1279 px', false], ['no celular', true]])('%s a mesa não abre sozinha', async (_nome, eCelular) => {
+    celular.set(eCelular);
+    await mesa();
+    expect(telas()).toBe(0);
+    expect(texto()).toContain('Mesa online');
+    await abrirAMesa();
+    expect(TelaFalsa.aberta.emColuna).toBe(false);
+  });
+
+  it('mesa grande: uma só tela, e fechar volta à coluna', async () => {
+    duasListas.set(true);
+    await mesa();
+    TelaFalsa.aberta.ampliar.emit();
+    await atualizar();
+    expect(telas()).toBe(1);
+    expect(TelaFalsa.aberta.emColuna).toBe(false);
+    TelaFalsa.aberta.fechar.emit();
+    await atualizar();
+    expect(TelaFalsa.aberta.emColuna).toBe(true);
+  });
+
+  it('"Ver a ficha" ao lado: a coluna fica; na mesa grande, fecha só a grande', async () => {
+    duasListas.set(true);
+    await mesa({ chamadas: [chamada('p1', 'Furtividade')] });
+    TelaFalsa.aberta.ampliar.emit();
+    await atualizar();
+    TelaFalsa.aberta.rolar.emit(chamada('p1', 'Furtividade'));
+    await atualizar();
+    JanelaFalsa.aberta.verFicha.emit();
+    await atualizar();
+    expect(TelaFalsa.aberta.emColuna).toBe(true);
+    expect(JanelaFalsa.aberta.escondida).toBe(true);
+  });
+
+  it('encerrada: a coluna que abriu sozinha some', async () => {
+    duasListas.set(true);
+    await mesa();
+    await encerrar();
+    expect(telas()).toBe(0);
+    expect(aoLado).toHaveBeenLastCalledWith(false);
+    expect(emUso).toHaveBeenLastCalledWith(false);
+  });
+
+  it('encerrada: a mesa que a pessoa abriu fica para ler', async () => {
+    duasListas.set(true);
+    await mesa();
+    TelaFalsa.aberta.fechar.emit();
+    await atualizar();
+    await abrirAMesa();
+    await encerrar();
+    expect(telas()).toBe(1);
+    expect(emUso).toHaveBeenLastCalledWith(true);
   });
 });

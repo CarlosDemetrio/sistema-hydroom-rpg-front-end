@@ -69,7 +69,7 @@ describe('TelaDaMesaComponent', () => {
   let api: Record<string, ReturnType<typeof vi.fn<(...a: unknown[]) => unknown>>>;
   let fixture: ComponentFixture<TelaDaMesaComponent>;
   let store: MesaStore;
-  let tela: { celular: ReturnType<typeof signal<boolean>>; painelAoLado: ReturnType<typeof signal<boolean>> };
+  let tela: { celular: ReturnType<typeof signal<boolean>>; duasListas: ReturnType<typeof signal<boolean>> };
   let fechou: ReturnType<typeof vi.fn<() => void>>;
   let rolar: ReturnType<typeof vi.fn<(c: Chamada | null) => void>>;
 
@@ -82,9 +82,9 @@ describe('TelaDaMesaComponent', () => {
   beforeEach(async () => {
     window.matchMedia ??= ((q: string) => ({ matches: false, media: q, addEventListener: () => undefined, removeEventListener: () => undefined })) as never;
     leituras = [];
-    tela = { celular: signal(true), painelAoLado: signal(false) };
+    tela = { celular: signal(true), duasListas: signal(false) };
     api = {
-      queroRolar: vi.fn(() => of(undefined)), sair: vi.fn(() => of(undefined)), jogar: vi.fn(),
+      agoraNao: vi.fn(() => of(undefined)), queroRolar: vi.fn(() => of(undefined)), sair: vi.fn(() => of(undefined)), jogar: vi.fn(),
       jogadas: vi.fn(() => of({ jogadas: [jogada('a', 1)], temMais: false })),
     };
     TestBed.configureTestingModule({
@@ -102,7 +102,7 @@ describe('TelaDaMesaComponent', () => {
               leituras.push(r);
               return r;
             },
-            ...Object.fromEntries(['queroRolar', 'sair', 'jogar', 'jogadas'].map((n) => [n, (...a: unknown[]) => api[n](...a)])),
+            ...Object.fromEntries(['agoraNao', 'queroRolar', 'sair', 'jogar', 'jogadas'].map((n) => [n, (...a: unknown[]) => api[n](...a)])),
           },
         },
       ],
@@ -181,11 +181,11 @@ describe('TelaDaMesaComponent', () => {
     expect(DadoFalso.aberto.coberta).toBe(true);
   });
 
-  it('computador com painel ao lado: mesa e jogadas em duas colunas; no celular, uma', async () => {
+  it('computador largo: mesa e jogadas em duas colunas; no celular, uma', async () => {
     await mesa();
     const corpo = () => document.querySelector('.corpo')!;
     expect(corpo().classList).not.toContain('lado');
-    tela.painelAoLado.set(true);
+    tela.duasListas.set(true);
     await atualizar();
     expect(corpo().classList).not.toContain('lado');
     tela.celular.set(false);
@@ -295,5 +295,59 @@ describe('TelaDaMesaComponent', () => {
     await atualizar();
     expect(api['sair']).toHaveBeenCalledWith(1);
     expect(fechou).toHaveBeenCalled();
+  });
+
+  it('"Agora não" só com chamada sem resposta: responde e avisa a faixa', async () => {
+    const adiou = vi.fn<(id: string) => void>();
+    fixture.componentInstance.adiou.subscribe((id) => adiou(id));
+    await mesa({ chamadas: [{ ...chamada, situacao: 'AGORA_NAO' }] });
+    expect(botao('Agora não')).toBeUndefined();
+    await mesa({ chamadas: [chamada] });
+    await tocar('Agora não');
+    expect(api['agoraNao']).toHaveBeenCalledWith(1, 'p1', 7);
+    expect(adiou).toHaveBeenCalledWith('p1');
+    expect(rolar).not.toHaveBeenCalled();
+  });
+
+  it('a recusa do "Agora não" aparece no rodapé', async () => {
+    api['agoraNao'] = vi.fn(() => throwError(() => ({ error: { message: 'Essa chamada já saiu.' } })));
+    await mesa({ chamadas: [chamada] });
+    await tocar('Agora não');
+    expect(document.querySelector('[role="alert"]')!.textContent).toContain('Essa chamada já saiu.');
+  });
+
+  async function emColuna() {
+    tela.celular.set(false);
+    tela.duasListas.set(true);
+    por(fixture.componentInstance, 'emColuna', true);
+    await mesa();
+    await new Promise((r) => setTimeout(r, 20));
+    await atualizar();
+  }
+  const menu = () => Array.from(document.body.querySelectorAll<HTMLElement>('.p-menu a, .p-menu [data-pc-section="itemcontent"] > *'));
+
+  it('em coluna não há gaveta nem fundo, e a mesa fica numa coluna só', async () => {
+    await emColuna();
+    expect(document.querySelector('.p-drawer')).toBeNull();
+    expect(document.querySelector('.p-drawer-mask, .p-overlay-mask')).toBeNull();
+    const coluna = fixture.nativeElement.querySelector('aside[aria-label="Mesa online"]')!;
+    expect(coluna.querySelector('app-mesa-desenhada')).not.toBeNull();
+    expect(coluna.querySelector('.corpo')!.classList).not.toContain('lado');
+    await tocar('Fechar');
+    expect(fechou).toHaveBeenCalled();
+  });
+
+  it('"Ver a mesa grande" só em coluna', async () => {
+    const ampliar = vi.fn<() => void>();
+    fixture.componentInstance.ampliar.subscribe(() => ampliar());
+    await mesa();
+    await tocar('Mais opções da mesa');
+    expect(menu().some((a) => a.textContent!.includes('Ver a mesa grande'))).toBe(false);
+    await tocar('Mais opções da mesa');
+    await emColuna();
+    await tocar('Mais opções da mesa');
+    menu().find((a) => a.textContent!.includes('Ver a mesa grande'))!.click();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(ampliar).toHaveBeenCalled();
   });
 });
