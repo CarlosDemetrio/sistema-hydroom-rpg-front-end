@@ -519,7 +519,7 @@ export class FichaRenascimentosAnterioresComponent implements OnInit {
       header: 'Descartar as mudanças?',
       message: 'O que você digitou e não salvou será perdido.',
       acceptButtonProps: { label: 'Descartar' },
-      rejectButtonProps: { label: 'Continuar', severity: 'secondary', outlined: true },
+      rejectButtonProps: { label: 'Continuar editando', severity: 'secondary', outlined: true },
       accept: () => resolver(true),
       reject: () => resolver(false),
     }));

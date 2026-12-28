@@ -705,7 +705,7 @@ export class FichaHabilidadesComponent {
         ? 'A habilidade ainda pode ser salva. Se sair e o envio falhar, o texto se perde.'
         : 'O que você escreveu ainda não foi salvo.',
       acceptButtonProps: { label: enviando ? 'Sair' : 'Descartar' },
-      rejectButtonProps: { label: enviando ? 'Esperar' : 'Continuar escrevendo', severity: 'secondary', outlined: true },
+      rejectButtonProps: { label: enviando ? 'Esperar' : 'Continuar editando', severity: 'secondary', outlined: true },
       accept: () => this.descartar(),
     });
   }

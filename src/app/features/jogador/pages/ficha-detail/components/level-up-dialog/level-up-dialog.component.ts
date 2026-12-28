@@ -714,7 +714,7 @@ export class LevelUpDialogComponent implements OnInit {
         header: 'Descartar a distribuição?',
         message: 'O que você distribuiu e não salvou será perdido.',
         acceptLabel: 'Descartar',
-        rejectLabel: 'Continuar',
+        rejectLabel: 'Continuar editando',
         rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
         accept: () => this.fechado.emit(),
         reject: () => this.aberto.set(true),
@@ -735,7 +735,7 @@ export class LevelUpDialogComponent implements OnInit {
       dialogo.visible = true;
       return;
     }
-    // O p-dialog já se fechou por dentro: espelha para poder reabrir em "Continuar"
+    // O p-dialog já se fechou por dentro: espelha para poder reabrir em "Continuar editando"
     this.aberto.set(false);
     this.tentarFechar();
   }

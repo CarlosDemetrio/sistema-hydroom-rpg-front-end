@@ -448,7 +448,7 @@ export class MuralComponent {
       return;
     }
     this.confirmar('Descartar aviso', 'Descartar o que você escreveu?', 'Descartar',
-      () => this.aberto.set(false), 'Continuar escrevendo');
+      () => this.aberto.set(false), 'Continuar editando');
   }
 
   /** Para a rota: sair com texto não salvo pergunta antes */
@@ -479,7 +479,7 @@ export class MuralComponent {
           this.aberto.set(false);
           responder(true);
         },
-        enviando ? 'Esperar' : 'Continuar escrevendo',
+        enviando ? 'Esperar' : 'Continuar editando',
         () => responder(false),
       );
     });

@@ -341,7 +341,7 @@ export class FichaTitulosComponent {
       header: 'Descartar o título?',
       message: 'O que você escreveu ainda não foi dado ao personagem.',
       acceptButtonProps: { label: 'Descartar' },
-      rejectButtonProps: { label: 'Continuar escrevendo', severity: 'secondary', outlined: true },
+      rejectButtonProps: { label: 'Continuar editando', severity: 'secondary', outlined: true },
       accept: () => this.descartar(),
     });
   }

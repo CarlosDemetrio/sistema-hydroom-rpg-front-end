@@ -397,7 +397,7 @@ describe('LevelUpDialogComponent', () => {
     expect(fichasApi.getAptidoes).toHaveBeenCalledTimes(2);
   });
 
-  it('"Continuar" no descarte reabre o diálogo com a distribuição', async () => {
+  it('"Continuar editando" no descarte reabre o diálogo com a distribuição', async () => {
     const { clicar, atualizar, confirmacoes, fechado } = await montar();
     await clicar('Aumentar Atributo 1');
     fireEvent.click(fechar()!);
