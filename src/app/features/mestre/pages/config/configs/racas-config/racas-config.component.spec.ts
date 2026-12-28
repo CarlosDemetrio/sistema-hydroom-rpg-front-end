@@ -653,30 +653,13 @@ describe('RacasConfigComponent', () => {
       const comp = fixture.componentInstance as any;
 
       comp.selectedRaca.set(racaSemRestricao);
-      comp.vantagemFormNivel.set(1);
-      comp.selectedVantagemId.set(vantagemVisaoNoturna.id);
-      comp.addVantagemPreDefinida();
+      comp.addVantagemPreDefinida(vantagemVisaoNoturna.id, 1);
       fixture.detectChanges();
 
       expect(configApiMock.createRacaVantagemPreDefinida).toHaveBeenCalledWith(
         racaSemRestricao.id,
         { nivel: 1, vantagemConfigId: vantagemVisaoNoturna.id },
       );
-    });
-
-    it('deve resetar formulário após adicionar vantagem com sucesso', async () => {
-      const { fixture } = await renderRacas([racaSemRestricao], true, [], []);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
-
-      comp.selectedRaca.set(racaSemRestricao);
-      comp.vantagemFormNivel.set(3);
-      comp.selectedVantagemId.set(vantagemVisaoNoturna.id);
-      comp.addVantagemPreDefinida();
-      fixture.detectChanges();
-
-      expect(comp.selectedVantagemId()).toBeNull();
-      expect(comp.vantagemFormNivel()).toBe(1);
     });
 
     it('deve chamar deleteRacaVantagemPreDefinida ao deletar vantagem pré-definida', async () => {
@@ -707,9 +690,7 @@ describe('RacasConfigComponent', () => {
       const comp = fixture.componentInstance as any;
 
       comp.selectedRaca.set(racaSemRestricao);
-      comp.vantagemFormNivel.set(1);
-      comp.selectedVantagemId.set(vantagemVisaoNoturna.id);
-      comp.addVantagemPreDefinida();
+      comp.addVantagemPreDefinida(vantagemVisaoNoturna.id, 1);
       fixture.detectChanges();
 
       expect(toastServiceMock.error).not.toHaveBeenCalled();
@@ -804,7 +785,6 @@ describe('RacasConfigComponent', () => {
 
     const preencherBonus = (c: any) => { c.selectedAtributoId.set(9); c.addRacaBonus(); };
     const preencherClasse = (c: any) => { c.selectedClasseId.set(9); c.addRacaClasse(); };
-    const preencherVantagem = (c: any) => { c.selectedVantagemId.set(9); c.addVantagemPreDefinida(); };
 
     it('salvar pontos de A não deixa os pontos de B carregando', async () => {
       const { comp, configApiMock, toastServiceMock } = await tela();
@@ -826,7 +806,6 @@ describe('RacasConfigComponent', () => {
     it.each([
       ['bônus', 'addRacaBonusAtributo', preencherBonus, 'selectedAtributoId'],
       ['classe', 'addRacaClassePermitida', preencherClasse, 'selectedClasseId'],
-      ['vantagem', 'createRacaVantagemPreDefinida', preencherVantagem, 'selectedVantagemId'],
     ] as const)('adicionar %s em A não apaga a escolha feita em B', async (_nome, chamada, enviar, campo) => {
       const { comp, configApiMock, toastServiceMock } = await tela();
       const resposta = new Subject<unknown>();
@@ -840,6 +819,20 @@ describe('RacasConfigComponent', () => {
       resposta.next({});
 
       expect(comp[campo]()).toBe(7);
+      expect(toastServiceMock.success).toHaveBeenCalledWith(expect.stringContaining('Humano'), 'Sucesso');
+    });
+
+    it('adicionar vantagem em A avisa de qual registro foi, com outro aberto', async () => {
+      const { comp, configApiMock, toastServiceMock } = await tela();
+      const resposta = new Subject<unknown>();
+      configApiMock.createRacaVantagemPreDefinida.mockReturnValue(resposta);
+
+      comp.openDrawer(racaSemRestricao);
+      comp.addVantagemPreDefinida(9, 1);
+      comp.closeDrawer();
+      comp.openDrawer(racaComRestricao);
+      resposta.next({});
+
       expect(toastServiceMock.success).toHaveBeenCalledWith(expect.stringContaining('Humano'), 'Sucesso');
     });
 
@@ -876,22 +869,19 @@ describe('RacasConfigComponent', () => {
       expect(configApiMock.listRacaPontosConfig).toHaveBeenCalledWith(racaSemRestricao.id);
     });
 
-    it('reabrir o mesmo registro recarrega as vantagens sem apagar a escolha nova', async () => {
+    it('reabrir o mesmo registro recarrega as vantagens', async () => {
       const { comp, configApiMock } = await tela();
       const resposta = new Subject<unknown>();
       configApiMock.createRacaVantagemPreDefinida.mockReturnValue(resposta);
 
       comp.openDrawer(racaSemRestricao);
-      comp.selectedVantagemId.set(9);
-      comp.addVantagemPreDefinida();
+      comp.addVantagemPreDefinida(9, 1);
       comp.closeDrawer();
       comp.openDrawer(racaSemRestricao);
-      comp.selectedVantagemId.set(7);
       configApiMock.listRacaVantagensPreDefinidas.mockClear();
       resposta.next({});
 
       expect(configApiMock.listRacaVantagensPreDefinidas).toHaveBeenCalledWith(racaSemRestricao.id);
-      expect(comp.selectedVantagemId()).toBe(7);
     });
 
     it('lista atrasada da abertura anterior não vale na reabertura da mesma raça', async () => {

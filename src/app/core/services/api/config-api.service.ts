@@ -298,6 +298,10 @@ export class ConfigApiService {
     return this.http.post<ClasseBonusConfig>(`${this.configUrl}/classes/${classeId}/bonus`, dto);
   }
 
+  updateClasseBonus(classeId: number, bonusId: number, valorPorNivel: number): Observable<ClasseBonusConfig> {
+    return this.http.put<ClasseBonusConfig>(`${this.configUrl}/classes/${classeId}/bonus/${bonusId}`, { valorPorNivel });
+  }
+
   removeClasseBonus(classeId: number, bonusId: number): Observable<void> {
     return this.http.delete<void>(`${this.configUrl}/classes/${classeId}/bonus/${bonusId}`);
   }
@@ -308,6 +312,10 @@ export class ConfigApiService {
 
   addClasseAptidaoBonus(classeId: number, dto: { aptidaoId: number; bonus: number }): Observable<ClasseAptidaoBonus> {
     return this.http.post<ClasseAptidaoBonus>(`${this.configUrl}/classes/${classeId}/aptidao-bonus`, dto);
+  }
+
+  updateClasseAptidaoBonus(classeId: number, aptidaoBonusId: number, bonus: number): Observable<ClasseAptidaoBonus> {
+    return this.http.put<ClasseAptidaoBonus>(`${this.configUrl}/classes/${classeId}/aptidao-bonus/${aptidaoBonusId}`, { bonus });
   }
 
   removeClasseAptidaoBonus(classeId: number, aptidaoBonusId: number): Observable<void> {
@@ -483,6 +491,10 @@ export class ConfigApiService {
 
   addRacaBonusAtributo(racaId: number, dto: { atributoId: number; bonus: number }): Observable<RacaBonusAtributo> {
     return this.http.post<RacaBonusAtributo>(`${this.configUrl}/racas/${racaId}/bonus-atributos`, dto);
+  }
+
+  updateRacaBonusAtributo(racaId: number, bonusAtributoId: number, bonus: number): Observable<RacaBonusAtributo> {
+    return this.http.put<RacaBonusAtributo>(`${this.configUrl}/racas/${racaId}/bonus-atributos/${bonusAtributoId}`, { bonus });
   }
 
   removeRacaBonusAtributo(racaId: number, bonusAtributoId: number): Observable<void> {

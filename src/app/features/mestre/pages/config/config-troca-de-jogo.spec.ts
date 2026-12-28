@@ -16,7 +16,8 @@ import { ConfigSidebarComponent } from './config-sidebar.component';
 import { SidebarComponent } from '@shared/layout/sidebar.component';
 import { ClassesConfigComponent } from './configs/classes-config/classes-config.component';
 import { ClasseEquipInicialComponent } from './configs/classes-config/classe-equipamento-inicial/classe-equip-inicial.component';
-import { PontosNivelComponent } from './configs/classes-config/pontos-nivel/pontos-nivel.component';
+import { PorNivelComponent } from './configs/classes-config/por-nivel/por-nivel.component';
+import { ListaDeValoresComponent } from './configs/classes-config/sempre/lista-de-valores.component';
 import { DinheiroInicialComponent } from './configs/dinheiro-inicial/dinheiro-inicial.component';
 import { RacasConfigComponent } from './configs/racas-config/racas-config.component';
 import { BaseConfigTableComponent } from '@shared/components/base-config/base-config-table.component';
@@ -59,7 +60,7 @@ describe.each(TELAS)('trocar de jogo em %s', (_nome, tela, lista, apoio) => {
     const api: Record<string, ReturnType<typeof vazia>> = Object.fromEntries([
       'listClasses', 'listRacas', 'listBonus', 'listAptidoes', 'listVantagens', 'listAtributos',
       'listClassePontosConfig', 'listClasseVantagensPreDefinidas', 'listRacaPontosConfig',
-      'listRacaVantagensPreDefinidas', 'listEquipamentosIniciais',
+      'listRacaVantagensPreDefinidas', 'listEquipamentosIniciais', 'listHabilidades',
     ].map(nome => [nome, vazia()]));
     api[lista].mockImplementation(id => of([linha(id)]));
 
@@ -68,7 +69,7 @@ describe.each(TELAS)('trocar de jogo em %s', (_nome, tela, lista, apoio) => {
       add: { imports: [MenuStub] },
     });
     TestBed.overrideComponent(tela, {
-      remove: { imports: [BaseConfigTableComponent, PontosNivelComponent, ClasseEquipInicialComponent, DinheiroInicialComponent] },
+      remove: { imports: [BaseConfigTableComponent, PorNivelComponent, ListaDeValoresComponent, ClasseEquipInicialComponent, DinheiroInicialComponent] },
       add: { schemas: [NO_ERRORS_SCHEMA] },
     });
     TestBed.configureTestingModule({

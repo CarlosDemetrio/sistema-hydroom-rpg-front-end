@@ -1,4 +1,4 @@
-import { comSinal, legendaDaSecao, resumir } from './resumo-config';
+import { comSinal, resumir } from './resumo-config';
 
 describe('resumo de Classes e Raças', () => {
   it('mostra o sinal e a vírgula do português', () => {
@@ -9,10 +9,5 @@ describe('resumo de Classes e Raças', () => {
     expect(resumir([])).toBe('');
     expect(resumir(['a', 'b'])).toBe('a · b');
     expect(resumir(['a', 'b', 'c', 'd'])).toBe('a · b · mais 2');
-  });
-
-  it('só explica o efeito quando a seção está vazia', () => {
-    expect(legendaDaSecao('Aptidões', 0, 'sem bônus')).toBe('Aptidões (0): sem bônus');
-    expect(legendaDaSecao('Aptidões', 3, 'sem bônus')).toBe('Aptidões (3)');
   });
 });
