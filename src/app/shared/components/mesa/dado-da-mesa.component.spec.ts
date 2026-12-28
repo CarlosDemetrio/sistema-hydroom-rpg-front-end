@@ -250,6 +250,7 @@ describe('DadoDaMesaComponent', () => {
     const anuncios = () => [fixture.nativeElement, noMeio]
       .map((e: HTMLElement) => e.querySelector('[role="status"]')!.textContent!.trim()).filter(Boolean);
     const total = () => noMeio.querySelector('.total')!.textContent!.trim();
+    const linhas = () => [...noMeio.querySelectorAll('.resultado > *')].map((e) => e.textContent!.replace(/\s+/g, ' ').trim());
     const semDado = () => noMeio.querySelector('.palco-do-centro')!.classList.contains('vazio');
     const toque = async () => {
       noMeio.querySelector<HTMLElement>('.toque')!.click();
@@ -271,8 +272,7 @@ describe('DadoDaMesaComponent', () => {
       await joga(jogada('a'));
       expect(MesaFalsaComponent.onde).toEqual(['centro']);
       expect(cartao()).toBeNull();
-      expect(meio()).toContain('Bia · Furtividade');
-      expect(total()).toBe('…');
+      expect(linhas()).toEqual(['Bia', 'Furtividade', '…']);
       expect(meio()).not.toContain('d20');
       expect(semDado()).toBe(false);
       expect(noMeio.querySelector('button')!.textContent!.trim()).toBe('Pular');
@@ -392,6 +392,33 @@ describe('DadoDaMesaComponent', () => {
       await parar();
       expect(meio()).toContain('20 natural');
       expect(meio()).toContain('Só você vê');
+    });
+
+    it('(FE-235) cada parte do resultado na sua linha: o segredo antes, e o destaque junto da conta', async () => {
+      await doisLugares();
+      await joga({ ...jogada('a'), dados: [{ faces: 20, valor: 20 }], visibilidade: 'ESCONDIDA' } as Jogada);
+      await parar();
+      expect(linhas()).toEqual(['Bia', 'Furtividade', '23', 'Só você vê', '20 natural · d20 20 + 6']);
+      expect(noMeio.querySelector('.detalhe')!.classList).toContain('curto');
+    });
+
+    it('(FE-235) a jogada mais velha chega depois: rola, e o centro volta à última com o dado', async () => {
+      await doisLugares();
+      // quem rolou recebe a própria (mais nova) antes da do colega
+      await joga(jogada('bb', 12));
+      await joga(jogada('a'));
+      await parar();
+      await ambos(2500);
+      expect(total()).toBe('…');
+      await parar();
+      expect(total()).toBe('23');
+      await ambos(2500);
+      expect(store.atual()).toBeNull();
+      expect(total()).toBe('12');
+      expect(semDado()).toBe(false);
+      expect(MesaFalsaComponent.lancados).toHaveLength(3);
+      expect(MesaFalsaComponent.limpezas).toBe(0);
+      expect(anuncios()).toEqual([]);
     });
 
     it('tocar pula; tocar de novo passa para a próxima da fila', async () => {
