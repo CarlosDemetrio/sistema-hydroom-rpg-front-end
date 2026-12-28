@@ -151,6 +151,11 @@ export class TempoRealService {
     );
   }
 
+  /** O canal voltou depois de um intervalo: o que chegar agora pode ser antigo. */
+  voltas(): Observable<void> {
+    return this.eventos.pipe(filter((e) => e === 'tudo'), map(() => undefined));
+  }
+
   /** Versão nova das regras de um jogo; 'tudo' ao reconectar. */
   versoesDasRegras(): Observable<Evento | 'tudo'> {
     return this.eventos.pipe(filter((e) => e === 'tudo' || e.tipo === 'regras'));

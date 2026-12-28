@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 
 import type { Jogada, JogadaAVista } from '@core/models/mesa.model';
+import { MesaStore } from './mesa.store';
 
 /** Uma jogada: quem, o teste, a conta e o total */
 @Component({
@@ -23,7 +24,9 @@ import type { Jogada, JogadaAVista } from '@core/models/mesa.model';
       @if (jogada().anulada) {
         <span class="p-hidden-accessible">Anulada</span>
       }
-      <div class="total text-2xl font-semibold" [class.line-through]="jogada().anulada">{{ jogada().total }}</div>
+      @if (!rolando()) {
+        <div class="total text-2xl font-semibold" [class.line-through]="jogada().anulada">{{ jogada().total }}</div>
+      }
     </div>
   `,
   styles: [`
@@ -45,6 +48,10 @@ export class LinhaDaJogadaComponent {
   readonly jogada = input.required<Jogada>();
   readonly mestre = input(false);
 
+  /** Perguntado à mesa, e não recebido: nenhuma lista esquece de esconder o total */
+  private readonly store = inject(MesaStore, { optional: true });
+  protected readonly rolando = computed(() => !!this.store?.rolando().has(this.jogada().id));
+
   /** Nula quando o jogador só recebeu o total */
   private readonly aVista = computed<JogadaAVista | null>(() => {
     const j = this.jogada();
@@ -52,13 +59,14 @@ export class LinhaDaJogadaComponent {
   });
 
   protected readonly titulo = computed(() => {
+    if (this.rolando()) return `${this.jogada().quem} está rolando…`;
     const j = this.aVista();
     return j ? `${j.quem} · ${j.titulo}` : this.jogada().quem;
   });
 
   protected readonly conta = computed(() => {
     const j = this.aVista();
-    if (!j) return null;
+    if (!j || this.rolando()) return null;
     const dados = j.dados
       .map((d) => `d${d.faces} ${d.valor}${d.nome ? ` (${d.nome})` : ''}`)
       .join(' + ');

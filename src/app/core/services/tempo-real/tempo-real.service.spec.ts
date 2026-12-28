@@ -187,6 +187,18 @@ describe('TempoRealService', () => {
     expect([daMesa, doMural, jogos]).toEqual([1, 0, [1, 2]]);
   });
 
+  it('(FE-217D) `voltas` só avisa quando o canal volta depois de um intervalo', () => {
+    let voltou = 0;
+    tempo.voltas().subscribe(() => voltou++);
+    tempo.ligar();
+    atual().abrir();
+    atual().manda({ tipo: 'mesa', jogoId: 1 });
+    expect(voltou).toBe(0);
+    window.dispatchEvent(new Event('online'));
+    atual().abrir();
+    expect(voltou).toBe(1);
+  });
+
   it('desligado não reabre', () => {
     tempo.ligar();
     atual().abrir();

@@ -35,7 +35,7 @@ describe('MesaStore', () => {
     TestBed.configureTestingModule({
       providers: [
         MesaStore,
-        { provide: TempoRealService, useValue: { conectado, mesa: () => avisos } },
+        { provide: TempoRealService, useValue: { conectado, mesa: () => avisos, voltas: () => new Subject() } },
         { provide: PartesJogoService, useValue: { mesaMudou: mudou } },
         {
           provide: MesaApiService,

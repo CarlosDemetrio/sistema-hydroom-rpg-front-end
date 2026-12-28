@@ -1,9 +1,10 @@
-import { ɵSIGNAL as SIGNAL } from '@angular/core';
+import { signal, ɵSIGNAL as SIGNAL } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 
 import type { Jogada, JogadaAVista } from '@core/models/mesa.model';
 import { LinhaDaJogadaComponent } from './linha-da-jogada.component';
+import { MesaStore } from './mesa.store';
 
 const base: JogadaAVista = {
   id: '1', quem: 'Bia', titulo: 'Furtividade', tipo: 'APTIDAO', dados: [{ faces: 20, valor: 17 }], bonus: 6, ajuste: -2,
@@ -28,6 +29,22 @@ function linha(jogada: Jogada, mestre = false) {
 }
 
 describe('LinhaDaJogadaComponent', () => {
+  it('(FE-217D) enquanto o dado não para, só diz quem está rolando', () => {
+    TestBed.resetTestingModule();
+    const rolando = signal(new Set([base.id]));
+    TestBed.configureTestingModule({ providers: [{ provide: MesaStore, useValue: { rolando } }] });
+    const fixture = TestBed.createComponent(LinhaDaJogadaComponent);
+    por(fixture.componentInstance, 'jogada', { ...base, fisico: false, sorte: true });
+    fixture.detectChanges();
+    const texto = () => (fixture.nativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ').trim();
+    expect(texto()).toBe('Bia está rolando…');
+
+    rolando.set(new Set());
+    fixture.detectChanges();
+    expect(texto()).toContain('21');
+    expect(texto()).toContain('d20 17');
+  });
+
   it('quem, teste, conta e total', () => {
     const l = linha(base);
     expect(l.titulo).toBe('Bia · Furtividade');
