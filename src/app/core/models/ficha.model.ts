@@ -84,6 +84,8 @@ export interface Ficha {
    * Presente apenas em fichas com isNpc=true.
    */
   visivelGlobalmente?: boolean;
+  /** O dono está banido do jogo. Só o Mestre recebe, e só quando é verdade */
+  contaBanida?: boolean;
   /** Tags do NPC. Só o Mestre recebe: nula para o Jogador */
   tags?: string[] | null;
   /**
