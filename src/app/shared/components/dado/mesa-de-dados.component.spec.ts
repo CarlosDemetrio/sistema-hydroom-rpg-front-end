@@ -217,4 +217,35 @@ describe('MesaDeDadosComponent', () => {
     await vi.waitFor(() => expect(falso.rolar.mock.calls.at(-1)![0]).toEqual(dados));
     expect(falso.fecha).not.toHaveBeenCalled();
   });
+
+  it('(FE-230B) limpar fecha o 3D, resolve a rolagem em curso e a seguinte abre de novo', async () => {
+    falso.rolar.mockReturnValue(new Promise(() => undefined));
+    const promessa = mesa.rolar([dado(6)]);
+    await vi.waitFor(() => expect(falso.rolar).toHaveBeenCalled());
+    expect(mesa.temDado).toBe(true);
+    mesa.limpar();
+    await promessa;
+    expect(mesa.rolando).toBe(false);
+    expect(mesa.temDado).toBe(false);
+    expect(falso.fecha).toHaveBeenCalledTimes(1);
+
+    falso.rolar.mockResolvedValue(undefined);
+    await mesa.rolar([dado(8)]);
+    expect(falso.rolar).toHaveBeenCalledTimes(2);
+    expect(mesa.temDado).toBe(true);
+  });
+
+  it('(FE-230B) pulada durante o download, `desenhado` espera o dado aparecer', async () => {
+    const promessa = mesa.rolar([dado(6)]);
+    mesa.pular();
+    await promessa;
+    await expect(mesa.desenhado()).resolves.toBe(true);
+  });
+
+  it('(FE-230B) sem 3D não há dado', async () => {
+    falso.tem3d = false;
+    await mesa.rolar([dado(6)]);
+    await expect(mesa.desenhado()).resolves.toBe(false);
+    expect(mesa.temDado).toBe(false);
+  });
 });
