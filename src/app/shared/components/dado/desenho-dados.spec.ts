@@ -1,4 +1,4 @@
-import { escalaDos, lancamentos } from './desenho-dados';
+import { escalaDos, filas, lancamentos } from './desenho-dados';
 
 const um = (faces: number, valor: number) => lancamentos([{ faces, valor, fora: false }]);
 
@@ -26,6 +26,12 @@ describe('lancamentos', () => {
     expect(d1000(100)).toEqual([1, 100, 10]);
     expect(d1000(1000)).toEqual([10, 100, 10]);
     expect(um(1000, 347).map((l) => l.faces)).toEqual([10, { kind: 'percentile' }, 10]);
+  });
+});
+
+describe('filas', () => {
+  it('diz onde estão as peças de cada d100 e d1000', () => {
+    expect(filas([6, 100, 1000, 20].map((faces) => ({ faces, valor: 1, fora: false })))).toEqual([[1, 2], [3, 4, 5]]);
   });
 });
 
