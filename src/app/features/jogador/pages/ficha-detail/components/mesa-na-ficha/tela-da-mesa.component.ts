@@ -152,6 +152,9 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
                 Rolar {{ c.titulo }}
               </button>
             </div>
+          } @else if (store.estado()!.entrei === false) {
+            <!-- o Mestre reabriu a mesa com esta tela aberta: pedir para rolar seria recusado -->
+            <button pButton type="button" class="w-full justify-content-center" (click)="entrar()">Entrar</button>
           } @else if (store.estado()!.rolagemLivre) {
             <button pButton type="button" class="w-full justify-content-center" (click)="rolar.emit(null)">Rolar</button>
           } @else if (store.estado()!.queroRolar) {
@@ -244,6 +247,10 @@ export class TelaDaMesaComponent {
 
   protected agoraNao(c: Chamada): void {
     this.pedir(this.api.agoraNao(this.jogoId(), c.id, this.fichaId()), () => this.adiou.emit(c.id));
+  }
+
+  protected entrar(): void {
+    this.pedir(this.api.entrar(this.jogoId(), this.fichaId()), () => this.store.reler());
   }
 
   protected queroRolar(quer: boolean): void {

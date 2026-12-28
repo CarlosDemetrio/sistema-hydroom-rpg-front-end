@@ -77,7 +77,8 @@ export class MesaStore {
     inject(DestroyRef).onDestroy(() => this.desligar());
   }
 
-  ligar(jogoId: number): void {
+  /** `vigiarPresenca`: o servidor não avisa quando alguém cai, e o "fora agora" só chega relendo */
+  ligar(jogoId: number, { vigiarPresenca = false } = {}): void {
     this.desligar();
     this.jogoId = jogoId;
     this.codigo = undefined;
@@ -93,7 +94,8 @@ export class MesaStore {
     document.addEventListener('visibilitychange', this.aoMudarVisibilidade);
     this.avisos = this.tempo.mesa(jogoId).subscribe(() => this.reler());
     this.relogio = setInterval(() => {
-      if (!this.tempo.conectado() && document.visibilityState !== 'hidden') this.reler();
+      const falta = !this.tempo.conectado() || (vigiarPresenca && !!this._estado()?.aberta);
+      if (falta && document.visibilityState !== 'hidden') this.reler();
     }, SEM_CANAL_MS);
     this.reler();
   }
