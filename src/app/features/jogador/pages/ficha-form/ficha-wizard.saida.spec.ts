@@ -13,11 +13,12 @@ import { provideRouter, Router, withRouterConfig } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { ButtonDirective, ButtonIcon, ButtonLabel } from 'primeng/button';
 import { Menu } from 'primeng/menu';
+import { Dialog } from 'primeng/dialog';
 import { of } from 'rxjs';
 import { vi } from 'vitest';
 
 import { EstrategiaDeRota } from '@shared/voltar-fecha/estrategia-de-rota';
-import { VoltarFechaMenu } from '@shared/voltar-fecha/voltar-fecha';
+import { VoltarFechaDialogo, VoltarFechaMenu } from '@shared/voltar-fecha/voltar-fecha';
 import { normalizarAparencia } from '@core/calculo/aparencia';
 import { FichaWizardComponent } from './ficha-wizard.component';
 import { SEM_KIT } from './kit-inicial.testing';
@@ -45,10 +46,14 @@ const atributo = {
   base: 3, nivel: 0, outros: 0,
 };
 
+/** A pergunta como está no template, sem os botões */
+const DIALOGO = '<p-dialog [visible]="!!confirmacao()" (visibleChange)="responder(false)" />';
+
 /** O que o guard de uma tela qualquer responde (Diário e configurações têm o seu) */
 let podeSairDaOutra = false;
+let statusDaFicha = 'RASCUNHO';
 
-async function abrir(url: string, { comTemplate = false, historicoReal = false } = {}) {
+async function abrir(url: string, { comTemplate = false, historicoReal = false, comDialogo = false } = {}) {
   if (historicoReal) window.history.replaceState(null, '', '/');
   TestBed.configureTestingModule({
     providers: [
@@ -87,7 +92,9 @@ async function abrir(url: string, { comTemplate = false, historicoReal = false }
     set: comTemplate
       ? // O template de verdade com o gatilho e o menu; o resto fica como elemento sem comportamento
         { imports: [VoltarFechaMenu, ButtonDirective, ButtonIcon, ButtonLabel, Menu], schemas: [NO_ERRORS_SCHEMA] }
-      : { imports: [], template: '', schemas: [NO_ERRORS_SCHEMA] },
+      : comDialogo
+        ? { imports: [Dialog, VoltarFechaDialogo], template: DIALOGO, schemas: [NO_ERRORS_SCHEMA] }
+        : { imports: [], template: '', schemas: [NO_ERRORS_SCHEMA] },
   });
   const nome = (id: number) => ({ id, nome: `n${id}`, ordemExibicao: id });
   const store = TestBed.inject(ConfigStore) as unknown as {
@@ -127,7 +134,7 @@ function responderCarga(http: HttpTestingController) {
   for (let volta = 0; volta < 3; volta++) {
     for (const req of http.match(() => true)) {
       const url = req.request.url;
-      if (url.endsWith('/fichas/42')) req.flush(ficha);
+      if (url.endsWith('/fichas/42')) req.flush({ ...ficha, status: statusDaFicha });
       else if (url.endsWith('/kit-inicial')) req.flush(SEM_KIT);
       else if (url.endsWith('/aparencia')) req.flush({ altura: 170, idade: 20, olhos: 'verdes', cabelo: 'preto' });
       else if (url.endsWith('/atributos')) req.flush([atributo]);
@@ -409,5 +416,133 @@ describe('Criação: passo escolhido no menu', () => {
     }
     await voltar();
     expect(onde()).toEqual([1, '1']);
+  });
+});
+
+describe('Edição: o "voltar" com alteração por salvar', () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    statusDaFicha = 'COMPLETA';
+  });
+  afterEach(() => (statusDaFicha = 'RASCUNHO'));
+
+  async function noPasso2ComMudanca() {
+    const { c, http, router, harness } = await abrir('/jogador/fichas/criar?fichaId=42&passo=1', {
+      comDialogo: true,
+      historicoReal: true,
+    });
+    const andar = async () => {
+      for (let i = 0; i < 8; i++) {
+        await new Promise((r) => setTimeout(r, 20));
+        responderCarga(http);
+        harness.detectChanges();
+      }
+    };
+    const tocar = async (acao: () => void) => {
+      window.dispatchEvent(new PointerEvent('pointerdown'));
+      acao();
+      await andar();
+    };
+    const voltarDoNavegador = async () => {
+      window.history.back();
+      await andar();
+    };
+    const onde = () => [c.passo(), new URLSearchParams(window.location.search).get('passo')];
+    const forca = () => c.atributos.itens()[0].base;
+    await andar();
+    await tocar(() => c.irPara(2));
+    await tocar(() => c.atributos.itens.update((l) => l.map((a) => ({ ...a, base: 7 }))));
+    expect(onde()).toEqual([2, '2']);
+    return { c, router, tocar, voltarDoNavegador, onde, forca };
+  }
+
+  it('botão Voltar e Descartar: vai ao passo 1', async () => {
+    const { c, tocar, onde, forca } = await noPasso2ComMudanca();
+
+    await tocar(() => c.voltar());
+    expect(c.confirmacao()).not.toBeNull();
+    // O jsdom enfileira dois pedidos ao histórico; o navegador junta os dois num só, e o passo
+    // ficava no 2. Por isso o que se cobra é nunca haver um pedido com outro no ar
+    const go = window.history.go.bind(window.history);
+    let noAr = false;
+    let atropelos = 0;
+    const chegou = () => (noAr = false);
+    window.addEventListener('popstate', chegou);
+    const espiao = vi.spyOn(window.history, 'go').mockImplementation((n) => {
+      if (noAr) atropelos++;
+      noAr = true;
+      go(n);
+    });
+    await tocar(() => c.responder(true));
+    window.removeEventListener('popstate', chegou);
+    espiao.mockRestore();
+
+    expect(atropelos).toBe(0);
+    expect(onde()).toEqual([1, '1']);
+    expect(forca()).toBe(3);
+  });
+
+  it('voltar do navegador: a pergunta fica aberta, e Descartar vai ao passo 1', async () => {
+    const { c, tocar, voltarDoNavegador, onde, forca } = await noPasso2ComMudanca();
+
+    await voltarDoNavegador();
+    expect(c.confirmacao()).not.toBeNull();
+    expect(onde()).toEqual([2, '2']);
+    await tocar(() => c.responder(true));
+
+    expect(c.confirmacao()).toBeNull();
+    expect(onde()).toEqual([1, '1']);
+    expect(forca()).toBe(3);
+  });
+
+  it('voltar do navegador e Continuar aqui: fica no passo 2 com a mudança, e pergunta de novo', async () => {
+    const { c, tocar, voltarDoNavegador, onde, forca } = await noPasso2ComMudanca();
+
+    await voltarDoNavegador();
+    await tocar(() => c.responder(false));
+    expect(c.confirmacao()).toBeNull();
+    expect(onde()).toEqual([2, '2']);
+    expect(forca()).toBe(7);
+
+    await voltarDoNavegador();
+    expect(c.confirmacao()).not.toBeNull();
+    expect(onde()).toEqual([2, '2']);
+  });
+
+  it('um segundo voltar do navegador só fecha a pergunta', async () => {
+    const { c, voltarDoNavegador, onde, forca } = await noPasso2ComMudanca();
+
+    await voltarDoNavegador();
+    await voltarDoNavegador();
+
+    expect(c.confirmacao()).toBeNull();
+    expect(onde()).toEqual([2, '2']);
+    expect(forca()).toBe(7);
+  });
+
+  it('dois voltar seguidos, sem esperar: não perde a mudança nem sai da tela', async () => {
+    const { c, router, voltarDoNavegador, onde, forca } = await noPasso2ComMudanca();
+
+    window.history.back();
+    await voltarDoNavegador();
+
+    expect(router.url).toContain('/jogador/fichas/criar');
+    expect(onde()).toEqual([2, '2']);
+    expect(forca()).toBe(7);
+    expect(c.passo()).toBe(2);
+  });
+
+  it('recusar a saída pelo histórico não abre uma segunda pergunta', async () => {
+    const { c, router, tocar, onde, forca } = await noPasso2ComMudanca();
+
+    // Volta direto para a lista, por cima dos dois passos
+    await tocar(() => window.history.go(-2));
+    expect(c.perguntaDeEdicao()).toBe('sair');
+    await tocar(() => c.responder(false));
+
+    expect(c.confirmacao()).toBeNull();
+    expect(router.url).toContain('/jogador/fichas/criar');
+    expect(onde()).toEqual([2, '2']);
+    expect(forca()).toBe(7);
   });
 });

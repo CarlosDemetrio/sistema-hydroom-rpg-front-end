@@ -107,6 +107,7 @@ import {
 } from './steps/step-revisao/step-revisao.component';
 import { StepVantagensComponent } from './steps/step-vantagens/step-vantagens.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { VoltarFechaService } from '@shared/voltar-fecha/voltar-fecha.service';
 import { ConfirmationService } from 'primeng/api';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { RecargaDeConta } from '@core/services/dono-da-aba';
@@ -824,6 +825,7 @@ export class FichaWizardComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly location = inject(Location);
+  private readonly voltarFecha = inject(VoltarFechaService);
   private readonly toastService = inject(ToastService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly elemento = inject<ElementRef<HTMLElement>>(ElementRef, { optional: true });
@@ -921,6 +923,10 @@ export class FichaWizardComponent implements OnInit {
   private caminho = '';
   /** O passo que veio no endereço (recarregar ou retomar) */
   private passoPedido: number | null = null;
+  /** "Voltar" do navegador que espera o histórico retornar ao passo para perguntar */
+  private voltaAPerguntar: (() => void) | null = null;
+  /** Saída pelo histórico recusada: a próxima chegada é o roteador repondo, não um "voltar" */
+  private reposicaoDoRoteador = false;
   /** A pessoa já decidiu sair, com ou sem gravar */
   private liberado = false;
   private respostaDaSaida: ((sair: boolean) => void) | null = null;
@@ -1960,15 +1966,17 @@ export class FichaWizardComponent implements OnInit {
   ): void {
     this.confirmacao.set(MUDOU);
     this.perguntaDeEdicao.set(tipo);
+    // A pergunta ainda tem a entrada dela no histórico: o passo só muda depois de devolvida
+    const andar = tipo === 'voltar' ? () => this.voltarFecha.depois(seguir) : seguir;
     this.respostaDaEdicao = (resposta) => {
       if (resposta === 'continuar') ficar();
       else if (resposta === 'descartar') {
         this.descartar();
-        seguir();
+        andar();
       } else {
-        const gravando = this.gravarEdicao(seguir, (erro) => {
+        const gravando = this.gravarEdicao(andar, (erro) => {
           // Sem sessão não há como gravar, e ficar prenderia o caminho do login
-          if (erro.status === 401) seguir();
+          if (erro.status === 401) andar();
           else ficar();
         });
         if (!gravando) ficar();
@@ -2039,7 +2047,9 @@ export class FichaWizardComponent implements OnInit {
   podeSair(): boolean | Promise<boolean> {
     if (this.liberado) return true;
     // Com a pergunta aberta, outro "voltar" só a fecha; o roteador devolve o histórico
-    if (this.router.currentNavigation?.()?.trigger === 'popstate' && this.confirmacao() !== null) {
+    const peloHistorico = this.router.currentNavigation?.()?.trigger === 'popstate';
+    if (peloHistorico && this.confirmacao() !== null) {
+      this.reposicaoDoRoteador = this.naEdicao();
       this.fecharPergunta();
       return false;
     }
@@ -2048,7 +2058,10 @@ export class FichaWizardComponent implements OnInit {
     if (this.naEdicao()) {
       if (!this.mudouNaEdicao()) return true;
       return new Promise((resolver) =>
-        this.perguntarAntes('sair', () => resolver(true), () => resolver(false)),
+        this.perguntarAntes('sair', () => resolver(true), () => {
+          this.reposicaoDoRoteador = peloHistorico;
+          resolver(false);
+        }),
       );
     }
     // Sem ficha ainda, não grava sozinho: a troca de jogo já mudou o destino
@@ -2175,10 +2188,27 @@ export class FichaWizardComponent implements OnInit {
 
   private aoNavegarNoHistorico(url: string): void {
     const [caminho, query] = url.split('?');
-    if (this.liberado || caminho !== this.caminho) return;
+    if (this.liberado) return;
+    if (caminho !== this.caminho) {
+      // Saindo da tela, a pergunta é a da saída
+      this.voltaAPerguntar = null;
+      return;
+    }
     const pedido = Number(new URLSearchParams(query).get('passo')) || 1;
     const atual = this.passo();
-    if (pedido === atual) return;
+    if (this.reposicaoDoRoteador) {
+      // Os passos têm o mesmo número de página, e o roteador pode parar em outro
+      this.reposicaoDoRoteador = false;
+      if (pedido !== atual) this.location.historyGo(atual - pedido);
+      return;
+    }
+    if (pedido === atual) {
+      const ir = this.voltaAPerguntar;
+      this.voltaAPerguntar = null;
+      // Outro "voltar" pode já ter aberto a pergunta de saída
+      if (ir && this.confirmacao() === null) this.perguntarAntes('voltar', ir);
+      return;
+    }
     // Entrada de um passo que sumiu: segue mais uma no mesmo sentido
     if (!this.existe(pedido)) {
       this.location.historyGo(pedido < atual ? -1 : 1);
@@ -2202,9 +2232,10 @@ export class FichaWizardComponent implements OnInit {
     };
     if (!this.mudouNaEdicao()) this.salvarEntao(ir, recusado);
     else if (destino < atual) {
-      // O histórico volta ao lugar até a resposta
+      // O histórico volta ao lugar até a resposta; aberta antes disso, a pergunta
+      // tomaria essa volta por outro "voltar" e fecharia sozinha
+      this.voltaAPerguntar = ir;
       this.location.historyGo(atual - pedido);
-      this.perguntarAntes('voltar', ir);
     } else if (!this.gravarEdicao(ir, recusado)) this.location.historyGo(atual - destino);
   }
 

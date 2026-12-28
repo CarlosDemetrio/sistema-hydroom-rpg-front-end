@@ -2672,6 +2672,8 @@ describe('editar personagem já criado (FE-211)', () => {
     mudarAtributo(t);
 
     t.c['aoNavegarNoHistorico']('/jogador/fichas/criar?fichaId=7&passo=1');
+    // A chegada do "avançar" que repõe o passo: só então a pergunta abre
+    t.c['aoNavegarNoHistorico']('/jogador/fichas/criar?fichaId=7&passo=2');
 
     expect(t.c.perguntaDeEdicao()).toBe('voltar');
     expect(t.c.passo()).toBe(2);
