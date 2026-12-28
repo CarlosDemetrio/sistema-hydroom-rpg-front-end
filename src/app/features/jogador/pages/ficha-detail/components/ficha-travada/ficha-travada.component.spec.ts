@@ -65,10 +65,26 @@ describe('FichaTravadaComponent', () => {
     expect(t.ampliada()).toContain('/imagens/9/');
 
     const palco = document.querySelector('.palco')!;
-    fireEvent.touchStart(palco, { changedTouches: [{ clientX: 200 }] });
-    fireEvent.touchEnd(palco, { changedTouches: [{ clientX: 100 }] });
+    fireEvent.touchStart(palco, { touches: [{ clientX: 200 }], changedTouches: [{ clientX: 200 }] });
+    fireEvent.touchEnd(palco, { touches: [], changedTouches: [{ clientX: 100 }] });
     t.fixture.detectChanges();
     expect(t.ampliada()).toContain('/imagens/10/');
+  });
+
+  it('com dois dedos (pinça) não troca de imagem, nem ao soltar um de cada vez', async () => {
+    const t = await montar();
+    t.tocar(t.container.querySelector('app-imagem-card button')!);
+    const palco = document.querySelector('.palco')!;
+    const a = { clientX: 200 };
+    const b = { clientX: 220 };
+
+    fireEvent.touchStart(palco, { touches: [a], changedTouches: [a] });
+    fireEvent.touchStart(palco, { touches: [a, b], changedTouches: [b] });
+    fireEvent.touchEnd(palco, { touches: [b], changedTouches: [{ clientX: 80 }] });
+    fireEvent.touchEnd(palco, { touches: [], changedTouches: [{ clientX: 340 }] });
+    t.fixture.detectChanges();
+
+    expect(t.ampliada()).toContain('/imagens/9/');
   });
 
   it('sem imagem, fica só o nome', async () => {

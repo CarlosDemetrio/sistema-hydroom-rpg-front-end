@@ -614,6 +614,9 @@ export class FichasApiService {
     if (dto.titulo) {
       formData.append('titulo', dto.titulo);
     }
+    if (dto.soDoMestre) {
+      formData.append('soDoMestre', 'true');
+    }
     return this.http.post<FichaImagem>(`${this.baseUrl}/fichas/${fichaId}/imagens`, formData);
   }
 

@@ -97,7 +97,8 @@ export class FichaTravadaComponent {
   protected posicao = computed(() => this.imagens().findIndex((i) => i.id === this.abertaId()));
   /** A imagem que o Mestre recolheu some da tela ampliada também */
   protected aberta = computed(() => this.imagens()[this.posicao()] ?? null);
-  private toque = 0;
+  /** Onde o dedo desceu; nulo quando o gesto teve mais de um (pinça) */
+  private toque: number | null = null;
 
   constructor() {
     // A ficha relida (aviso do Mestre) traz outro objeto: as imagens são relidas junto
@@ -131,10 +132,11 @@ export class FichaTravadaComponent {
   }
 
   protected tocou(evento: TouchEvent): void {
-    this.toque = evento.changedTouches[0].clientX;
+    this.toque = evento.touches.length === 1 ? evento.changedTouches[0].clientX : null;
   }
 
   protected soltou(evento: TouchEvent): void {
+    if (this.toque === null) return;
     const andou = evento.changedTouches[0].clientX - this.toque;
     if (Math.abs(andou) >= ARRASTO) this.passar(andou < 0 ? 1 : -1);
   }

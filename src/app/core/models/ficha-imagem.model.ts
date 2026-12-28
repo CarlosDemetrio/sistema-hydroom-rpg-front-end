@@ -36,6 +36,8 @@ export interface UploadImagemDto {
   miniatura?: File;
   tipoImagem: TipoImagem;
   titulo?: string;
+  /** Só vale em NPC. */
+  soDoMestre?: boolean;
 }
 
 /**

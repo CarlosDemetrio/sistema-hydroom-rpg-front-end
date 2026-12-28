@@ -190,6 +190,17 @@ const MOTIVO_LIMITE = `Limite de ${LIMITE} imagens. Exclua uma para enviar outra
           [ngModel]="novoTipo()"
           (ngModelChange)="novoTipo.set($event)"
         />
+        @if (escolheQuemVe()) {
+          <label class="flex align-items-center justify-content-between gap-3 cursor-pointer" style="min-height: 44px"
+            for="enviarSoDoMestre">
+            <span class="flex flex-column gap-1">
+              <span class="font-semibold">Só para o Mestre</span>
+              <span class="text-sm text-color-secondary">Ligado, os jogadores não veem esta imagem.</span>
+            </span>
+            <p-toggleswitch inputId="enviarSoDoMestre" [ngModel]="novoSoDoMestre()"
+              (ngModelChange)="novoSoDoMestre.set($event)" [disabled]="uploading()" />
+          </label>
+        }
         @if (falhaEnvio()) {
           <p-message severity="error" icon="pi pi-exclamation-circle">
             {{ falhaEnvio() }} A foto continua aqui.
@@ -231,7 +242,7 @@ const MOTIVO_LIMITE = `Limite de ${LIMITE} imagens. Exclua uma para enviar outra
               (error)="falhouAbrir.set(true)"
             />
           }
-          @if (npc() && userRole() === 'MESTRE') {
+          @if (escolheQuemVe()) {
             <label class="flex align-items-center justify-content-between gap-3 cursor-pointer" style="min-height: 44px"
               for="soDoMestre">
               <span class="flex flex-column gap-1">
@@ -297,6 +308,7 @@ export class FichaGaleriaTabComponent implements OnInit {
   fichaJogadorId = input.required<number | null>();
   /** Em NPC, o Mestre escolhe o que os jogadores veem */
   npc = input(false);
+  protected escolheQuemVe = computed(() => this.npc() && this.userRole() === 'MESTRE');
 
   protected imagens = signal<FichaImagem[]>([]);
   protected loading = signal(false);
@@ -312,6 +324,7 @@ export class FichaGaleriaTabComponent implements OnInit {
   protected falhaEnvio = signal('');
   protected novoTipo = signal<TipoImagem>('GALERIA');
   protected novoTitulo = signal('');
+  protected novoSoDoMestre = signal(false);
   /** Muda ao abrir e fechar: resposta atrasada não mexe no envio aberto depois. */
   private abertura = 0;
 
@@ -398,6 +411,7 @@ export class FichaGaleriaTabComponent implements OnInit {
     this.uploading.set(false);
     this.novoTitulo.set('');
     this.novoTipo.set('GALERIA');
+    this.novoSoDoMestre.set(false);
   }
 
   private soltarPrevia(): void {
@@ -429,6 +443,7 @@ export class FichaGaleriaTabComponent implements OnInit {
     const fichaId = this.fichaId();
     const tipoImagem = this.novoTipo();
     const titulo = this.novoTitulo().trim() || undefined;
+    const soDoMestre = (this.escolheQuemVe() && this.novoSoDoMestre()) || undefined;
     let pronta: ImagemPreparada;
     // Outra foto escolhida durante a redução: vale a última
     do {
@@ -452,7 +467,7 @@ export class FichaGaleriaTabComponent implements OnInit {
       return;
     }
     this.fichaBusinessService
-      .adicionarImagem(fichaId, { ...pronta, tipoImagem, titulo })
+      .adicionarImagem(fichaId, { ...pronta, tipoImagem, titulo, soDoMestre })
       // Sem o aviso global: o diálogo mostra o erro (401 e conta pendente continuam tratados)
       .pipe(emSilencio())
       .subscribe({
