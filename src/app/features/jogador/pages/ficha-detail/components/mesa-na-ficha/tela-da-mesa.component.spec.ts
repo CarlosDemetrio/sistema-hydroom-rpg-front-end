@@ -84,7 +84,7 @@ describe('TelaDaMesaComponent', () => {
     leituras = [];
     tela = { celular: signal(true), duasListas: signal(false) };
     api = {
-      agoraNao: vi.fn(() => of(undefined)), queroRolar: vi.fn(() => of(undefined)), sair: vi.fn(() => of(undefined)), jogar: vi.fn(),
+      agoraNao: vi.fn(() => of(undefined)), entrar: vi.fn(() => of(undefined)), queroRolar: vi.fn(() => of(undefined)), sair: vi.fn(() => of(undefined)), jogar: vi.fn(),
       jogadas: vi.fn(() => of({ jogadas: [jogada('a', 1)], temMais: false })),
     };
     TestBed.configureTestingModule({
@@ -102,7 +102,7 @@ describe('TelaDaMesaComponent', () => {
               leituras.push(r);
               return r;
             },
-            ...Object.fromEntries(['agoraNao', 'queroRolar', 'sair', 'jogar', 'jogadas'].map((n) => [n, (...a: unknown[]) => api[n](...a)])),
+            ...Object.fromEntries(['agoraNao', 'entrar', 'queroRolar', 'sair', 'jogar', 'jogadas'].map((n) => [n, (...a: unknown[]) => api[n](...a)])),
           },
         },
       ],
@@ -215,6 +215,20 @@ describe('TelaDaMesaComponent', () => {
     expect(texto()).toContain('Você pediu para rolar');
     await tocar('Cancelar');
     expect(api['queroRolar']).toHaveBeenLastCalledWith(1, false);
+  });
+
+  it('mesa reaberta, ainda sem entrar: "Entrar" no lugar de "Quero rolar", e entra com esta ficha', async () => {
+    for (const extra of [{}, { queroRolar: true }, { rolagemLivre: true }]) {
+      await mesa({ entrei: false, ...extra });
+      expect(botao('Quero rolar')).toBeUndefined();
+      expect(botao('Rolar')).toBeUndefined();
+      expect(texto()).not.toContain('Você pediu para rolar');
+      expect(botao('Entrar')).toBeDefined();
+    }
+    const antes = leituras.length;
+    await tocar('Entrar');
+    expect(api['entrar']).toHaveBeenCalledWith(1, 7);
+    expect(leituras.length).toBe(antes + 1);
   });
 
   it('com rolagem livre, "Rolar" abre a janela sem chamada', async () => {

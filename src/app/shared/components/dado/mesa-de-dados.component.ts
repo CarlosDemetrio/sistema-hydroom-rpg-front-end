@@ -9,6 +9,8 @@ import { cabe } from './cabe-na-mesa';
 import type { MesaA } from './desenho-dados';
 
 const PRAZO_MS = 4000;
+/** O pano muda aos poucos (girar o celular, entrar gente): espera assentar */
+const ASSENTAR_MS = 200;
 /** Para ver a cor escolhida: nada disto é sorteio */
 const AMOSTRA: DadoRolado[] = [{ faces: 20, valor: 20, fora: false }];
 
@@ -54,6 +56,7 @@ export class MesaDeDadosComponent implements OnInit, OnDestroy {
   private antesDaPrevia?: DadoRolado[];
   private tamanho = '';
   private observador?: ResizeObserver;
+  private assentar?: ReturnType<typeof setTimeout>;
   private morta = false;
 
   constructor() {
@@ -89,18 +92,37 @@ export class MesaDeDadosComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     if (typeof ResizeObserver === 'undefined') return;
-    const el = this.palco.nativeElement;
     this.observador = new ResizeObserver(() => {
-      if (this.rolando && `${el.clientWidth}x${el.clientHeight}` !== this.tamanho) this.pular();
+      if (this.medida() === this.tamanho) return;
+      if (this.rolando) this.pular();
+      if (this.lugar !== 'centro') return;
+      clearTimeout(this.assentar);
+      this.assentar = setTimeout(() => this.ajustar(), ASSENTAR_MS);
     });
-    this.observador.observe(el);
+    this.observador.observe(this.palco.nativeElement);
+  }
+
+  private medida(): string {
+    const el = this.palco.nativeElement;
+    return `${el.clientWidth}x${el.clientHeight}`;
+  }
+
+  /** O dado parado foi posto para o pano de antes: no novo, poderia ficar cortado */
+  private ajustar(): void {
+    const el = this.palco.nativeElement;
+    if (this.morta || !this.naMesa || !el.clientWidth || !el.clientHeight || this.medida() === this.tamanho) return;
+    this.pular();
+    this.tamanho = this.medida();
+    this.mesa?.fecha();
+    this.parado(this.naMesa);
   }
 
   rolar(dados: DadoRolado[]): Promise<void> {
     this.pular();
     this.emPrevia = false;
-    const el = this.palco.nativeElement;
-    this.tamanho = `${el.clientWidth}x${el.clientHeight}`;
+    const medida = this.medida();
+    if (this.lugar === 'centro' && this.naMesa && medida !== this.tamanho) this.mesa?.fecha();
+    this.tamanho = medida;
     const lance = (this.lance = {
       dados,
       direto: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
@@ -156,6 +178,7 @@ export class MesaDeDadosComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.morta = true;
+    clearTimeout(this.assentar);
     this.observador?.disconnect();
     this.acabar?.();
     this.mesa?.fecha();

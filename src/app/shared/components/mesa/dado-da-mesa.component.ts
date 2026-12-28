@@ -3,6 +3,7 @@ import {
   input, signal, untracked,
 } from '@angular/core';
 
+import type { JogadaAVista } from '@core/models/mesa.model';
 import { MesaDeDadosComponent } from '@shared/components/dado/mesa-de-dados.component';
 import { segredoDaJogada, somaDaJogada } from './conta-da-jogada';
 import { destaques } from './destaques';
@@ -61,33 +62,68 @@ export const BAIXAR_DESENHO = new InjectionToken<() => Promise<unknown>>('Baixar
 
     .toque { position: absolute; inset: 0; cursor: pointer; }
 
-    /* Tamanho fixo: se mudasse com a jogada, a mesa de dados pularia a animação */
-    .palco-do-centro { position: absolute; inset: 12px 12px 116px; }
+    /*
+     * O pano em duas partes que não se encostam: o dado em cima, o texto embaixo. As duas têm
+     * tamanho fixo: o texto não cresce para cima do dado, e a mesa de dados, que pula a animação
+     * se mudar de tamanho, não muda com a jogada.
+     */
+    .toque {
+      --linha: 18px;
+      --total: 40px;
+      /* quem, o teste, o total e duas linhas de conta */
+      --texto: calc(4 * var(--linha) + var(--total));
+      /* por dentro do bordado, que fica a 3,5% do pé do pano */
+      --pe: calc(3.5% + 8px);
+    }
+
+    .palco-do-centro { position: absolute; inset: 12px 12px calc(var(--pe) + var(--texto)); }
     .palco-do-centro.vazio { visibility: hidden; }
 
-    /* por dentro do bordado, que fica a 3,5% do pé e de 4% a 8% dos lados do pano */
     .resultado {
       position: absolute;
       left: 8%;
       right: 8%;
-      bottom: calc(3.5% + 12px);
+      bottom: var(--pe);
+      height: var(--texto);
+      overflow: hidden;
       font-size: 14px;
-      line-height: 1.3;
-      overflow-wrap: anywhere;
+      line-height: var(--linha);
     }
 
     .resultado.no-meio {
+      --total: 64px;
       top: 0;
       bottom: 0;
+      height: auto;
       display: flex;
       flex-direction: column;
       justify-content: center;
     }
 
+    .quem, .teste {
+      flex: none;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
     .quem { font-weight: 600; }
-    .total { font-size: 35px; font-weight: 600; line-height: 1.15; }
+    .total { flex: none; font-size: 35px; font-weight: 600; line-height: var(--total); white-space: nowrap; }
     .no-meio .total { font-size: 56px; }
-    .conta { color: var(--app-faixa-apoio); }
+    .segredo { flex: none; }
+    .detalhe, .segredo { color: var(--app-faixa-apoio); }
+
+    /* a conta comprida termina em reticências: inteira, está na lista de jogadas */
+    .detalhe {
+      flex: none;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+      overflow-wrap: anywhere;
+    }
+
+    .detalhe.curto { -webkit-line-clamp: 1; }
     .destaque { color: var(--app-traco); font-weight: 600; }
 
     .pular {
@@ -112,21 +148,31 @@ export const BAIXAR_DESENHO = new InjectionToken<() => Promise<unknown>>('Baixar
       opacity: 1;
     }
 
-    /* deitado o pano é baixo e largo: o dado de um lado, o resultado do outro */
+    /* deitado o pano é baixo e largo: o dado de um lado, o resultado do outro, na parte que aparece sem rolar */
     @media (pointer: coarse) and (max-height: 500px) {
-      .palco-do-centro { inset: 6px 42% 6px 6%; }
-      .resultado, .resultado.no-meio { left: 58%; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; }
+      .palco-do-centro { inset: 6px 42% auto 6%; height: min(100% - 12px, 44dvh); }
+      .resultado, .resultado.no-meio {
+        --total: 40px;
+        left: 58%;
+        right: 10%;
+        top: 6px;
+        bottom: auto;
+        height: min(100% - 12px, 44dvh);
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+      }
       /* sem dado no pano (ainda nenhuma jogada, ou só o total), o texto volta ao meio */
-      .resultado.no-meio { left: 8%; }
+      .resultado.no-meio { left: 10%; }
       .total, .no-meio .total { font-size: 35px; }
     }
 
     /* celular deitado fica com as pequenas: o centro e o dado cabem sem rolar */
     @media not all and (pointer: coarse) and (max-height: 500px) {
       @container (min-width: 560px) {
-        .palco-do-centro { bottom: 150px; }
-        .resultado { bottom: calc(3.5% + 16px); font-size: 16px; }
-        .resultado.no-meio { bottom: 0; }
+        .toque { --linha: 21px; --total: 48px; --pe: calc(3.5% + 14px); }
+        .resultado { font-size: 16px; }
+        .resultado.no-meio { --total: 82px; }
         .quem { font-size: 17px; }
         .total { font-size: 42px; }
         .no-meio .total { font-size: 72px; }
@@ -169,13 +215,19 @@ export const BAIXAR_DESENHO = new InjectionToken<() => Promise<unknown>>('Baixar
         <div class="resultado" [class.no-meio]="!comDado()">
           @if (noMeio(); as r) {
             <div class="quem">{{ r.quem }}</div>
+            @if (r.teste) { <div class="teste">{{ r.teste }}</div> }
             <div class="total">{{ r.total }}</div>
-            @if (r.conta) { <div class="conta">{{ r.conta }}</div> }
-            @if (r.destaque) { <div class="destaque">{{ r.destaque }}</div> }
-            @if (r.segredo) { <div class="conta">{{ r.segredo }}</div> }
+            <!-- antes da conta: se o aviso ocupar as duas linhas, é a conta que sai -->
+            @if (r.segredo) { <div class="segredo">{{ r.segredo }}</div> }
+            @if (r.conta) {
+              <div class="detalhe" [class.curto]="r.segredo">
+                @if (r.destaque) { <span class="destaque">{{ r.destaque }}</span> · }
+                {{ r.conta }}
+              </div>
+            }
           } @else {
             <div class="quem">Nenhuma jogada ainda</div>
-            <div class="conta">O Mestre chama quem rola.</div>
+            <div class="detalhe">O Mestre chama quem rola.</div>
           }
         </div>
         @if (jogada() && !store.pousou()) {
@@ -213,7 +265,8 @@ export class DadoDaMesaComponent implements OnInit {
     const vista = j.soTotal ? null : j;
     const tudo = rolando ? null : vista;
     return {
-      quem: vista ? `${j.quem} · ${vista.titulo}` : j.quem,
+      quem: j.quem,
+      teste: vista?.titulo,
       total: rolando ? '…' : j.total,
       conta: tudo ? somaDaJogada(tudo) + (tudo.fisico ? ' · dado físico' : '') : '',
       destaque: tudo ? destaques(tudo).join(' · ') : '',
@@ -276,7 +329,7 @@ export class DadoDaMesaComponent implements OnInit {
     effect(() => {
       if (this.lugar() === 'centro') this.store.noCentro.set(this.aVista() && !this.coberta());
     });
-    // Sai o 3D do centro quando o dado vai para o cartão, ou quando a jogada mostrada passa a ser outra, sem animação
+    // Sai o 3D do centro (ou volta parado o da última, se ela já caiu) quando o dado vai para o cartão, ou quando a jogada mostrada passa a ser outra, sem animação
     effect(() => {
       if (this.lugar() !== 'centro') return;
       const noPano = this.naToalha();
@@ -284,6 +337,12 @@ export class DadoDaMesaComponent implements OnInit {
       if (this.store.noCentro() && !velho) return;
       const mesa = this.mesa();
       untracked(() => {
+        const ultima = this.store.ultima();
+        if (velho && mesa && ultima && !ultima.soTotal && this.store.voltaDepoisDe(noPano)) {
+          void this.desenhar(ultima, mesa);
+          mesa.pular();
+          return;
+        }
         mesa?.limpar();
         this.naToalha.set(null);
       });
@@ -336,10 +395,13 @@ export class DadoDaMesaComponent implements OnInit {
     const jogada = this.jogada();
     if (!jogada || jogada.soTotal) return;
     const primeira = this.store.lancar(id);
-    if (this.lugar() === 'centro') this.naToalha.set(id);
-    void mesa.rolar(jogada.dados.map((d) => ({ faces: d.faces, valor: d.valor, fora: false })))
-      .then(() => this.store.pousar(id));
+    void this.desenhar(jogada, mesa).then(() => this.store.pousar(id));
     // Já visto no outro lugar, ou pulado antes de o desenho chegar: o dado aparece parado
     if (!primeira || this.store.pousou()) mesa.pular();
+  }
+
+  private desenhar(jogada: JogadaAVista, mesa: MesaDeDadosComponent): Promise<void> {
+    if (this.lugar() === 'centro') this.naToalha.set(jogada.id);
+    return mesa.rolar(jogada.dados.map((d) => ({ faces: d.faces, valor: d.valor, fora: false })));
   }
 }

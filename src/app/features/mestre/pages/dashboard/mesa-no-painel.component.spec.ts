@@ -243,6 +243,13 @@ describe('MesaNoPainelComponent', () => {
     expect(api['mostrar']).toHaveBeenCalledWith(10, 'j1', 'ABERTA');
   });
 
+  it('a tela parada do Mestre vigia quem saiu: o servidor não avisa', async () => {
+    const ligar = vi.spyOn(MesaStore.prototype, 'ligar');
+    await montar();
+    expect(ligar).toHaveBeenCalledWith(10, { vigiarPresenca: true });
+    ligar.mockRestore();
+  });
+
   it('anular exige motivo', async () => {
     await montar();
     await abrirJogada();

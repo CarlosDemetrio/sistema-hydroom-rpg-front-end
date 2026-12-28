@@ -117,8 +117,28 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
       }
     }
 
-    /* Com a mesa ao lado sobra pouca largura: o nome fica menor em vez de quebrar */
-    :host-context(.lado-a-lado) ::ng-deep h1 { font-size: 1.75rem; }
+    /* Com a mesa ao lado sobra pouca largura: nome menor, em até duas linhas e sem cortar palavra.
+       O nome inteiro fica no title e no texto que o leitor de tela lê. */
+    :host-context(.lado-a-lado) { container: cabecalho / inline-size; }
+    /* "app-faixa .nome": sem isto a regra da faixa com brasão (48px) ganha */
+    :host-context(.lado-a-lado) ::ng-deep app-faixa .nome h1 {
+      font-size: 1.75rem;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+      overflow-wrap: break-word;
+    }
+
+    /* Cabeçalho estreito: Vida, Essência e Glória descem inteiras, e o menu fica no alto */
+    @container cabecalho (max-width: 1099px) {
+      :host ::ng-deep .faixa { position: relative; padding-block: 8px 10px; }
+      :host ::ng-deep .faixa > .flex { row-gap: 0 !important; }
+      :host ::ng-deep .nome { padding-right: 52px; }
+      :host [canto] { flex-basis: 100%; flex-wrap: wrap; column-gap: 24px !important; row-gap: 0 !important; }
+      :host [canto] p-button { position: absolute; top: 8px; right: 16px; }
+      .grande strong { font-size: 28px; }
+    }
 
     /* Celular deitado: sobra pouca altura, o topo cede lugar à vida */
     :host(.deitado) ::ng-deep .faixa { padding-block: 2px; }

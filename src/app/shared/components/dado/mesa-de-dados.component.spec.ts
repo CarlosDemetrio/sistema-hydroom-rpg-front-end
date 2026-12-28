@@ -248,4 +248,54 @@ describe('MesaDeDadosComponent', () => {
     await expect(mesa.desenhado()).resolves.toBe(false);
     expect(mesa.temDado).toBe(false);
   });
+
+  describe('(FE-235) no centro da mesa, quando o pano muda de tamanho', () => {
+    let mudou: () => void;
+    let palco: HTMLElement;
+    const medir = (w: number, h: number) => {
+      Object.defineProperty(palco, 'clientWidth', { value: w, configurable: true });
+      Object.defineProperty(palco, 'clientHeight', { value: h, configurable: true });
+    };
+
+    beforeEach(() => {
+      vi.stubGlobal('ResizeObserver', class {
+        constructor(aviso: () => void) { mudou = aviso; }
+        observe(): void {}
+        disconnect(): void {}
+      });
+      fixture = TestBed.createComponent(MesaDeDadosComponent);
+      mesa = fixture.componentInstance;
+      mesa.lugar = 'centro';
+      fixture.detectChanges();
+      palco = fixture.nativeElement.querySelector('.palco');
+      medir(166, 150);
+    });
+
+    it('o dado parado é desenhado de novo, parado, uma vez só', async () => {
+      await mesa.rolar([dado(6, 3)]);
+      vi.useFakeTimers();
+      mudou();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(falso.rolar).toHaveBeenCalledTimes(1);
+
+      medir(280, 160);
+      mudou();
+      medir(290, 170);
+      mudou();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(falso.fecha).toHaveBeenCalledTimes(1);
+      expect(falso.rolar).toHaveBeenCalledTimes(2);
+      expect(falso.rolar.mock.calls[1].slice(0, 3)).toEqual([[dado(6, 3)], 'escama', true]);
+    });
+
+    it('a jogada seguinte já abre no tamanho novo', async () => {
+      await mesa.rolar([dado(6, 3)]);
+      medir(290, 170);
+      mudou();
+      await mesa.rolar([dado(8, 5)]);
+      expect(falso.fecha).toHaveBeenCalledTimes(1);
+      await new Promise((r) => setTimeout(r, 300));
+      expect(falso.rolar).toHaveBeenCalledTimes(2);
+    });
+  });
 });

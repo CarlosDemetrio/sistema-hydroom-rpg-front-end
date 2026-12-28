@@ -429,7 +429,7 @@ export class MesaNoPainelComponent {
   constructor() {
     effect(() => {
       const jogoId = this.jogoId();
-      untracked(() => this.store.ligar(jogoId));
+      untracked(() => this.store.ligar(jogoId, { vigiarPresenca: true }));
     });
   }
 

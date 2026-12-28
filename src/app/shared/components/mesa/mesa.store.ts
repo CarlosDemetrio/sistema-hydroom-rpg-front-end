@@ -44,7 +44,8 @@ export class MesaStore {
     new Set(this._fila().slice(this._pousou() ? 1 : 0).map((j) => j.id)));
   /** A mesa desenhada está à vista: o dado cai nela, e não por cima da tela */
   readonly noCentro = signal(false);
-  private lancada: string | null = null;
+  /** As que já caíram na tela, com o dado */
+  private readonly lancadas = new Set<string>();
   /** O que está no centro: a jogada da vez ou a última que vale */
   readonly ultima = computed(() => this.atual()
     ?? this._jogadas().find((j) => !j.anulada && !this.rolando().has(j.id)) ?? null);
@@ -77,7 +78,8 @@ export class MesaStore {
     inject(DestroyRef).onDestroy(() => this.desligar());
   }
 
-  ligar(jogoId: number): void {
+  /** `vigiarPresenca`: o servidor não avisa quando alguém cai, e o "fora agora" só chega relendo */
+  ligar(jogoId: number, { vigiarPresenca = false } = {}): void {
     this.desligar();
     this.jogoId = jogoId;
     this.codigo = undefined;
@@ -88,12 +90,14 @@ export class MesaStore {
     this._erro.set(null);
     this._encerrou.set(false);
     this.vistas.clear();
+    this.lancadas.clear();
     this.calarAProxima();
     this.voltas = this.tempo.voltas().subscribe(() => this.calarAProxima());
     document.addEventListener('visibilitychange', this.aoMudarVisibilidade);
     this.avisos = this.tempo.mesa(jogoId).subscribe(() => this.reler());
     this.relogio = setInterval(() => {
-      if (!this.tempo.conectado() && document.visibilityState !== 'hidden') this.reler();
+      const falta = !this.tempo.conectado() || (vigiarPresenca && !!this._estado()?.aberta);
+      if (falta && document.visibilityState !== 'hidden') this.reler();
     }, SEM_CANAL_MS);
     this.reler();
   }
@@ -135,9 +139,16 @@ export class MesaStore {
 
   /** Verdadeiro só na primeira vez: trocando de lugar no meio, o dado aparece parado */
   lancar(id: string): boolean {
-    if (this.lancada === id) return false;
-    this.lancada = id;
+    if (this.lancadas.has(id)) return false;
+    this.lancadas.add(id);
     return true;
+  }
+
+  /** O dado do pano saiu da vez sem ser anulado, e a última já caiu antes dele: chegaram fora de ordem */
+  voltaDepoisDe(noPano: string): boolean {
+    const ultima = this.ultima();
+    return !!ultima && this.lancadas.has(ultima.id)
+      && this._jogadas().some((j) => j.id === noPano && !j.anulada);
   }
 
   /** O dado parou: o total já pode aparecer */
