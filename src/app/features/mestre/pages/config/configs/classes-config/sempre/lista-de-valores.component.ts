@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, effect, input, output, signal, untracked, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal, untracked, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MenuItem } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
@@ -8,7 +8,6 @@ import { SelectModule } from 'primeng/select';
 
 import { passosNoVoltar } from '@shared/voltar-fecha/passos-no-voltar';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
-import { menos } from '@shared/sinal-de-menos';
 import { comSinal } from '../resumo-config';
 
 export interface LinhaDeValor { id: number; nome: string; valor: number; apoio?: string | null; }
@@ -133,7 +132,6 @@ export class ListaDeValoresComponent {
   readonly desistiu = output<void>();
 
   protected readonly comSinal = comSinal;
-  protected readonly menos = menos;
   protected readonly adicionando = signal(false);
   protected readonly mudando = signal<{ id: number; valor: number | null } | null>(null);
   protected readonly acoes = signal<MenuItem[]>([]);
@@ -141,9 +139,11 @@ export class ListaDeValoresComponent {
 
   constructor() {
     passosNoVoltar(() => (this.adicionando() ? 1 : 0), () => this.voltar());
-    // Lista nova = gravou (ou trocou de registro). Recusado, a lista não muda e o digitado fica.
+    // Só o que esta lista mostra: gravar na outra relê o registro inteiro e não pode fechar nada aqui.
+    // Recusado, o conteúdo não muda e o digitado fica.
+    const conteudo = computed(() => JSON.stringify(this.linhas().map((l) => [l.id, l.valor])));
     effect(() => {
-      this.linhas();
+      conteudo();
       untracked(() => {
         this.adicionando.set(false);
         this.mudando.set(null);

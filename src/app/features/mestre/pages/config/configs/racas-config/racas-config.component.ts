@@ -211,7 +211,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
       #dialogo
       [visible]="drawerVisible()"
       (visibleChange)="onDrawerVisibleChange($event, dialogo)"
-      [header]="editMode() ? 'Editar Raça' : 'Nova Raça'"
+      [header]="titulo()"
       [modal]="true"
       [draggable]="false"
       [resizable]="false"
@@ -273,31 +273,28 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
             <p-tabpanel value="nivel">
               <div class="flex flex-column gap-3">
                 <small class="font-semibold">{{ jaFicaSalvo }}</small>
-                <div class="flex flex-wrap align-items-center gap-3">
-                  <span class="flex align-items-center gap-1">Pontos
-                    <app-ajuda chave="config.raca.pontos" [valores]="{ aptidao: comAptidoes() ? null : ' ' }" />
-                  </span>
-                  <span class="flex align-items-center gap-1">Vantagens <app-ajuda chave="config.raca.vantagens" /></span>
-                </div>
                 @if (todasVantagens().length === 0) {
                   <p-message severity="warn">
                     <span>
                       Este jogo ainda não tem vantagens.
-                      <a routerLink="/mestre/config/vantagens" class="font-semibold">Cadastrar vantagens</a>
+                      <a routerLink="/mestre/config/vantagens" class="text-primary font-semibold">Cadastrar vantagens</a>
                     </span>
                   </p-message>
                 }
-                <app-por-nivel [ganhos]="ganhos()" [tipos]="tiposDeGanho()" [opcoes]="opcoesDeGanho()"
+                @if (drawerVisible()) {
+                <app-por-nivel [ajudas]="ajudasDoNivel()" (irPara)="irParaCadastro($event)" [ganhos]="ganhos()" [tipos]="tiposDeGanho()" [opcoes]="opcoesDeGanho()"
                   vazio="Esta raça ainda não dá nada por nível."
                   [carregando]="loadingPontosConfig() || loadingVantagens()" [erro]="erroDoNivel()"
                   [gravando]="gravandoNivel()" (por)="por($event)" (mudar)="mudar($event)" (tirar)="tirar($event)"
                   (abrir)="abrirNoDetalhe($event)" (tentarNovamente)="recarregarNivel()" />
+                }
               </div>
             </p-tabpanel>
 
             <p-tabpanel value="sempre">
               <div class="flex flex-column gap-4">
                 <small class="font-semibold">{{ jaFicaSalvo }}</small>
+                <small class="text-color-secondary">Mudar, adicionar ou tirar aqui recalcula as fichas desta raça.</small>
                 <section class="flex flex-column gap-2">
                   <div class="flex align-items-center gap-1">
                     <h3 class="text-base font-semibold m-0">Atributos</h3>
@@ -308,10 +305,11 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                     <p-message severity="warn">
                       <span>
                         Este jogo ainda não tem atributos.
-                        <a routerLink="/mestre/config/atributos" class="font-semibold">Cadastrar atributos</a>
+                        <a routerLink="/mestre/config/atributos" class="text-primary font-semibold">Cadastrar atributos</a>
                       </span>
                     </p-message>
                   }
+                  @if (drawerVisible()) {
                   <app-lista-de-valores #listaAtributos chave="atributo" [linhas]="linhasDeAtributo()"
                     [opcoes]="atributosDisponiveis()" [escolha]="selectedAtributoId()" [valor]="bonusValor()"
                     rotulo="Atributo" rotuloValor="Valor" botao="Adicionar atributo"
@@ -320,6 +318,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                     (escolhaMudou)="selectedAtributoId.set($event)" (valorMudou)="bonusValor.set($event!)"
                     (adicionar)="addRacaBonus()" (mudarValor)="mudarBonusAtributo($event)" (tirar)="removeRacaBonus($event)"
                     (desistiu)="selectedAtributoId.set(null); bonusValor.set(1)" />
+                  }
                 </section>
 
                 <section class="flex flex-column gap-2">
@@ -345,7 +344,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                     <p-message severity="warn">
                       <span>
                         Este jogo ainda não tem classes.
-                        <a routerLink="/mestre/config/classes" class="font-semibold">Cadastrar classes</a>
+                        <a routerLink="/mestre/config/classes" class="text-primary font-semibold">Cadastrar classes</a>
                       </span>
                     </p-message>
                   } @else if (classesDisponiveis().length === 0) {
@@ -456,7 +455,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
       </ng-template>
     </p-dialog>
 
-    @if (noDetalhe(); as d) {
+    @if (drawerVisible() && noDetalhe(); as d) {
       <app-detalhe-gaveta [sobreposta]="true" tipo="vantagem" [jogoId]="currentGameId()" [linhas]="d.linhas"
         [itens]="d.linhas" [indice]="d.aberto ? 0 : null" [podeEditar]="true"
         (editar)="editarNoCadastro()" (fechou)="fecharNoDetalhe()" />
@@ -721,6 +720,24 @@ export class RacasConfigComponent extends BaseConfigComponent<
    * Guarda de todo pedido do diálogo, chamado no envio: a função devolvida diz,
    * na resposta, se ainda é a mesma abertura e o mesmo jogo
    */
+  /** O nome salvo, não o que está sendo digitado */
+  protected titulo(): string {
+    if (!this.editMode()) return 'Nova Raça';
+    const salvo = this.items().find((i) => i.id === this.currentEditId()) ?? this.selectedRaca();
+    return salvo?.nome ?? '';
+  }
+
+  protected ajudasDoNivel() {
+    return {
+      PONTOS: { chave: 'config.raca.pontos' as const, valores: { aptidao: this.comAptidoes() ? null : ' ' } },
+      VANTAGEM: { chave: 'config.raca.vantagens' as const },
+    };
+  }
+
+  protected irParaCadastro(cadastro: string): void {
+    this.pedirFechar(() => void this.router.navigate(['/mestre/config', cadastro]));
+  }
+
   private guardaDoEnvio(): () => boolean {
     const abertura = this.abertura;
     const jogoId = this.currentGameId();

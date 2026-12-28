@@ -30,8 +30,8 @@ import { registrarInputs, registrarOutputs } from '@shared/components/distribuid
 
 registrarInputs(CampoImagemComponent, ['cadastro', 'idDoCadastro', 'nome', 'imagem', 'entregarDepois']);
 registrarOutputs(CampoImagemComponent, ['mudou']);
-registrarInputs(PorNivelComponent, ['ganhos', 'tipos', 'opcoes', 'emTodoNivel', 'rodape', 'vazio', 'carregando', 'erro', 'gravando', 'recusa']);
-registrarOutputs(PorNivelComponent, ['por', 'mudar', 'tirar', 'abrir', 'criarNova', 'irParaSempre', 'tentarNovamente', 'mexeu']);
+registrarInputs(PorNivelComponent, ['ganhos', 'tipos', 'opcoes', 'emTodoNivel', 'rodape', 'vazio', 'carregando', 'erro', 'gravando', 'recusa', 'ajudas']);
+registrarOutputs(PorNivelComponent, ['por', 'mudar', 'tirar', 'abrir', 'criarNova', 'irParaSempre', 'irPara', 'tentarNovamente', 'mexeu']);
 registrarInputs(ListaDeValoresComponent, ['chave', 'linhas', 'opcoes', 'escolha', 'valor', 'rotulo', 'rotuloValor', 'botao', 'sufixo', 'vazio', 'semOpcoes', 'passo', 'casas', 'exemplo', 'aceitaZero']);
 registrarOutputs(ListaDeValoresComponent, ['escolhaMudou', 'valorMudou', 'adicionar', 'mudarValor', 'tirar', 'desistiu']);
 
@@ -158,8 +158,13 @@ describe('Tela de Raças', () => {
     ['nivel', 'config.raca.pontos'],
     ['nivel', 'config.raca.vantagens'],
   ] as const)('o "?" da aba %s (%s) abre o texto pelo toque', async (aba, chave) => {
-    const { abrir, atualizar } = await montar();
+    const { comp, abrir, atualizar } = await montar();
     await abrir(aba);
+    // Sem tabela na tela, o "?" dos ganhos fica dentro do Adicionar, na escolha do tipo
+    if (chave.endsWith('.pontos') || chave.endsWith('.vantagens')) {
+      comp.porNivelFilho.adicionar(chave.endsWith('.pontos') ? 'PONTOS' : 'VANTAGEM');
+      await atualizar();
+    }
 
     expect(await tocarNaAjuda(chave, atualizar)).toContain(preencher(AJUDA[chave].texto, {}));
   });
@@ -483,6 +488,33 @@ describe('Raça em abas', () => {
     fireEvent.input(document.getElementById('descricao')!, { target: { value: 'Outra' } });
 
     fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
+
+    expect(pergunta.mock.calls[0][0].header).toBe('Descartar as alterações?');
+    expect(comp.drawerVisible()).toBe(true);
+  });
+
+  it('raça: o formulário descartado não aparece na próxima abertura', async () => {
+    const { comp, abrir, confirmacao, atualizar } = await montar();
+    await abrir('nivel');
+    const pergunta = vi.spyOn(confirmacao, 'confirm').mockReturnValue(confirmacao);
+    comp.porNivelFilho.adicionar('PONTOS');
+    comp.porNivelFilho.mudarCampo('atributo', 1);
+    comp.pedirFechar();
+    pergunta.mock.calls[0][0].accept!();
+    await atualizar();
+
+    await abrir('nivel');
+
+    expect(comp.porNivelFilho.form()).toBeNull();
+  });
+
+  it('raça: a ligação para Pontos de vantagem pergunta antes de perder o digitado', async () => {
+    const { comp, abrir, confirmacao } = await montar();
+    await abrir('nivel');
+    const pergunta = vi.spyOn(confirmacao, 'confirm').mockReturnValue(confirmacao);
+    fireEvent.input(document.getElementById('nome')!, { target: { value: 'Outra' } });
+
+    fireEvent.click(screen.getByRole('link', { name: 'Pontos de vantagem' }));
 
     expect(pergunta.mock.calls[0][0].header).toBe('Descartar as alterações?');
     expect(comp.drawerVisible()).toBe(true);

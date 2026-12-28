@@ -3,7 +3,6 @@ import {
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { MenuItem } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { InputNumberModule } from 'primeng/inputnumber';
@@ -15,6 +14,8 @@ import { SkeletonModule } from 'primeng/skeleton';
 import { TableModule } from 'primeng/table';
 import { TagModule } from 'primeng/tag';
 
+import { AjudaComponent } from '@shared/ajuda/ajuda.component';
+import { AjudaChave } from '@shared/ajuda/ajuda.textos';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { passosNoVoltar } from '@shared/voltar-fecha/passos-no-voltar';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
@@ -40,8 +41,8 @@ const COLUNAS: Record<TipoDeGanho, string> = { HABILIDADE: 'Habilidades', VANTAG
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    VOLTAR_FECHA, NgTemplateOutlet, FormsModule, RouterLink, ButtonModule, InputNumberModule, MenuModule,
-    MessageModule, SelectModule, SelectButtonModule, SkeletonModule, TableModule, TagModule,
+    VOLTAR_FECHA, NgTemplateOutlet, FormsModule, ButtonModule, InputNumberModule, MenuModule,
+    MessageModule, AjudaComponent, SelectModule, SelectButtonModule, SkeletonModule, TableModule, TagModule,
   ],
   styles: `
     :host ::ng-deep .p-inputnumber-input { min-height: 44px; }
@@ -73,7 +74,13 @@ const COLUNAS: Record<TipoDeGanho, string> = { HABILIDADE: 'Habilidades', VANTAG
         <p-button class="align-self-start" label="Voltar" icon="pi pi-angle-left" [text]="true" (onClick)="fechar()" />
         @if (!f.ganho) {
           <div class="flex flex-column gap-1">
-            <span id="ganho-oque" class="text-sm font-semibold">O quê</span>
+            <span class="flex align-items-center gap-1">
+              <span id="ganho-oque" class="text-sm font-semibold">O quê</span>
+              <!-- Sem tabela na tela, o "?" fica aqui -->
+              @if ((tela.celular() || !niveis().length) && ajudas()[f.tipo]; as ajuda) {
+                <app-ajuda [chave]="ajuda.chave" [valores]="ajuda.valores ?? {}" />
+              }
+            </span>
             <p-selectbutton ariaLabelledBy="ganho-oque" [options]="opcoesDeTipo()" optionLabel="nome" optionValue="valor"
               [allowEmpty]="false" [ngModel]="f.tipo" (ngModelChange)="trocarTipo($event)" />
           </div>
@@ -83,6 +90,9 @@ const COLUNAS: Record<TipoDeGanho, string> = { HABILIDADE: 'Habilidades', VANTAG
 
         @if (recusa(); as mensagem) {
           <p-message severity="error"><span role="alert">{{ mensagem }}</span></p-message>
+        }
+        @if (f.aviso) {
+          <p-message severity="info"><span role="status">{{ f.aviso }}</span></p-message>
         }
 
         @if (f.tipo !== 'PONTOS' && !f.ganho) {
@@ -179,7 +189,14 @@ const COLUNAS: Record<TipoDeGanho, string> = { HABILIDADE: 'Habilidades', VANTAG
                 <tr>
                   <th scope="col" style="width: 7rem">Nível</th>
                   @for (c of colunas(); track c.valor) {
-                    <th scope="col">{{ c.titulo }}</th>
+                    <th scope="col">
+                      <span class="flex align-items-center gap-1">
+                        {{ c.titulo }}
+                        @if (ajudas()[c.valor]; as ajuda) {
+                          <app-ajuda [chave]="ajuda.chave" [valores]="ajuda.valores ?? {}" />
+                        }
+                      </span>
+                    </th>
                   }
                 </tr>
               </ng-template>
@@ -206,8 +223,11 @@ const COLUNAS: Record<TipoDeGanho, string> = { HABILIDADE: 'Habilidades', VANTAG
         }
         <small class="text-color-secondary">
           Os pontos que todo personagem ganha por nível ficam em
-          <a routerLink="/mestre/config/niveis">Níveis</a> e em
-          <a routerLink="/mestre/config/pontos-vantagem">Pontos de vantagem</a>.
+          <!-- Quem navega é a tela: ela pergunta antes de perder o digitado -->
+          <a class="text-primary font-semibold" href="/mestre/config/niveis"
+            (click)="$event.preventDefault(); irPara.emit('niveis')">Níveis</a> e em
+          <a class="text-primary font-semibold" href="/mestre/config/pontos-vantagem"
+            (click)="$event.preventDefault(); irPara.emit('pontos-vantagem')">Pontos de vantagem</a>.
         </small>
       </div>
     }
@@ -225,6 +245,8 @@ export class PorNivelComponent {
   readonly erro = input<string | null>(null);
   readonly gravando = input(false);
   readonly recusa = input<string | null>(null);
+  /** O "?" de cada tipo de ganho */
+  readonly ajudas = input<Partial<Record<TipoDeGanho, { chave: AjudaChave; valores?: Record<string, string | null> }>>>({});
 
   readonly por = output<PorGanho>();
   readonly mudar = output<MudarGanho>();
@@ -232,6 +254,7 @@ export class PorNivelComponent {
   readonly abrir = output<Ganho>();
   readonly criarNova = output<number | null>();
   readonly irParaSempre = output<void>();
+  readonly irPara = output<'niveis' | 'pontos-vantagem'>();
   readonly tentarNovamente = output<void>();
   /** Qualquer mexida no formulário: a tela apaga a recusa */
   readonly mexeu = output<void>();
@@ -242,7 +265,7 @@ export class PorNivelComponent {
 
   protected readonly form = signal<{
     tipo: TipoDeGanho; ganho: Ganho | null; escolha: number | null;
-    nivel: number | null; atributo: number; vantagem: number;
+    nivel: number | null; atributo: number; vantagem: number; aviso?: string;
   } | null>(null);
   private inicial = '';
 
@@ -282,8 +305,12 @@ export class PorNivelComponent {
     this.abrirForm({ tipo: ganho.tipo, ganho, escolha: ganho.id, nivel: ganho.nivel, atributo, vantagem });
   }
 
+  /** O nível digitado vale para o outro tipo; o sugerido, não */
   protected trocarTipo(tipo: TipoDeGanho): void {
+    const antes = this.form()!;
+    const sugerido = antes.tipo === 'HABILIDADE' ? null : 1;
     this.adicionar(tipo);
+    if (antes.nivel !== sugerido) this.mudarCampo('nivel', antes.nivel);
   }
 
   protected escolher(id: number | null): void {
@@ -324,13 +351,23 @@ export class PorNivelComponent {
       this.mudar.emit({ ganho: f.ganho, nivel: f.nivel, ...(f.tipo === 'PONTOS' ? { pontos } : {}) });
     } else if (f.tipo === 'PONTOS') {
       const jaTem = this.ganhos().find((g) => g.tipo === 'PONTOS' && g.nivel === f.nivel);
-      if (jaTem) return this.editar(jaTem);
+      if (jaTem) return this.editarComDigitado(jaTem, f.atributo, f.vantagem);
       this.por.emit({ tipo: 'PONTOS', pontos });
     } else if (f.tipo === 'VANTAGEM') {
       this.por.emit({ tipo: 'VANTAGEM', id: f.escolha!, nivel: f.nivel! });
     } else {
       this.por.emit({ tipo: 'HABILIDADE', id: f.escolha!, nivel: f.nivel });
     }
+  }
+
+  /** O nível já dá pontos: abre a edição dele sem perder o que foi digitado */
+  private editarComDigitado(ganho: Ganho, atributo: number, vantagem: number): void {
+    this.editar(ganho);
+    const jaDa = ganho.pontos?.atributo || ganho.pontos?.vantagem ? ganho.nome : 'um registro sem pontos a mais';
+    const aviso = `O nível ${ganho.nivel} já dá ${jaDa}.`;
+    this.inicial = JSON.stringify({ ...this.form()!, aviso });
+    // Campo deixado em zero fica com o que o nível já dava
+    this.form.update((f) => f && { ...f, aviso, atributo: atributo || f.atributo, vantagem: vantagem || f.vantagem });
   }
 
   protected abrirAcoes(ganho: Ganho, evento: Event): void {

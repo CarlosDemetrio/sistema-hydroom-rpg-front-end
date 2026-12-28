@@ -1,3 +1,4 @@
+import { Router } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 /**
  * Tela de Classes com o template real (sem a tabela e os filhos, que têm spec próprio).
@@ -40,8 +41,8 @@ globalThis.ResizeObserver ??= class {
   disconnect(): void {}
 };
 
-registrarInputs(PorNivelComponent, ['ganhos', 'tipos', 'opcoes', 'emTodoNivel', 'rodape', 'vazio', 'carregando', 'erro', 'gravando', 'recusa']);
-registrarOutputs(PorNivelComponent, ['por', 'mudar', 'tirar', 'abrir', 'criarNova', 'irParaSempre', 'tentarNovamente', 'mexeu']);
+registrarInputs(PorNivelComponent, ['ganhos', 'tipos', 'opcoes', 'emTodoNivel', 'rodape', 'vazio', 'carregando', 'erro', 'gravando', 'recusa', 'ajudas']);
+registrarOutputs(PorNivelComponent, ['por', 'mudar', 'tirar', 'abrir', 'criarNova', 'irParaSempre', 'irPara', 'tentarNovamente', 'mexeu']);
 registrarInputs(ListaDeValoresComponent, ['chave', 'linhas', 'opcoes', 'escolha', 'valor', 'rotulo', 'rotuloValor', 'botao', 'sufixo', 'vazio', 'semOpcoes', 'passo', 'casas', 'exemplo', 'aceitaZero']);
 registrarOutputs(ListaDeValoresComponent, ['escolhaMudou', 'valorMudou', 'adicionar', 'mudarValor', 'tirar', 'desistiu']);
 
@@ -147,8 +148,13 @@ describe('Tela de Classes', () => {
     ['nivel', 'config.classe.pontos'],
     ['nivel', 'config.classe.vantagens'],
   ] as const)('o "?" da aba %s (%s) abre o texto pelo toque', async (aba, chave) => {
-    const { abrir, atualizar } = await montar();
+    const { comp, abrir, atualizar } = await montar();
     await abrir(aba);
+    // Sem tabela na tela, o "?" dos ganhos fica dentro do Adicionar, na escolha do tipo
+    if (chave.endsWith('.pontos') || chave.endsWith('.vantagens')) {
+      comp.porNivelFilho.adicionar(chave.endsWith('.pontos') ? 'PONTOS' : 'VANTAGEM');
+      await atualizar();
+    }
 
     expect(await tocarNaAjuda(chave, atualizar)).toContain(preencher(AJUDA[chave].texto, {}));
   });
@@ -724,5 +730,130 @@ describe('Classe em abas', () => {
     t.comp.save();
 
     expect(t.service.updateItem.mock.calls[0][1]).toEqual(expect.objectContaining({ racaIds: [3], insolita: true }));
+  });
+
+  describe('ajustes da revisão', () => {
+    const outra = { ...classe, id: 2, nome: 'Mago' };
+
+    it('o formulário descartado numa classe não aparece na outra', async () => {
+      const t = await cheia();
+      t.comp.items.set([classe, outra]);
+      const pergunta = vi.spyOn(t.confirmacao, 'confirm').mockReturnValue(t.confirmacao);
+      t.comp.porNivelFilho.adicionar('PONTOS');
+      t.comp.porNivelFilho.mudarCampo('atributo', 1);
+      t.comp.pedirFechar();
+      pergunta.mock.calls[0][0].accept!();
+      await t.atualizar();
+
+      t.comp.openDrawer(outra);
+      await t.atualizar();
+
+      expect(t.comp.porNivelFilho.form()).toBeNull();
+    });
+
+    it('limpar "Só para as raças" no X grava a lista vazia', async () => {
+      const t = await cheia();
+      t.comp.form.patchValue({ racaIds: null });
+
+      t.comp.save();
+
+      expect(t.service.updateItem.mock.calls[0][1].racaIds).toEqual([]);
+    });
+
+    it('gravar em Aptidões não fecha o "Mudar valor" aberto no bônus', async () => {
+      const t = await cheia();
+      const lista = t.fixture.debugElement.query(By.directive(ListaDeValoresComponent)).componentInstance;
+      lista.digitar(10, 3);
+      await t.atualizar();
+
+      t.comp.selectedClasse.set({ ...classe, aptidaoBonus: [] });
+      await t.atualizar();
+
+      expect(lista.mudando()).toEqual({ id: 10, valor: 3 });
+    });
+
+    it('a ligação para Níveis pergunta antes de perder o que foi digitado', async () => {
+      const t = await cheia();
+      const navegar = vi.spyOn(t.fixture.componentRef.injector.get(Router), 'navigate').mockResolvedValue(true);
+      const pergunta = vi.spyOn(t.confirmacao, 'confirm').mockReturnValue(t.confirmacao);
+      fireEvent.input(document.getElementById('nome')!, { target: { value: 'Capitão' } });
+
+      fireEvent.click(screen.getByRole('link', { name: 'Níveis' }));
+
+      expect(pergunta.mock.calls[0][0].header).toBe('Descartar as alterações?');
+      expect(navegar).not.toHaveBeenCalled();
+      pergunta.mock.calls[0][0].accept!();
+      expect(navegar).toHaveBeenCalledWith(['/mestre/config', 'niveis']);
+    });
+
+    it('pontos num nível que já tem abrem a edição com o digitado e dizem o que já dá', async () => {
+      const t = await cheia();
+      const filho = t.comp.porNivelFilho;
+      filho.adicionar('PONTOS');
+      filho.mudarCampo('nivel', 5);
+      filho.mudarCampo('atributo', 3);
+
+      filho.enviar();
+      await t.atualizar();
+
+      expect(filho.form().atributo).toBe(3);
+      expect(texto()).toContain('O nível 5 já dá +2 de atributo.');
+      filho.enviar();
+      expect(t.api.updateClassePontosConfig).toHaveBeenCalledWith(1, 30, { nivel: 5, pontosAtributo: 3, pontosVantagem: 0 });
+    });
+
+    it('trocar "O quê" mantém o nível digitado', async () => {
+      const t = await cheia();
+      const filho = t.comp.porNivelFilho;
+      filho.adicionar('PONTOS');
+      filho.mudarCampo('nivel', 5);
+
+      filho.trocarTipo('VANTAGEM');
+
+      expect(filho.form().nivel).toBe(5);
+    });
+
+    it('criada a habilidade nova, volta para a lista', async () => {
+      const t = await cheia();
+      t.comp.porNivelFilho.adicionar('HABILIDADE');
+      t.api.listHabilidades.mockReturnValue(of([
+        { id: 5, nome: 'Golpe Firme', classeIds: [1], nivelMinimo: 1 },
+        { id: 6, nome: 'Nova', classeIds: [1], nivelMinimo: 2 },
+      ]));
+
+      t.comp.habilidades.criou(t.comp.fecharFormulario());
+
+      expect(t.comp.porNivelFilho.form()).toBeNull();
+    });
+
+    it('trocar de jogo não deixa o detalhe do jogo anterior na tela', async () => {
+      const t = await cheia();
+      fireEvent.click(screen.getByRole('button', { name: 'Golpe Firme' }));
+      await t.atualizar();
+
+      t.comp.drawerVisible.set(false);
+      await t.atualizar();
+
+      // Só a gaveta da lista sobra
+      expect(t.fixture.debugElement.queryAll(By.css('app-detalhe-gaveta')).length).toBe(1);
+    });
+
+    it('com ganhos na tela, cada "?" fica no cabeçalho da coluna dele', async () => {
+      const t = await cheia();
+
+      const cabecalhos = [...document.querySelectorAll('th[scope="col"]')]
+        .filter((th) => th.querySelector('app-ajuda'))
+        .map((th) => th.textContent!.trim());
+
+      expect(cabecalhos).toEqual(['Vantagens', 'Pontos']);
+      expect(t.comp.drawerVisible()).toBe(true);
+    });
+
+    it('o título é o nome, e a aba Sempre diz que as fichas são recalculadas', async () => {
+      await cheia();
+
+      expect(document.querySelector('.p-dialog-title')!.textContent).toContain('Guerreiro');
+      expect(texto()).toContain('Mudar, adicionar ou tirar aqui recalcula as fichas desta classe.');
+    });
   });
 });

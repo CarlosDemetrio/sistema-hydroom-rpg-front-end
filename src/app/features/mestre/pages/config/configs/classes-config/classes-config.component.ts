@@ -144,7 +144,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
       #dialogo
       [visible]="drawerVisible()"
       (visibleChange)="onDrawerVisibleChange($event, dialogo)"
-      [header]="editMode() ? 'Editar Classe' : 'Nova Classe'"
+      [header]="titulo()"
       [modal]="true"
       [draggable]="false"
       [resizable]="false"
@@ -219,21 +219,16 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
             <p-tabpanel value="nivel">
               <div class="flex flex-column gap-3">
                 <small class="font-semibold">{{ jaFicaSalvo }}</small>
-                <div class="flex flex-wrap align-items-center gap-3">
-                  <span class="flex align-items-center gap-1">Pontos
-                    <app-ajuda chave="config.classe.pontos" [valores]="{ aptidao: comAptidoes() ? null : ' ' }" />
-                  </span>
-                  <span class="flex align-items-center gap-1">Vantagens <app-ajuda chave="config.classe.vantagens" /></span>
-                </div>
                 @if (todasVantagens().length === 0) {
                   <p-message severity="warn">
                     <span>
                       Este jogo ainda não tem vantagens.
-                      <a routerLink="/mestre/config/vantagens" class="font-semibold">Cadastrar vantagens</a>
+                      <a routerLink="/mestre/config/vantagens" class="text-primary font-semibold">Cadastrar vantagens</a>
                     </span>
                   </p-message>
                 }
-                <app-por-nivel [ganhos]="ganhos()" [tipos]="tiposDeGanho()" [opcoes]="opcoesDeGanho()"
+                @if (drawerVisible()) {
+                <app-por-nivel [ajudas]="ajudasDoNivel()" (irPara)="irParaCadastro($event)" [ganhos]="ganhos()" [tipos]="tiposDeGanho()" [opcoes]="opcoesDeGanho()"
                   [emTodoNivel]="emTodoNivel()" [rodape]="rodapeDoNivel()"
                   vazio="Esta classe ainda não dá nada por nível."
                   [carregando]="carregandoNivel()" [erro]="erroDoNivel()"
@@ -241,12 +236,14 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                   (por)="por($event)" (mudar)="mudar($event)" (tirar)="tirar($event)" (abrir)="abrirNoDetalhe($event)"
                   (criarNova)="habilidades.criarNova($event)" (irParaSempre)="aba.set('sempre')"
                   (tentarNovamente)="recarregarNivel()" (mexeu)="habilidades.recusa.set(null)" />
+                }
               </div>
             </p-tabpanel>
 
             <p-tabpanel value="sempre">
               <div class="flex flex-column gap-4">
                 <small class="font-semibold">{{ jaFicaSalvo }}</small>
+                <small class="text-color-secondary">Mudar, adicionar ou tirar aqui recalcula as fichas desta classe.</small>
                 <section class="flex flex-column gap-2">
                   <div class="flex align-items-center gap-1">
                     <h3 class="text-base font-semibold m-0">Bônus por nível</h3>
@@ -256,10 +253,11 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                     <p-message severity="warn">
                       <span>
                         Este jogo ainda não tem bônus.
-                        <a routerLink="/mestre/config/bonus" class="font-semibold">Cadastrar bônus</a>
+                        <a routerLink="/mestre/config/bonus" class="text-primary font-semibold">Cadastrar bônus</a>
                       </span>
                     </p-message>
                   }
+                  @if (drawerVisible()) {
                   <app-lista-de-valores #listaBonus chave="bonus" [linhas]="linhasDeBonus()" [opcoes]="bonusDisponiveis()"
                     [escolha]="selectedBonusId()" [valor]="valorPorNivelInput()" rotulo="Bônus" rotuloValor="Valor por nível"
                     botao="Adicionar bônus" sufixo=" por nível" [passo]="0.5" [casas]="2" [exemplo]="true" [aceitaZero]="false"
@@ -268,6 +266,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                     (escolhaMudou)="selectedBonusId.set($event)" (valorMudou)="valorPorNivelInput.set($event!)"
                     (adicionar)="addClasseBonus()" (mudarValor)="mudarBonus($event)" (tirar)="removeClasseBonus($event)"
                     (desistiu)="selectedBonusId.set(null); valorPorNivelInput.set(1)" />
+                  }
                 </section>
                 @if (comAptidoes()) {
                   <section class="flex flex-column gap-2">
@@ -279,11 +278,12 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                       <p-message severity="warn">
                         <span>
                           Este jogo ainda não tem aptidões.
-                          <a routerLink="/mestre/config/aptidoes" class="font-semibold">Cadastrar aptidões</a>
+                          <a routerLink="/mestre/config/aptidoes" class="text-primary font-semibold">Cadastrar aptidões</a>
                         </span>
                       </p-message>
                     }
-                    <app-lista-de-valores #listaAptidoes chave="aptidao" [linhas]="linhasDeAptidao()"
+                    @if (drawerVisible()) {
+                  <app-lista-de-valores #listaAptidoes chave="aptidao" [linhas]="linhasDeAptidao()"
                       [opcoes]="aptidoesDisponiveis()" [escolha]="selectedAptidaoId()" [valor]="bonusAptidaoInput()"
                       rotulo="Aptidão" rotuloValor="Bônus fixo" botao="Adicionar aptidão"
                       vazio="Nenhuma aptidão com bônus. Personagens desta classe não ganham bônus em aptidões."
@@ -292,6 +292,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                       (adicionar)="addClasseAptidaoBonus()" (mudarValor)="mudarAptidaoBonus($event)"
                       (tirar)="removeClasseAptidaoBonus($event)"
                       (desistiu)="selectedAptidaoId.set(null); bonusAptidaoInput.set(0)" />
+                  }
                   </section>
                 }
               </div>
@@ -314,8 +315,8 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
         </p-tabs>
       }
 
-      @if (habilidades.criando(); as pedido) {
-        <app-habilidades-config appCargaPropria [novaNaClasse]="pedido" (concluiu)="habilidades.criou()" />
+      @if (drawerVisible() && habilidades.criando(); as pedido) {
+        <app-habilidades-config appCargaPropria [novaNaClasse]="pedido" (concluiu)="habilidades.criou(fecharFormulario())" />
       }
 
       <ng-template #footer>
@@ -338,7 +339,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
       </ng-template>
     </p-dialog>
 
-    @if (noDetalhe(); as d) {
+    @if (drawerVisible() && noDetalhe(); as d) {
       <app-detalhe-gaveta [sobreposta]="true" [tipo]="d.tipo" [jogoId]="currentGameId()" [linhas]="d.linhas"
         [itens]="d.linhas" [indice]="d.aberto ? 0 : null" [podeEditar]="true"
         (editar)="editarNoCadastro(d.tipo)" (fechou)="fecharNoDetalhe()" />
@@ -548,6 +549,24 @@ export class ClassesConfigComponent extends BaseConfigComponent<
    * Guarda de todo pedido do diálogo, chamado no envio: a função devolvida diz,
    * na resposta, se ainda é a mesma abertura e o mesmo jogo
    */
+  /** O nome salvo, não o que está sendo digitado */
+  protected titulo(): string {
+    if (!this.editMode()) return 'Nova Classe';
+    const salvo = this.items().find((i) => i.id === this.currentEditId()) ?? this.selectedClasse();
+    return salvo?.nome ?? '';
+  }
+
+  protected ajudasDoNivel() {
+    return {
+      PONTOS: { chave: 'config.classe.pontos' as const, valores: { aptidao: this.comAptidoes() ? null : ' ' } },
+      VANTAGEM: { chave: 'config.classe.vantagens' as const },
+    };
+  }
+
+  protected irParaCadastro(cadastro: string): void {
+    this.pedirFechar(() => void this.router.navigate(['/mestre/config', cadastro]));
+  }
+
   private guardaDoEnvio(): () => boolean {
     const abertura = this.abertura;
     const jogoId = this.currentGameId();
@@ -670,7 +689,9 @@ export class ClassesConfigComponent extends BaseConfigComponent<
       super.save();
       return;
     }
-    const data = this.form.value;
+    const digitado = JSON.stringify(this.form.value);
+    // O X do campo devolve nulo, que no servidor quer dizer "não mexa"
+    const data = { ...this.form.value, racaIds: this.form.value.racaIds ?? [] };
     const operation$ = this.editMode()
       ? this.service.updateItem(this.currentEditId()!, data)
       : this.service.createItem(data);
@@ -690,7 +711,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
           return;
         }
         // O que foi gravado deixa de estar pendente; o que se digitou enquanto ia, não
-        if (JSON.stringify(this.form.value) === JSON.stringify(data)) this.form.markAsPristine();
+        if (JSON.stringify(this.form.value) === digitado) this.form.markAsPristine();
         const pendentes = this.editMode() ? this.pendencias() : [];
         if (pendentes.length) {
           this.abrirPendentes(pendentes);
@@ -838,7 +859,7 @@ export class ClassesConfigComponent extends BaseConfigComponent<
   }
 
   /** Gravou: o formulário fecha, se o diálogo ainda for o mesmo */
-  private fecharFormulario(): () => void {
+  protected fecharFormulario(): () => void {
     const aindaAqui = this.guardaDoEnvio();
     return () => {
       if (aindaAqui()) this.porNivelFilho?.fechar();

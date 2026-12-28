@@ -6,8 +6,8 @@ import { Ganho, ganhoDePontos, porNivel } from './por-nivel';
 import { PorNivelComponent } from './por-nivel.component';
 import { registrarInputs, registrarOutputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 
-registrarInputs(PorNivelComponent, ['ganhos', 'tipos', 'opcoes', 'emTodoNivel', 'rodape', 'vazio', 'carregando', 'erro', 'gravando', 'recusa']);
-registrarOutputs(PorNivelComponent, ['por', 'mudar', 'tirar', 'abrir', 'criarNova', 'irParaSempre', 'tentarNovamente', 'mexeu']);
+registrarInputs(PorNivelComponent, ['ganhos', 'tipos', 'opcoes', 'emTodoNivel', 'rodape', 'vazio', 'carregando', 'erro', 'gravando', 'recusa', 'ajudas']);
+registrarOutputs(PorNivelComponent, ['por', 'mudar', 'tirar', 'abrir', 'criarNova', 'irParaSempre', 'irPara', 'tentarNovamente', 'mexeu']);
 
 const ganho = (tipo: Ganho['tipo'], nivel: number | null, id = 1): Ganho => ({ tipo, id, nivel, nome: tipo, apoio: '' });
 

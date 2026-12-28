@@ -75,13 +75,14 @@ export class HabilidadesDaClasse {
     this.classes.set(classes);
   }
 
-  carregar(): void {
+  carregar(depois?: () => void): void {
     this.leitura?.unsubscribe();
     this.erro.set(false);
     this.leitura = this.api.listHabilidades(this.jogoId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (lista) => {
         this.todas.set(lista);
         this.gravando.set(false);
+        depois?.();
       },
       error: () => {
         this.gravando.set(false);
@@ -133,9 +134,13 @@ export class HabilidadesDaClasse {
     this.criando.set({ classeId: this.classeId()!, nivel });
   }
 
-  criou(): void {
+  /** O formulário fechou. `seCriou` roda se a lista voltar com uma habilidade a mais */
+  criou(seCriou?: () => void): void {
+    const antes = new Set((this.todas() ?? []).map((h) => h.id));
     this.criando.set(null);
-    this.carregar();
+    this.carregar(() => {
+      if (this.todas()!.some((h) => !antes.has(h.id))) seCriou?.();
+    });
   }
 
   private achar(id: number): HabilidadeConfig | undefined {
