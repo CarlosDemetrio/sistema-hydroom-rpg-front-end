@@ -118,6 +118,34 @@ describe('FichaGaleriaTabComponent', () => {
   const botao = (f: ComponentFixture<unknown>, rotulo: string) =>
     Array.from(el(f).querySelectorAll('button')).find((b) => b.textContent!.trim() === rotulo);
 
+  describe('só para o Mestre, em NPC', () => {
+    const abrir = (npc: boolean, userRole: 'MESTRE' | 'JOGADOR') => {
+      const tela = montar({ userRole, userId: userRole === 'MESTRE' ? 1 : 10 });
+      setSignalInput(tela.c, 'npc', npc);
+      tela.c['abrirImagem'](imagem(2));
+      tela.fixture.detectChanges();
+      return tela;
+    };
+    const chave = () => document.querySelector<HTMLInputElement>('#soDoMestre');
+
+    it('o Mestre marca a imagem, e a marca é gravada', () => {
+      service['atualizarImagem'].mockReturnValue(of(imagem(2, { soDoMestre: true })));
+      const { fixture, c } = abrir(true, 'MESTRE');
+      expect(document.body.textContent).toContain('Ligado, os jogadores não veem esta imagem.');
+
+      chave()!.click();
+      fixture.detectChanges();
+
+      expect(service['atualizarImagem']).toHaveBeenCalledWith(42, 2, { soDoMestre: true });
+      expect(c['imagemExpandida']()!.soDoMestre).toBe(true);
+    });
+
+    it.each([[false, 'MESTRE'], [true, 'JOGADOR']] as const)('fora disso não há o controle (npc %s, %s)', (npc, papel) => {
+      abrir(npc, papel);
+      expect(chave()).toBeNull();
+    });
+  });
+
   it('mostra o contador, o avatar e a grade', () => {
     const { fixture } = montar();
 

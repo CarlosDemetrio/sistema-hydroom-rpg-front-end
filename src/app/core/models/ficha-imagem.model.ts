@@ -20,6 +20,8 @@ export interface FichaImagem {
   titulo: string | null;
   tipoImagem: TipoImagem;
   ordemExibicao: number;
+  /** Só o Mestre recebe: em NPC, a imagem que o jogador não vê. */
+  soDoMestre?: boolean | null;
   dataCriacao: string;
   dataUltimaAtualizacao: string;
 }
@@ -44,4 +46,5 @@ export interface UploadImagemDto {
 export interface AtualizarImagemDto {
   titulo?: string;
   ordemExibicao?: number;
+  soDoMestre?: boolean;
 }
