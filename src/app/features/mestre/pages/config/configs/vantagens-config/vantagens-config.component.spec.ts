@@ -1884,3 +1884,23 @@ describe('requisito de renascimento e ascensão', () => {
     expect(comp.outrosPreRequisitos()).toHaveLength(1);
   });
 });
+
+describe('Fechar a vantagem', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('sem mexer fecha direto; com "quem pode ter" marcado pergunta antes', async () => {
+    const { fixture } = await renderVantagens();
+    const comp = fixture.componentInstance as any;
+    const pergunta = fixture.debugElement.injector.get(ConfirmationService).confirm as ReturnType<typeof vi.fn>;
+
+    comp.openDrawer(vantagemTCOMock);
+    expect(comp.pedirFechar()).toBe(true);
+    expect(pergunta).not.toHaveBeenCalled();
+
+    comp.openDrawer(vantagemTCOMock);
+    comp.quemClasses.set([4]);
+    expect(comp.pedirFechar()).toBe(false);
+    expect(pergunta).toHaveBeenCalledTimes(1);
+    expect(comp.drawerVisible()).toBe(true);
+  });
+});

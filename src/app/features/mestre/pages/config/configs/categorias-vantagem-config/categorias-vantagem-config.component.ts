@@ -100,6 +100,7 @@ const COR_PADRAO = '#6c757d';
       </div>
 
     <p-dialog
+      #dialogo
       [visible]="drawerVisible()"
       (visibleChange)="onDrawerVisibleChange($event)"
       [header]="editMode() ? 'Editar Categoria' : 'Nova Categoria'"
@@ -153,7 +154,7 @@ const COR_PADRAO = '#6c757d';
       </form>
       <ng-template #footer>
         <app-rodape-dialogo item="categoria" [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
-          (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
+          (criarOutro)="salvarECriarOutro()" (cancelar)="cancelar()" />
       </ng-template>
     </p-dialog>
 

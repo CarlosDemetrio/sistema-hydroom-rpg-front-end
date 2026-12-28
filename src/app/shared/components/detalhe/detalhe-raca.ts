@@ -1,3 +1,4 @@
+import { classeServe } from '@core/calculo/classe-da-raca';
 import { Raca } from '@core/models/config.models';
 import { comSinal } from '../parcelas/parcelas.component';
 import { ContextoDetalhe, Detalhe, LinhaDetalhe, linhas, secoesComConteudo } from './detalhe.model';
@@ -42,6 +43,21 @@ export function pontosAMais(
   );
 }
 
+/**
+ * As que a criação oferece a um jogador da raça, contando a regra da própria classe. Vazia quer
+ * dizer todas. Sem as classes carregadas, só a lista da raça.
+ */
+function classesQuePodeTer(raca: Raca, classes: ContextoDetalhe['dados']): LinhaDetalhe[] {
+  const ligar = (lista: { id: number; nome: string }[]) => lista.map((c) => ({
+    texto: c.nome, ligacao: { tipo: 'classe' as const, id: c.id },
+  }));
+  const todas = classes?.classes;
+  if (!todas?.length) return ligar((raca.classesPermitidas ?? []).map((c) => ({ id: c.classeId, nome: c.classeNome })));
+  const servem = todas.filter((c) => !c.insolita && classeServe(c, raca));
+  if (servem.length === todas.length) return [];
+  return servem.length ? ligar(servem as { id: number; nome: string }[]) : linhas('Nenhuma classe.');
+}
+
 export function detalheRaca(raca: Raca, { dados, comecaCom }: ContextoDetalhe): Detalhe {
   return {
     nome: raca.nome,
@@ -58,14 +74,7 @@ export function detalheRaca(raca: Raca, { dados, comecaCom }: ContextoDetalhe): 
         linhas: vantagensDadas((dados?.racaVantagens ?? []).filter((v) => v.racaId === raca.id)),
       },
       { titulo: 'Pontos a mais', linhas: pontosAMais((dados?.racaPontos ?? []).filter((p) => p.racaId === raca.id)) },
-      {
-        // Vazia quer dizer todas: a seção some
-        titulo: 'Classes que pode ter',
-        linhas: (raca.classesPermitidas ?? []).map((c) => ({
-          texto: c.classeNome,
-          ligacao: { tipo: 'classe' as const, id: c.classeId },
-        })),
-      },
+      { titulo: 'Classes que pode ter', linhas: classesQuePodeTer(raca, dados) },
       {
         titulo: 'Aparência',
         linhas: linhas(

@@ -1,10 +1,10 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormGroup, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { Dialog, DialogModule } from 'primeng/dialog';
+import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
@@ -162,7 +162,6 @@ export class BadalaresConfigComponent extends ConfigSimplesBase<BadalarConfig, B
   protected override service = inject(BadalarConfigService);
   private readonly configApi = inject(ConfigApiService);
   private readonly partes = inject(PartesJogoService);
-  private readonly dialogo = viewChild<Dialog>('dialogo');
 
   protected readonly tipos = TIPOS_BADALAR;
   protected readonly textos = TEXTOS;
@@ -241,24 +240,8 @@ export class BadalaresConfigComponent extends ConfigSimplesBase<BadalarConfig, B
     });
   }
 
-  /** Fechar por Cancelar, X, Esc ou voltar: pergunta antes de perder o que foi preenchido */
-  protected cancelar(): void {
-    if (this.saving()) return;
-    if (!this.form.dirty) return this.closeDrawer();
-    this.confirmationService.confirm({
-      header: 'Descartar as alterações?',
-      message: 'O que você preencheu ainda não foi salvo.',
-      acceptButtonProps: { label: 'Descartar' },
-      rejectButtonProps: { label: 'Continuar editando', severity: 'secondary', outlined: true },
-      accept: () => this.closeDrawer(),
-    });
-  }
-
-  override onDrawerVisibleChange(visivel: boolean): void {
-    if (visivel || !this.drawerVisible()) return;
-    this.cancelar();
-    // o p-dialog já se escondeu sozinho: mostra de novo enquanto pergunta
-    const dialogo = this.dialogo();
-    if (this.drawerVisible() && dialogo) dialogo.visible = true;
+  /** Enviando, "Descartar" enganaria: o registro seria gravado do mesmo jeito */
+  protected override cancelar(): void {
+    if (!this.saving()) super.cancelar();
   }
 }

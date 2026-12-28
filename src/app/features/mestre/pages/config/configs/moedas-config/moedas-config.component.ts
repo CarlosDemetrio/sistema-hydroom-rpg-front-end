@@ -1,13 +1,13 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { AvisoNaoSalvoComponent } from '@shared/components/aviso-nao-salvo/aviso-nao-salvo.component';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal, ViewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { ColorPickerModule } from 'primeng/colorpicker';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { DialogModule } from 'primeng/dialog';
+import { Dialog, DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
 
@@ -22,6 +22,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { MoedaConfig } from '@core/models/moeda-config.model';
 import { MoedaConfigService } from '@core/services/business/config/moeda-config.service';
 import { ConfigApiService } from '@core/services/api/config-api.service';
+import { Descarte } from '@shared/components/config-dialogo/descarte';
 
 const COR_PADRAO = '#C0C0C0';
 const HEX = /^#[0-9A-Fa-f]{6}$/;
@@ -128,6 +129,7 @@ const numero = (valor: number) => valor.toLocaleString('pt-BR');
     }
 
     <p-dialog
+      #dialogo
       [visible]="dialogVisible()"
       (visibleChange)="onDialogVisibleChange($event)"
       [header]="editMode() ? 'Editar moeda' : 'Nova moeda'"
@@ -201,7 +203,7 @@ const numero = (valor: number) => valor.toLocaleString('pt-BR');
         <div class="flex flex-column gap-2 w-full">
           <app-aviso-nao-salvo />
           <div class="flex justify-content-end gap-2">
-            <p-button label="Cancelar" severity="secondary" [outlined]="true" (onClick)="closeDialog()" />
+            <p-button label="Cancelar" severity="secondary" [outlined]="true" (onClick)="pedirFechar()" />
             <p-button [label]="editMode() ? 'Salvar alterações' : 'Criar moeda'" [loading]="salvando()" (onClick)="save()" />
           </div>
         </div>
@@ -299,10 +301,20 @@ export class MoedasConfigComponent extends BaseConfigComponent<MoedaConfig, Moed
     this.corDigitada.set(moeda?.cor ?? COR_PADRAO);
     this.salvando.set(false);
     this.dialogVisible.set(true);
+    this.descarte.guardar();
+  }
+
+  private readonly descarte = new Descarte(this.confirmationService, () => this.form.getRawValue());
+  @ViewChild('dialogo') private dialogo?: Dialog;
+
+  /** Fechar por Cancelar, X, Esc ou voltar: pergunta antes de perder o que foi preenchido */
+  protected pedirFechar(): void {
+    if (this.salvando()) return this.closeDialog();
+    this.descarte.fechar(() => this.closeDialog(), this.dialogo);
   }
 
   protected onDialogVisibleChange(visible: boolean): void {
-    if (!visible) this.closeDialog();
+    if (!visible && this.dialogVisible()) this.pedirFechar();
   }
 
   protected escolherCor(valor: string): void {

@@ -1,12 +1,12 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { AvisoNaoSalvoComponent } from '@shared/components/aviso-nao-salvo/aviso-nao-salvo.component';
 import { AvisoNaoSalvoService } from '@core/services/aviso-nao-salvo.service';
-import { ChangeDetectionStrategy, Component, Injector, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Injector, computed, inject, signal, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { DialogModule } from 'primeng/dialog';
+import { Dialog, DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { SelectModule } from 'primeng/select';
 import { SkeletonModule } from 'primeng/skeleton';
@@ -24,6 +24,7 @@ import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { soSinalDeMenos } from '@shared/sinal-de-menos';
+import { Descarte } from '@shared/components/config-dialogo/descarte';
 
 interface Queda {
   /** "ATRIBUTO:3", "VIDA:" */
@@ -124,8 +125,8 @@ const comoVai = (faixas: FaixaCarga[]) => JSON.stringify(
       }
     </section>
 
-    <p-dialog [header]="edicao()?.indice === null ? 'Nova faixa' : 'Editar faixa'" [visible]="!!edicao()"
-      (visibleChange)="$event || fechar()" [modal]="true" [draggable]="false" [resizable]="false"
+    <p-dialog #dialogo [header]="edicao()?.indice === null ? 'Nova faixa' : 'Editar faixa'" [visible]="!!edicao()"
+      (visibleChange)="$event || cancelar()" [modal]="true" [draggable]="false" [resizable]="false"
       appendTo="body" [style]="{ width: '38rem' }">
       @if (edicao(); as e) {
         <div class="flex flex-column gap-3">
@@ -176,7 +177,7 @@ const comoVai = (faixas: FaixaCarga[]) => JSON.stringify(
         <div class="flex flex-column gap-2 w-full">
           <app-aviso-nao-salvo />
           <div class="flex justify-content-end gap-2">
-            <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="fechar()" />
+            <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="cancelar()" />
             <p-button label="Salvar faixa" [loading]="gravando()" (onClick)="salvar()" />
           </div>
         </div>
@@ -268,6 +269,17 @@ export class FaixasCargaComponent {
       aPartirDe: faixa?.aPartirDe ?? null,
       quedas: faixa?.penalidades.map((p) => ({ chave: chaveDe(p), valor: p.valor })) ?? [{ chave: null, valor: null }],
     });
+    this.descarte.guardar();
+  }
+
+  private readonly descarte = new Descarte(this.confirmacao, () => this.edicao());
+  @ViewChild('dialogo') private dialogo?: Dialog;
+
+  /** Fechar por Cancelar, X, Esc ou voltar: pergunta antes de perder o que foi preenchido */
+  protected cancelar(): void {
+    if (!this.edicao()) return;
+    if (this.gravando()) return this.fechar();
+    this.descarte.fechar(() => this.fechar(), this.dialogo);
   }
 
   protected fechar(): void {

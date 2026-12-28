@@ -145,6 +145,7 @@ function resumoDoAtributo(a: AtributoConfig): string {
          DRAWER LATERAL — Formulário criar/editar
     ============================================================ -->
     <p-dialog
+      #dialogo
       [visible]="drawerVisible()"
       (visibleChange)="onDrawerVisibleChange($event)"
       [header]="editMode() ? 'Editar Atributo' : 'Novo Atributo'"
@@ -288,7 +289,7 @@ function resumoDoAtributo(a: AtributoConfig): string {
 
       <ng-template #footer>
         <app-rodape-dialogo item="atributo" [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
-          (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
+          (criarOutro)="salvarECriarOutro()" (cancelar)="cancelar()" />
       </ng-template>
     </p-dialog>
 

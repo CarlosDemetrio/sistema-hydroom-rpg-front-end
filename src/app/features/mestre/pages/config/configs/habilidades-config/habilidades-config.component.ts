@@ -157,6 +157,7 @@ import { Montagem, montagem, MontarBadalaresComponent } from './montar-badalares
       }
 
     <p-dialog
+      #dialogo
       [visible]="drawerVisible()"
       (visibleChange)="onDrawerVisibleChange($event)"
       [header]="editMode() ? 'Editar Habilidade' : 'Nova Habilidade'"
@@ -241,7 +242,7 @@ import { Montagem, montagem, MontarBadalaresComponent } from './montar-badalares
       </form>
       <ng-template #footer>
         <app-rodape-dialogo item="habilidade" [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
-          (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
+          (criarOutro)="salvarECriarOutro()" (cancelar)="cancelar()" />
       </ng-template>
     </p-dialog>
 
@@ -349,6 +350,8 @@ export class HabilidadesConfigComponent extends ConfigSimplesBase<
   private preencherDaClasse(): void {
     const pedido = this.novaNaClasse();
     if (pedido) this.form.patchValue({ classeIds: [pedido.classeId], nivelMinimo: pedido.nivel });
+    // Veio da classe, não do Mestre: fechar sem mexer não pergunta
+    this.guardarRetrato();
   }
 
   protected override aoPrepararProximo(): void {

@@ -89,6 +89,7 @@ const DADOS_COMUNS = [4, 6, 8, 10, 12, 20, 100];
       </div>
 
     <p-dialog
+      #dialogo
       [visible]="drawerVisible()"
       (visibleChange)="onDrawerVisibleChange($event)"
       [header]="editMode() ? 'Editar Dado de Prospecção' : 'Novo Dado de Prospecção'"
@@ -139,7 +140,7 @@ const DADOS_COMUNS = [4, 6, 8, 10, 12, 20, 100];
       </form>
       <ng-template #footer>
         <app-rodape-dialogo item="dado" [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
-          (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
+          (criarOutro)="salvarECriarOutro()" (cancelar)="cancelar()" />
       </ng-template>
     </p-dialog>
 

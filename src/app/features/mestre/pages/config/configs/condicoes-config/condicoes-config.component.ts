@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormGroup, FormsModule, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { ConfirmationService } from 'primeng/api';
@@ -6,7 +6,7 @@ import { ButtonModule } from 'primeng/button';
 import { CheckboxModule } from 'primeng/checkbox';
 import { ColorPickerModule } from 'primeng/colorpicker';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { Dialog, DialogModule } from 'primeng/dialog';
+import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
@@ -246,7 +246,6 @@ export class CondicoesConfigComponent extends ConfigSimplesBase<CondicaoConfig, 
   protected override service = inject(CondicaoConfigService);
   private readonly configApi = inject(ConfigApiService);
   private readonly partes = inject(PartesJogoService);
-  private readonly dialogo = viewChild<Dialog>('dialogo');
 
   protected override readonly feminino = true;
   protected readonly duracoes = DURACOES;
@@ -342,6 +341,10 @@ export class CondicoesConfigComponent extends ConfigSimplesBase<CondicaoConfig, 
     return temLista(alvo) ? this.listas()[alvo] : null;
   }
 
+  protected override foraDoFormulario(): unknown {
+    return this.efeitos();
+  }
+
   motivoDoEfeito(): string | null {
     const i = this.efeitos().findIndex((e) => e.valor === null || (temLista(e.alvo) && e.alvoConfigId === null));
     return i < 0 ? null : `Complete ou tire o efeito ${i + 1}: falta o alvo ou o valor.`;
@@ -373,26 +376,9 @@ export class CondicoesConfigComponent extends ConfigSimplesBase<CondicaoConfig, 
     return this.configApi.reordenarCondicoes(jogoId, pedido);
   }
 
-  /** Fechar por Cancelar, X, Esc ou voltar: pergunta antes de perder o que foi preenchido */
-  protected cancelar(): void {
-    // Enviando, "Descartar" enganaria: a condição seria gravada do mesmo jeito
-    if (this.saving()) return;
-    if (!this.form.dirty) return this.closeDrawer();
-    this.confirmationService.confirm({
-      header: 'Descartar as alterações?',
-      message: 'O que você preencheu ainda não foi salvo.',
-      acceptButtonProps: { label: 'Descartar' },
-      rejectButtonProps: { label: 'Continuar editando', severity: 'secondary', outlined: true },
-      accept: () => this.closeDrawer(),
-    });
-  }
-
-  override onDrawerVisibleChange(visivel: boolean): void {
-    if (visivel || !this.drawerVisible()) return;
-    this.cancelar();
-    // o p-dialog já se escondeu sozinho: mostra de novo enquanto pergunta
-    const dialogo = this.dialogo();
-    if (this.drawerVisible() && dialogo) dialogo.visible = true;
+  /** Enviando, "Descartar" enganaria: o registro seria gravado do mesmo jeito */
+  protected override cancelar(): void {
+    if (!this.saving()) super.cancelar();
   }
 
   protected criarPadrao(): void {

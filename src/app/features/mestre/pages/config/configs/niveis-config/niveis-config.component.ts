@@ -25,6 +25,10 @@ import {
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { EscadaApiService } from '@core/services/api/escada-api.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { RouterLink } from '@angular/router';
+import { tap } from 'rxjs';
+import { ConfigApiService } from '@core/services/api/config-api.service';
+import { PontosVantagemConfig } from '@core/models/config.models';
 
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
@@ -44,6 +48,7 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
     BaseConfigTableComponent,
     DetalheGavetaComponent,
     RodapeDialogoComponent,
+    RouterLink,
   ],
   providers: [ConfirmationService],
   styles: ESTILOS_FORMULARIO,
@@ -89,6 +94,10 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
         (onDelete)="confirmDelete($event.id!)"
         (onSearch)="searchQuery.set($event)"
       >
+        <p filtros class="text-sm text-color-secondary mt-0 mb-3">
+          Os pontos de vantagem de cada nível mudam em
+          <a routerLink="/mestre/config/pontos-vantagem" class="font-semibold text-color inline-block py-2">Pontos de vantagem</a>.
+        </p>
         <ng-template #customCell let-item let-col="col">
           @if (col.field === 'xp' && niveisComXpInvalida().has(item.nivel)) {
             <p-tag severity="warn" [value]="item.xp + ': menor que o nível anterior'" />
@@ -113,6 +122,7 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
 
     <!-- DIALOG -->
     <p-dialog
+      #dialogo
       [visible]="drawerVisible()"
       (visibleChange)="onDrawerVisibleChange($event)"
       [header]="editMode() ? 'Editar Nível' : 'Novo Nível'"
@@ -218,7 +228,7 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
 
       <ng-template #footer>
         <app-rodape-dialogo item="nível" [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
-          (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
+          (criarOutro)="salvarECriarOutro()" (cancelar)="cancelar()" />
       </ng-template>
     </p-dialog>
 
@@ -259,6 +269,7 @@ export class NiveisConfigComponent extends ConfigSimplesBase<
     { field: 'nivel',                header: 'Nível',      width: '6rem' },
     { field: 'xp',                   header: 'XP',         width: '10rem' },
     { field: 'ganhos',               header: 'Ao subir' },
+    { field: 'pontosVantagem',       header: 'Pontos de vantagem' },
     { field: 'permitirRenascimento', header: 'Renascer',   width: '8rem' },
   ];
 
@@ -275,8 +286,28 @@ export class NiveisConfigComponent extends ConfigSimplesBase<
           ...(this.comAptidoes() ? [plural(n.pontosAptidao, 'aptidão', 'aptidões')] : []),
           `teto ${n.limitadorAtributo}`,
         ].join(' · '),
+        pontosVantagem: this.pontosDoNivel(n.nivel),
       }));
   });
+
+  private readonly configApi = inject(ConfigApiService);
+  /** Nulo até chegar: "Nenhum" só quando se sabe que não há */
+  private readonly pontos = signal<PontosVantagemConfig[] | null>(null);
+
+  private pontosDoNivel(nivel: number): string | null {
+    const lista = this.pontos();
+    if (!lista) return null;
+    const total = lista.find((p) => p.nivel === nivel)?.pontosGanhos ?? 0;
+    return total ? plural(total, 'ponto', 'pontos') : 'Nenhum';
+  }
+
+  protected override dadosDeApoio(jogoId: number) {
+    return this.configApi.listPontosVantagem(jogoId).pipe(tap((pontos) => this.pontos.set(pontos)));
+  }
+
+  protected override limparDadosDeApoio(): void {
+    this.pontos.set(null);
+  }
 
   /** Níveis com XP menor que o nível anterior (inconsistência de progressão) */
   protected niveisComXpInvalida = computed(() => {

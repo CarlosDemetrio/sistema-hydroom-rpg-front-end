@@ -22,6 +22,13 @@ import {
   ESTILOS_FORMULARIO,
 } from '@shared/components/config-dialogo/formulario-config';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { RouterLink } from '@angular/router';
+import { tap } from 'rxjs';
+import { ConfigApiService } from '@core/services/api/config-api.service';
+import { NivelConfig } from '@core/models/config.models';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+
+const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
 @Component({
   selector: 'app-pontos-vantagem-config',
@@ -39,6 +46,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
     BaseConfigTableComponent,
     DetalheGavetaComponent,
     RodapeDialogoComponent,
+    RouterLink,
   ],
   providers: [ConfirmationService],
   styles: ESTILOS_FORMULARIO,
@@ -82,6 +90,10 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
         (onDelete)="confirmDelete($event.id!)"
         (onSearch)="searchQuery.set($event)"
       >
+        <p filtros class="text-sm text-color-secondary mt-0 mb-3">
+          Pontos de atributo{{ comAptidoes() ? ', de aptidão' : '' }} e XP de cada nível mudam em
+          <a routerLink="/mestre/config/niveis" class="font-semibold text-color inline-block py-2">Níveis</a>.
+        </p>
         <ng-template #customCell let-item let-col="col">
           @if (col.field === 'pontosGanhos') {
             @if (item.pontosGanhos >= 2) {
@@ -113,9 +125,10 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
     <!-- DIALOG -->
     <p-dialog
+      #dialogo
       [visible]="drawerVisible()"
       (visibleChange)="onDrawerVisibleChange($event)"
-      [header]="editMode() ? 'Editar Configuração' : 'Novo Nível com Pontos'"
+      [header]="tituloDoDialogo()"
       [modal]="true"
       [draggable]="false"
       [resizable]="false"
@@ -156,7 +169,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
       <ng-template #footer>
         <app-rodape-dialogo item="nível" [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
-          (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
+          (criarOutro)="salvarECriarOutro()" (cancelar)="cancelar()" />
       </ng-template>
     </p-dialog>
 
@@ -176,16 +189,56 @@ export class PontosVantagemConfigComponent extends ConfigSimplesBase<
     { field: 'nivel',        header: 'Nível',         width: '8rem' },
     { field: 'pontosGanhos', header: 'Pontos Ganhos',  width: '10rem' },
     { field: 'acumulado',    header: 'Acumulado',      width: '10rem' },
+    { field: 'outrosPontos', header: 'O nível também dá' },
   ];
 
   /** Filtra e ordena por nível */
   protected filteredItems = computed(() => {
     const q = this.searchQuery().toLowerCase().trim();
-    if (!q) return this.items().slice().sort((a, b) => a.nivel - b.nivel);
     return this.items()
-      .filter((n) => String(n.nivel).includes(q))
-      .sort((a, b) => a.nivel - b.nivel);
+      .filter((n) => !q || String(n.nivel).includes(q))
+      .sort((a, b) => a.nivel - b.nivel)
+      .map((n) => ({ ...n, outrosPontos: this.outrosDoNivel(n.nivel) }));
   });
+
+  private readonly configApi = inject(ConfigApiService);
+  private readonly partes = inject(PartesJogoService);
+  protected readonly comAptidoes = computed(() => this.partes.ligada('APTIDOES', this.currentGameId()));
+  private readonly niveis = signal<NivelConfig[] | null>(null);
+
+  private outrosDoNivel(nivel: number): string | null {
+    const n = this.niveis()?.find((x) => x.nivel === nivel);
+    if (!n) return null;
+    return [
+      plural(n.pontosAtributo, 'atributo', 'atributos'),
+      ...(this.comAptidoes() ? [plural(n.pontosAptidao, 'aptidão', 'aptidões')] : []),
+    ].join(' · ');
+  }
+
+  protected override dadosDeApoio(jogoId: number) {
+    return this.configApi.listNiveis(jogoId).pipe(tap((niveis) => this.niveis.set(niveis)));
+  }
+
+  protected override limparDadosDeApoio(): void {
+    this.niveis.set(null);
+  }
+
+  protected tituloDoDialogo(): string {
+    if (!this.editMode()) return 'Novo nível';
+    return `Editar pontos do nível ${this.items().find((i) => i.id === this.currentEditId())?.nivel}`;
+  }
+
+  private primeiroNivelLivre(): number {
+    const usados = new Set(this.items().map((i) => i.nivel));
+    let nivel = 1;
+    while (usados.has(nivel)) nivel++;
+    return nivel;
+  }
+
+  override openDialog(item?: PontosVantagemConfig): void {
+    super.openDialog(item);
+    if (!item) this.form.patchValue({ nivel: this.primeiroNivelLivre() });
+  }
 
   /** Mapa nível -> total acumulado de pontos de vantagem */
   protected acumuladoPorNivel = computed(() => {
@@ -227,10 +280,6 @@ export class PontosVantagemConfigComponent extends ConfigSimplesBase<
       nivel:        [1,  [Validators.required, Validators.min(1)]],
       pontosGanhos: [1,  [Validators.required, Validators.min(0)]],
     });
-  }
-
-  protected override aoPrepararProximo(dados: Record<string, unknown>): void {
-    this.form.patchValue({ nivel: (dados['nivel'] as number) + 1 });
   }
 
   protected override mensagemDeExclusao(): string {
