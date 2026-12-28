@@ -144,6 +144,32 @@ describe('Ficha: a linha da mesa online', () => {
     expect(altura()).toBe('');
   });
 
+  it('com a mesa aberta, tocar em outra aba ou na mesma fecha a mesa', async () => {
+    const t = montar();
+    const comp = t.fixture.componentInstance as unknown as Record<string, unknown> & {
+      onTabChange(v: string): void; abaAtiva(): string;
+    };
+    let aberta = true;
+    const voltarAFicha = vi.fn(() => {
+      const havia = aberta;
+      aberta = false;
+      return havia;
+    });
+    // sem os imports, a mesa não é criada: entra um dublê no lugar dela
+    comp['mesaOnline'] = () => ({ voltarAFicha });
+    await t.atualizar();
+
+    comp.onTabChange('mochila');
+    await t.atualizar();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(voltarAFicha).toHaveBeenCalled();
+    expect(comp.abaAtiva()).toBe('mochila');
+
+    aberta = true;
+    t.el.querySelector<HTMLElement>('p-tablist')!.click();
+    expect(aberta).toBe(false);
+  });
+
   it.each([
     ['o Mestre', { mestre: true }],
     ['ficha de outra pessoa', { jogadorId: 2 }],

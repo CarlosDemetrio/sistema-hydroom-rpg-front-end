@@ -112,13 +112,25 @@ export const BAIXAR_DESENHO = new InjectionToken<() => Promise<unknown>>('Baixar
       opacity: 1;
     }
 
-    @container (min-width: 560px) {
-      .palco-do-centro { bottom: 150px; }
-      .resultado { bottom: calc(3.5% + 16px); font-size: 16px; }
-      .resultado.no-meio { bottom: 0; }
-      .quem { font-size: 17px; }
-      .total { font-size: 42px; }
-      .no-meio .total { font-size: 72px; }
+    /* deitado o pano é baixo e largo: o dado de um lado, o resultado do outro */
+    @media (pointer: coarse) and (max-height: 500px) {
+      .palco-do-centro { inset: 6px 42% 6px 6%; }
+      .resultado, .resultado.no-meio { left: 58%; top: 0; bottom: 0; display: flex; flex-direction: column; justify-content: center; }
+      /* sem dado no pano (ainda nenhuma jogada, ou só o total), o texto volta ao meio */
+      .resultado.no-meio { left: 8%; }
+      .total, .no-meio .total { font-size: 35px; }
+    }
+
+    /* celular deitado fica com as pequenas: o centro e o dado cabem sem rolar */
+    @media not all and (pointer: coarse) and (max-height: 500px) {
+      @container (min-width: 560px) {
+        .palco-do-centro { bottom: 150px; }
+        .resultado { bottom: calc(3.5% + 16px); font-size: 16px; }
+        .resultado.no-meio { bottom: 0; }
+        .quem { font-size: 17px; }
+        .total { font-size: 42px; }
+        .no-meio .total { font-size: 72px; }
+      }
     }
   `,
   template: `

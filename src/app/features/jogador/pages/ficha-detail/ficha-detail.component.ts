@@ -224,7 +224,7 @@ const ALVOS_DE_AJUSTE = ['ATRIBUTO', 'APTIDAO', 'BONUS', 'VIDA', 'ESSENCIA', 'AM
       </div>
       @if (comMesa() || mesaEmUso()) {
         @defer (on immediate) {
-          <app-mesa-na-ficha [jogoId]="ficha()!.jogoId" [fichaId]="ficha()!.id" [resumo]="resumo()!"
+          <app-mesa-na-ficha [jogoId]="ficha()!.jogoId" [fichaId]="ficha()!.id" [resumo]="resumo()!" [aba]="nomeDaAba()"
             (emUso)="mesaEmUso.set($event)" (faixa)="faixaDaMesa.set($event)" />
         }
       }
@@ -305,7 +305,7 @@ const ALVOS_DE_AJUSTE = ['ATRIBUTO', 'APTIDAO', 'BONUS', 'VIDA', 'ESSENCIA', 'AM
           } @else {
             <p-tabs class="abas" [class.abas--embaixo]="abasEmbaixo()" [lazy]="true"
               [value]="abaAtiva()" (valueChange)="onTabChange($event)">
-              <p-tablist>
+              <p-tablist (click)="mesaOnline()?.voltarAFicha()">
                 @for (aba of abas; track aba.id) {
                   <p-tab [value]="aba.id">
                     <i [class]="aba.icone" aria-hidden="true"></i>
@@ -939,6 +939,7 @@ export class FichaDetailComponent implements OnInit {
   private readonly habilidadesApi = inject(FichaHabilidadeService);
   private documento = inject(DOCUMENT);
   protected readonly tela = inject(TelaCelular);
+  protected readonly mesaOnline = viewChild(MesaNaFichaComponent);
   private readonly diario = viewChild(FichaAnotacoesTabComponent);
   private readonly abaVantagens = viewChild(FichaVantagensTabComponent);
   private readonly abaSessao = viewChild(FichaSessaoTabComponent);
@@ -1196,6 +1197,7 @@ export class FichaDetailComponent implements OnInit {
       new Set([...(antes?.source.ficha === ficha ? antes.value : []), aberta]),
   });
 
+  protected nomeDaAba = computed(() => ABAS.find((a) => a.id === this.abaAtiva())?.rotulo ?? '');
   protected abasEmbaixo = computed(() => this.tela.celular() && !this.tela.deitado());
 
   protected nivelAtual = computed(() => {
@@ -1911,7 +1913,10 @@ export class FichaDetailComponent implements OnInit {
   protected onTabChange(valor: unknown): void {
     const aba = ABAS.find((a) => a.id === valor)?.id;
     if (!aba || aba === this.abaAtiva()) return;
-    this.abrirAba(aba);
+    if (!this.mesaOnline()?.voltarAFicha()) return this.abrirAba(aba);
+    // A gaveta tem uma entrada no histórico: primeiro ela sai, depois o endereço muda.
+    // `depois` só espera essa saída se a gaveta já tiver sido desmontada
+    afterNextRender(() => this.voltarFecha.depois(() => this.abrirAba(aba)), { injector: this.injetorDaTela });
   }
 
   protected trocarParte(parte: Parte): void {

@@ -32,6 +32,12 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
     /* sem as utilitárias .flex no modelo: são !important e desmanchariam a grade */
     .corpo { display: flex; flex-direction: column; gap: 1rem; }
 
+    /* deitado: topo e rodapé baixos, para a mesa aparecer */
+    @media (pointer: coarse) and (max-height: 500px) {
+      ::ng-deep .gaveta-da-mesa .p-drawer-header { padding-block: 4px; }
+      ::ng-deep .gaveta-da-mesa .p-drawer-footer { padding-block: 6px; }
+    }
+
     /* computador: mesa à esquerda, chamadas e jogadas à direita */
     .corpo.lado {
       display: grid;
@@ -47,8 +53,13 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
   template: `
     <p-drawer
       [position]="telaCelular.celular() ? 'bottom' : 'right'"
-      [style]="telaCelular.celular() ? { height: '100dvh' } : { width: lado() ? 'min(1120px, calc(100vw - 64px))' : '448px' }"
+      [style]="telaCelular.celular()
+        ? { height: altura, bottom: 'var(--barra-abas-altura, 0px)' }
+        : { width: lado() ? 'min(1120px, calc(100vw - 64px))' : '448px' }"
+      [maskStyle]="telaCelular.celular() ? { height: altura } : null"
+      [motionOptions]="{ disabled: telaCelular.celular() }"
       ariaCloseLabel="Fechar"
+      styleClass="gaveta-da-mesa"
       appendTo="body"
       [modal]="true"
       [blockScroll]="true"
@@ -136,9 +147,12 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
               <p class="m-0 text-sm" role="alert">{{ texto }}</p>
             }
             @if (principal(); as c) {
-              <button pButton type="button" class="w-full justify-content-center" (click)="rolar.emit(c)">
-                Rolar {{ c.titulo }}
-              </button>
+              <div class="flex align-items-center gap-2">
+                <button pButton type="button" severity="secondary" [text]="true" class="flex-none" (click)="agoraNao(c)">Agora não</button>
+                <button pButton type="button" class="w-full justify-content-center" (click)="rolar.emit(c)">
+                  Rolar {{ c.titulo }}
+                </button>
+              </div>
             } @else if (store.estado()!.rolagemLivre) {
               <button pButton type="button" class="w-full justify-content-center" (click)="rolar.emit(null)">Rolar</button>
             } @else if (store.estado()!.queroRolar) {
@@ -165,11 +179,15 @@ export class TelaDaMesaComponent {
   readonly fechar = output<void>();
   /** Quem abre a janela de rolar é a linha da ficha; nulo é rolagem sem chamada */
   readonly rolar = output<Chamada | null>();
+  /** A chamada deixada para depois: a faixa também a tira */
+  readonly adiou = output<string>();
 
   protected readonly store = inject(MesaStore);
   protected readonly telaCelular = inject(TelaCelular);
   private readonly api = inject(MesaApiService);
   protected readonly sinal = comSinal;
+  /** No celular a gaveta para na faixa e nas abas, que seguem à mão */
+  protected readonly altura = 'calc(100dvh - var(--barra-abas-altura, 0px))';
 
   protected readonly recusa = signal<string | null>(null);
   /** Computador largo: a gaveta abre em duas colunas */
@@ -182,6 +200,10 @@ export class TelaDaMesaComponent {
 
   protected adiada(c: Chamada): boolean {
     return c.situacao === 'AGORA_NAO' || this.adiadas().has(c.id);
+  }
+
+  protected agoraNao(c: Chamada): void {
+    this.pedir(this.api.agoraNao(this.jogoId(), c.id, this.fichaId()), () => this.adiou.emit(c.id));
   }
 
   protected queroRolar(quer: boolean): void {

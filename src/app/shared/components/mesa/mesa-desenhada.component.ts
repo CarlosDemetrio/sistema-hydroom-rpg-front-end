@@ -231,18 +231,27 @@ interface Situacao {
 
     .queda i { display: block; height: 16px; background: var(--app-faixa); }
 
-    @container (min-width: 560px) {
-      .lugares { --figura: 88px; --coluna: 128px; --fileira: 146px; --chega: 12px; }
-      .lugares.sem-lados { --coluna: 0px; }
-      .toalha { min-height: 560px; }
-      .pano { padding-bottom: 32px; }
-      .queda i { height: 30px; }
-      .figura ::ng-deep .p-avatar { font-size: 34px; }
-      .nome { font-size: 16px; }
-      .cabeceira { margin-bottom: -22px; }
-      .pe { margin-top: -40px; }
-      .pe .texto { padding-top: 44px; }
-      .cabeceira .pessoa, .pe .pessoa { gap: 14px; }
+    /* deitado a altura é curta: cabeceira e pano inteiros à vista */
+    @media (pointer: coarse) and (max-height: 500px) {
+      .lugares { --figura: 40px; --fileira: 74px; }
+      .toalha { min-height: 172px; }
+    }
+
+    /* celular deitado fica com as pequenas: o centro e o dado cabem sem rolar */
+    @media not all and (pointer: coarse) and (max-height: 500px) {
+      @container (min-width: 560px) {
+        .lugares { --figura: 88px; --coluna: 128px; --fileira: 146px; --chega: 12px; }
+        .lugares.sem-lados { --coluna: 0px; }
+        .toalha { min-height: 560px; }
+        .pano { padding-bottom: 32px; }
+        .queda i { height: 30px; }
+        .figura ::ng-deep .p-avatar { font-size: 34px; }
+        .nome { font-size: 16px; }
+        .cabeceira { margin-bottom: -22px; }
+        .pe { margin-top: -40px; }
+        .pe .texto { padding-top: 44px; }
+        .cabeceira .pessoa, .pe .pessoa { gap: 14px; }
+      }
     }
   `,
 })

@@ -84,7 +84,7 @@ describe('TelaDaMesaComponent', () => {
     leituras = [];
     tela = { celular: signal(true), painelAoLado: signal(false) };
     api = {
-      queroRolar: vi.fn(() => of(undefined)), sair: vi.fn(() => of(undefined)), jogar: vi.fn(),
+      agoraNao: vi.fn(() => of(undefined)), queroRolar: vi.fn(() => of(undefined)), sair: vi.fn(() => of(undefined)), jogar: vi.fn(),
       jogadas: vi.fn(() => of({ jogadas: [jogada('a', 1)], temMais: false })),
     };
     TestBed.configureTestingModule({
@@ -102,7 +102,7 @@ describe('TelaDaMesaComponent', () => {
               leituras.push(r);
               return r;
             },
-            ...Object.fromEntries(['queroRolar', 'sair', 'jogar', 'jogadas'].map((n) => [n, (...a: unknown[]) => api[n](...a)])),
+            ...Object.fromEntries(['agoraNao', 'queroRolar', 'sair', 'jogar', 'jogadas'].map((n) => [n, (...a: unknown[]) => api[n](...a)])),
           },
         },
       ],
@@ -295,5 +295,24 @@ describe('TelaDaMesaComponent', () => {
     await atualizar();
     expect(api['sair']).toHaveBeenCalledWith(1);
     expect(fechou).toHaveBeenCalled();
+  });
+
+  it('"Agora não" só com chamada sem resposta: responde e avisa a faixa', async () => {
+    const adiou = vi.fn<(id: string) => void>();
+    fixture.componentInstance.adiou.subscribe((id) => adiou(id));
+    await mesa({ chamadas: [{ ...chamada, situacao: 'AGORA_NAO' }] });
+    expect(botao('Agora não')).toBeUndefined();
+    await mesa({ chamadas: [chamada] });
+    await tocar('Agora não');
+    expect(api['agoraNao']).toHaveBeenCalledWith(1, 'p1', 7);
+    expect(adiou).toHaveBeenCalledWith('p1');
+    expect(rolar).not.toHaveBeenCalled();
+  });
+
+  it('a recusa do "Agora não" aparece no rodapé', async () => {
+    api['agoraNao'] = vi.fn(() => throwError(() => ({ error: { message: 'Essa chamada já saiu.' } })));
+    await mesa({ chamadas: [chamada] });
+    await tocar('Agora não');
+    expect(document.querySelector('[role="alert"]')!.textContent).toContain('Essa chamada já saiu.');
   });
 });

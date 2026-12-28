@@ -64,7 +64,12 @@ import { TelaDaMesaComponent } from './tela-da-mesa.component';
         [class.sobre-abas]="telaCelular.celular() && !telaCelular.deitado()">
         <!-- sempre na tela, para o leitor ouvir quando a chamada chega sem perder o foco -->
         <span role="status" class="p-hidden-accessible">@if (chamada(); as c) {O Mestre chamou: {{ c.titulo }}@if (outras()) {, mais {{ outras() }}}}</span>
-        @if (chamada(); as c) {
+        @if (cobreAFicha()) {
+          <button type="button" class="troca" (click)="tela.set(false)">
+            <i class="pi pi-arrow-left" aria-hidden="true"></i>
+            <span><small>Voltar à ficha</small>&ngsp;<strong>{{ aba() }}</strong></span>
+          </button>
+        } @else if (chamada(); as c) {
           @if (store.estado()?.entrei === false) {
             <div class="troca">
               <i class="pi pi-comments" aria-hidden="true"></i>
@@ -100,11 +105,14 @@ import { TelaDaMesaComponent } from './tela-da-mesa.component';
 
     @if (tela()) {
       <app-tela-da-mesa [jogoId]="jogoId()" [fichaId]="fichaId()" [adiadas]="adiadas()" (rolar)="rolar($event)"
-        [coberta]="janela() !== null"
+        [coberta]="janela() !== null && !guardada()"
+        (adiou)="adiar($event)"
         (fechar)="tela.set(false)" />
     }
-    @if (janela(); as j) {
+    <!-- pela identidade: outra chamada é outra janela, sem herdar o que se digitou na primeira -->
+    @for (j of janela() ? [janela()!] : []; track j) {
       <app-rolar-na-mesa [jogoId]="jogoId()" [fichaId]="fichaId()" [resumo]="resumo()" [chamada]="j.chamada"
+        [escondida]="guardada()" (guardar)="guardada.set(true)" (verFicha)="verFicha()"
         (rolou)="store.reler()" (fechar)="janela.set(null)" />
     }
     <app-dado-da-mesa />
@@ -114,6 +122,8 @@ export class MesaNaFichaComponent {
   readonly jogoId = input.required<number>();
   readonly fichaId = input.required<number>();
   readonly resumo = input.required<FichaResumo>();
+  /** A aba aberta na ficha, dita na volta */
+  readonly aba = input('');
   /** Há tela ou janela aberta: a ficha não tira a mesa debaixo da pessoa */
   readonly emUso = output<boolean>();
   /** A faixa está na tela: a ficha reserva o espaço dela */
@@ -126,6 +136,9 @@ export class MesaNaFichaComponent {
   protected readonly tela = linkedSignal({ source: this.fichaId, computation: () => false });
   protected readonly janela = linkedSignal<number, { chamada: Chamada | null } | null>(
     { source: this.fichaId, computation: () => null });
+  /** A janela da chamada, fora da vista e com o que foi digitado */
+  protected readonly guardada = linkedSignal({ source: this.fichaId, computation: () => false });
+  protected readonly cobreAFicha = computed(() => this.telaCelular.celular() && this.tela());
   protected readonly recusa = signal<string | null>(null);
   /** O que o jogador deixou para depois: sai da linha, continua dentro da mesa */
   protected readonly adiadas = signal<ReadonlySet<string>>(new Set());
@@ -152,8 +165,15 @@ export class MesaNaFichaComponent {
       untracked(() => this.store.ligar(jogoId));
     });
     effect(() => {
-      const emUso = this.tela() || this.janela() !== null;
+      const emUso = this.tela() || (this.janela() !== null && !this.guardada());
       untracked(() => this.emUso.emit(emUso));
+    });
+    // Guardada, a janela some se o Mestre cancelou a chamada ou encerrou a mesa; "Agora não" não a apaga
+    effect(() => {
+      const id = this.janela()?.chamada?.id;
+      const estado = this.store.estado();
+      if (!id || !this.guardada() || !estado || estado.chamadas?.some((c) => c.id === id)) return;
+      untracked(() => this.janela.set(null));
     });
     effect(() => {
       const ha = this.visivel();
@@ -161,8 +181,26 @@ export class MesaNaFichaComponent {
     });
   }
 
+  /** Fecha a mesa que cobre a ficha; falso se não havia o que fechar */
+  voltarAFicha(): boolean {
+    if (!this.cobreAFicha()) return false;
+    this.tela.set(false);
+    return true;
+  }
+
   protected rolar(chamada: Chamada | null): void {
+    this.guardada.set(false);
+    if (chamada && this.janela()?.chamada?.id === chamada.id) return;
     this.janela.set({ chamada });
+  }
+
+  protected verFicha(): void {
+    this.guardada.set(true);
+    this.tela.set(false);
+  }
+
+  protected adiar(id: string): void {
+    this.adiadas.update((antes) => new Set(antes).add(id));
   }
 
   protected entrar(): void {
@@ -171,7 +209,7 @@ export class MesaNaFichaComponent {
 
   protected agoraNao(chamada: Chamada): void {
     this.pedir(this.api.agoraNao(this.jogoId(), chamada.id, this.fichaId()),
-      () => this.adiadas.update((antes) => new Set(antes).add(chamada.id)));
+      () => this.adiar(chamada.id));
   }
 
   private pedir(pedido: Observable<unknown>, deuCerto: () => void): void {
