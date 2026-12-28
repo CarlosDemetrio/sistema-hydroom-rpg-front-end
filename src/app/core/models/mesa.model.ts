@@ -105,6 +105,8 @@ export interface EstadoDaMesa {
   pessoas?: PessoaDaMesa[];
   chamadas?: Chamada[];
   pedidos?: Pedido[];
+  /** Só o Mestre: danos dados sem jogada */
+  danosSemJogada?: Dano[];
   jogadas?: Jogada[];
   temMais?: boolean;
 }

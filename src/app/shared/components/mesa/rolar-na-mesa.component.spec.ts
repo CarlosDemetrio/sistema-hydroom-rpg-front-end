@@ -46,6 +46,7 @@ interface Opcoes {
   chamada?: Chamada;
   resumo?: FichaResumo | null;
   desligadas?: string[];
+  noFisico?: boolean;
 }
 
 describe('RolarNaMesaComponent', () => {
@@ -97,6 +98,7 @@ describe('RolarNaMesaComponent', () => {
     por(comp, 'resumo', o.resumo === undefined ? RESUMO : o.resumo);
     por(comp, 'chamada', o.chamada ?? null);
     por(comp, 'mestre', !!o.mestre);
+    por(comp, 'comecarNoFisico', !!o.noFisico);
     rolou = vi.fn<(j: Jogada) => void>();
     fechou = vi.fn<() => void>();
     comp.rolou.subscribe((j) => rolou(j));
@@ -304,5 +306,12 @@ describe('RolarNaMesaComponent', () => {
     await abrir({ desligadas: ['DADO_TESTE'] });
     expect(botao('Bônus')).toBeUndefined();
     expect(botao('Juntar um d20')).toBeDefined();
+  });
+
+  it('(FE-218B) "Digitar por Duda" abre já no dado físico, e dá para voltar ao aplicativo', async () => {
+    await abrir({ mestre: true, chamada: { id: 'p1', fichaId: 7, titulo: 'Furtividade', tipo: 'APTIDAO', configId: 3, ajuste: 0 }, noFisico: true });
+    expect(el.querySelector('input[aria-label="d20"]')).not.toBeNull();
+    expect(el.textContent).toContain('Enviar resultado');
+    expect(el.textContent).toContain('Rolar no aplicativo');
   });
 });
