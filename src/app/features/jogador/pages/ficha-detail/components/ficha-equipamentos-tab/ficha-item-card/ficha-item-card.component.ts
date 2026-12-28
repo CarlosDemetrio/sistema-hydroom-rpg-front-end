@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { ButtonDirective, ButtonIcon, ButtonLabel } from 'primeng/button';
 import { MessageModule } from 'primeng/message';
@@ -69,6 +69,20 @@ import { IconeItemComponent } from '@shared/components/icone-item/icone-item.com
         <span class="text-sm text-color-secondary">Item quebrado</span>
       }
     }
+    @if (gastaAVista()) {
+      <button
+        pButton
+        type="button"
+        severity="secondary"
+        [outlined]="true"
+        [disabled]="ocupado()"
+        [attr.aria-label]="'Gastar 1 ' + item().nome"
+        (click)="usar.emit(item().id)"
+      >
+        <i pButtonIcon [class]="ocupado() ? 'pi pi-spin pi-spinner' : 'pi pi-minus-circle'" aria-hidden="true"></i>
+        <span pButtonLabel>Gastar 1</span>
+      </button>
+    }
   `,
 })
 export class FichaItemAcaoComponent {
@@ -76,12 +90,22 @@ export class FichaItemAcaoComponent {
   podeEditar = input.required<boolean>();
   ocupado = input(false);
   rascunho = input(false);
+  /** Morta ou abandonada não gasta */
+  encerrada = input(false);
   /** Onde os motivos do requisito estão escritos */
   idMotivos = input('');
 
   equipar = output<number>();
   desequipar = output<number>();
   usar = output<number>();
+
+  /** Guardado que se gasta: em quantidade ou consumível. O consumível do catálogo já tem "Usar". */
+  protected readonly gastaAVista = computed(() => {
+    const i = this.item();
+    const temUsar = !!i.consumivel && !i.isCustomizado;
+    return this.podeEditar() && !this.rascunho() && !this.encerrada() && !i.equipado && i.quantidade > 0
+      && !temUsar && (i.quantidade > 1 || !!i.consumivel);
+  });
 }
 
 /** Requisito que falta, escrito: desliga "Equipar" ou avisa o item que já está em uso. */
@@ -196,6 +220,7 @@ export class FichaItemMotivosComponent {
         [podeEditar]="podeEditar()"
         [ocupado]="ocupado()"
         [rascunho]="rascunho()"
+        [encerrada]="encerrada()"
         [idMotivos]="'motivos-item-' + item().id"
         (equipar)="equipar.emit($event)"
         (desequipar)="desequipar.emit($event)"
@@ -211,6 +236,7 @@ export class FichaItemCardComponent {
   podeEditar = input.required<boolean>();
   ocupado = input(false);
   rascunho = input(false);
+  encerrada = input(false);
 
   equipar = output<number>();
   desequipar = output<number>();

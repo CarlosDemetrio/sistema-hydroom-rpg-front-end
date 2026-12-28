@@ -239,8 +239,25 @@ describe('StepEquipamentosComponent: peso e estado da chave (FE-161)', () => {
   it('a chave diz o estado em que está', async () => {
     await montar(kitDeGuerreiro({ fixos: [itemDoKit(1, 'Couro'), itemDoKit(2, 'Elmo', { equipado: true })], grupos: [] }));
 
-    expect(screen.getByLabelText('Na mochila')).toBeTruthy();
-    expect(screen.getByLabelText('Equipado')).toBeTruthy();
+    expect(screen.getAllByLabelText('Equipar')).toHaveLength(2);
+    expect(screen.getByText('Na mochila')).toBeTruthy();
+    expect(screen.getByText('Equipado')).toBeTruthy();
     expect(screen.queryByText('Começa equipado')).toBeNull();
+  });
+
+  const dica = 'Você pode tirar itens na Mochila depois de finalizar.';
+
+  it('com aviso de peso, diz onde tirar itens', async () => {
+    await montar(kitDeGuerreiro(), {
+      carga: { peso: 9.2, limite: 8, temFaixas: false, faixa: null, aliviar: 1.2 },
+    });
+    expect(screen.getByText(dica)).toBeTruthy();
+  });
+
+  it('dentro do limite, sem a dica', async () => {
+    await montar(kitDeGuerreiro(), {
+      carga: { peso: 7, limite: 8, temFaixas: false, faixa: null, aliviar: null },
+    });
+    expect(screen.queryByText(dica)).toBeNull();
   });
 });

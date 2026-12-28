@@ -193,6 +193,10 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
             </section>
           }
 
+          @if (gastoEsperaFinalizar()) {
+            <span class="text-sm text-color-secondary">Finalize a ficha para gastar itens.</span>
+          }
+
           @if (podeGastar()) {
             <div class="flex flex-column gap-2">
               @if (i.quantidade > 1) {
@@ -418,6 +422,8 @@ export class FichaItemDetalheDrawerComponent {
   });
   protected readonly podeGastar = computed(() => (this.podeEditar() || this.isMestre())
     && !this.rascunho() && !this.encerrada() && (this.item()?.quantidade ?? 0) > 0);
+  protected readonly gastoEsperaFinalizar = computed(() => (this.podeEditar() || this.isMestre())
+    && this.rascunho() && !this.encerrada() && (this.item()?.quantidade ?? 0) > 0);
   /** O Mestre passa de qualquer ficha; o jogador, só da que está em jogo */
   protected readonly podePassar = computed(() => (this.item()?.quantidade ?? 0) > 0
     && (this.isMestre() || (this.podeEditar() && !this.rascunho() && !this.encerrada())));

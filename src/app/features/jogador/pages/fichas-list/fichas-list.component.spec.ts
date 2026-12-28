@@ -216,7 +216,6 @@ describe('FichasListComponent', () => {
     });
 
     expect(screen.getByText('NPC · Aliado')).toBeTruthy();
-    expect(screen.getByText('O Mestre ainda não liberou esta ficha')).toBeTruthy();
     expect(screen.queryByText('Alheia')).toBeNull();
     expect(screen.queryByText('Antiga')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Ações de Ferreiro' })).toBeNull();
@@ -276,13 +275,12 @@ describe('FichasListComponent', () => {
 
   const npc: Ficha = { ...base, id: 6, nome: 'Vulto', jogadorId: null, isNpc: true };
 
-  it('NPC não liberado não é botão nem link e explica o motivo', async () => {
+  it('NPC abre ao toque, sem cadeado nem aviso de bloqueio', async () => {
     const tela = await montar({ fichas: [base, { ...npc, jogadorTemAcessoStats: false }] });
 
-    expect(screen.getByText('Vulto').closest('button, a')).toBeNull();
-    expect(screen.getByText('O Mestre ainda não liberou esta ficha')).toBeTruthy();
+    expect(screen.queryByText('O Mestre ainda não liberou esta ficha')).toBeNull();
     fireEvent.click(screen.getByText('Vulto'));
-    expect(tela.router.navigate).not.toHaveBeenCalled();
+    expect(tela.router.navigate).toHaveBeenCalled();
   });
 
   it('só com NPC visível ainda convida a criar, com o NPC abaixo', async () => {
@@ -399,7 +397,7 @@ describe('FichasListComponent', () => {
     expect(sem.querySelector('text')!.textContent!.trim()).toBe('B');
   });
 
-  it('NPC travado mostra só imagem, nome, "NPC" e o cadeado', async () => {
+  it('NPC travado mostra só imagem, nome e "NPC"', async () => {
     // Como o servidor manda: tudo nulo, menos id, jogo, nome, isNpc, acesso e avatar
     const travado = {
       id: 3, jogoId: 10, nome: 'Vilão', isNpc: true, jogadorTemAcessoStats: false, avatarImagemId: 9,
@@ -409,8 +407,8 @@ describe('FichasListComponent', () => {
 
     const cartao = container.querySelector('li p-card')!;
     expect(cartao.querySelector('image')).toBeTruthy();
-    expect(cartao.querySelector('.pi-lock')).toBeTruthy();
-    expect(cartao.textContent!.replace(/\s+/g, '')).toBe('VilãoNPCOMestreaindanãoliberouestaficha');
+    expect(cartao.querySelector('.pi-lock')).toBeNull();
+    expect(cartao.textContent!.replace(/\s+/g, '')).toBe('VilãoNPC');
   });
 });
 

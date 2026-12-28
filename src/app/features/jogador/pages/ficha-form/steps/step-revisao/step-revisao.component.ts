@@ -243,7 +243,7 @@ const sobra = (n: number, tipo: string) =>
                 icon="pi pi-pencil"
                 ariaLabel="Editar equipamentos"
                 [text]="true"
-                (onClick)="editarPasso.emit(numeracao().equipamentos!)"
+                (onClick)="editarEquipamentos()"
               />
             </ng-template>
             @if (dinheiro(); as texto) {
@@ -303,6 +303,8 @@ export class StepRevisaoComponent {
   });
 
   readonly kit = input<KitInicial | null>(null);
+  /** Personagem já criado: o kit não se escolhe mais e não há o passo dele */
+  readonly naEdicao = input(false);
   readonly aparencia = input<Aparencia | null>(null);
   /** "Falta em Quem é: …", vazio quando nada impede concluir */
   readonly pendencias = input('');
@@ -314,13 +316,14 @@ export class StepRevisaoComponent {
   readonly preencher = output<void>();
   readonly editarPasso = output<number>();
   readonly escolher = output<void>();
+  readonly abrirMochila = output<void>();
   readonly confirmar = output<void>();
 
   protected readonly verTodos = signal(false);
 
   protected readonly mostraKit = computed(() => !!this.kit()?.temKit && !this.kit()!.pulado);
   protected readonly dinheiro = computed(() => textoDoDinheiro(this.kit()));
-  protected readonly faltaNoKit = computed(() => textoDoQueFalta(this.kit()));
+  protected readonly faltaNoKit = computed(() => (this.naEdicao() ? '' : textoDoQueFalta(this.kit())));
   protected readonly itensEntregues = computed(() => {
     const kit = this.kit();
     return kit ? itensDoPersonagem(kit).filter((i) => i.fichaItemId !== null) : [];
@@ -341,7 +344,9 @@ export class StepRevisaoComponent {
 
   protected readonly detalhes = computed(() => {
     const f = this.formPasso1();
-    return [f.generoNome, f.indoleNome, f.presencaNome].filter(Boolean).join(' · ');
+    return [f.generoNome, f.indoleNome && `Índole ${f.indoleNome}`, f.presencaNome && `Presença ${f.presencaNome}`]
+      .filter(Boolean)
+      .join(' · ');
   });
 
   protected readonly linhaDaAparencia = computed(() => {
@@ -368,6 +373,12 @@ export class StepRevisaoComponent {
   protected readonly totalAptidoes = computed(() =>
     this.aptidoesComPontos().reduce((s, a) => s + a.base, 0),
   );
+
+  protected editarEquipamentos(): void {
+    const passo = this.numeracao().equipamentos;
+    if (this.naEdicao() || !passo) this.abrirMochila.emit();
+    else this.editarPasso.emit(passo);
+  }
 
   protected readonly sobras = computed(() =>
     [
