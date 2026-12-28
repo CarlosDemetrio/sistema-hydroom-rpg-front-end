@@ -23,7 +23,6 @@ import { MesaNaFichaComponent } from './components/mesa-na-ficha/mesa-na-ficha.c
 import { MinhaInfluenciaComponent } from './components/minha-influencia.component';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ACOES_DO_NUMERO, NumeroTocado } from '@shared/components/acoes-do-numero/acoes-do-numero.component';
-import { VoltarFechaService } from '@shared/voltar-fecha/voltar-fecha.service';
 import { FormsModule } from '@angular/forms';
 import { NgTemplateOutlet, Location } from '@angular/common';
 import { ButtonModule } from 'primeng/button';
@@ -923,7 +922,6 @@ const ALVOS_DE_AJUSTE = ['ATRIBUTO', 'APTIDAO', 'BONUS', 'VIDA', 'ESSENCIA', 'AM
 export class FichaDetailComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
-  private readonly voltarFecha = inject(VoltarFechaService);
   private fichaBusinessService = inject(FichaBusinessService);
   private fichasApiService = inject(FichasApiService);
   private configLoader = inject(ConfigLoaderService);
@@ -1864,7 +1862,6 @@ export class FichaDetailComponent implements OnInit {
       ? pedido : null;
   });
   private readonly encerrada = computed(() => ['MORTA', 'ABANDONADA'].includes(this.ficha()?.status ?? ''));
-  private ajusteVeioDoEndereco = false;
 
   acoesDoNumero({ alvo, configId, nome }: NumeroTocado) {
     const ficha = this.ficha();
@@ -1886,19 +1883,17 @@ export class FichaDetailComponent implements OnInit {
 
   protected aoFecharAjuste(): void {
     this.pedidoDeAjuste.set(null);
-    if (!this.ajusteVeioDoEndereco) return;
-    this.ajusteVeioDoEndereco = false;
-    // Recarregar a página não pode reabrir o diálogo
-    this.voltarFecha.depois(() => void this.router.navigate([], {
-      relativeTo: this.route, queryParams: { ajustar: null, config: null }, queryParamsHandling: 'merge', replaceUrl: true,
-    }));
   }
 
   private lerPedidoDoEndereco(id: number): void {
     const query = this.route.snapshot.queryParamMap;
     const alvo = ALVOS_DE_AJUSTE.find((a) => a === query.get('ajustar'));
-    this.ajusteVeioDoEndereco = !!alvo;
-    if (alvo) this.pedidoDeAjuste.set({ fichaId: id, alvo, alvoConfigId: Number(query.get('config')) || null });
+    if (!alvo) return;
+    this.pedidoDeAjuste.set({ fichaId: id, alvo, alvoConfigId: Number(query.get('config')) || null });
+    // Sai do endereço já na leitura: limpar só ao fechar se perdia no "voltar", e recarregar reabria
+    void this.router.navigate([], {
+      relativeTo: this.route, queryParams: { ajustar: null, config: null }, queryParamsHandling: 'merge', replaceUrl: true,
+    });
   }
 
   protected aoMudarEstado(): void {

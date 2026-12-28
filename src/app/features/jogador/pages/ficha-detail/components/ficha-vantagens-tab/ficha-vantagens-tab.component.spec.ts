@@ -330,6 +330,16 @@ describe('FichaVantagensTabComponent', () => {
     expect(t.fixture).toBeTruthy();
   });
 
+  it('o Mestre lê o requisito sobre o personagem (FE-232)', async () => {
+    await montar({
+      mestre: true,
+      disponiveis: [situacao(1, { irregular: true, foraDoPerfil: false, motivos: ['Requer nível 5 (você está no 1)'] })],
+    });
+    expect(screen.getByText(
+      'Requer nível 5 (o personagem está no 1). O personagem continua com ela, mas não sobe de nível até cumprir.',
+    )).toBeTruthy();
+  });
+
   it('vazio e erro', async () => {
     await montar({ compradas: [] });
     expect(screen.getByText('Nenhuma vantagem ainda')).toBeTruthy();

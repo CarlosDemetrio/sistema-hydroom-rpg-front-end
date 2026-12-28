@@ -159,6 +159,24 @@ describe('PainelVidaComponent', () => {
     TestBed.inject(MessageService).clear();
   });
 
+  it('desfeito, o aviso que sai fica fixo e o que entra vence sozinho (FE-232)', async () => {
+    const t = await montar();
+    const mensagens = TestBed.inject(MessageService);
+    const add = vi.spyOn(mensagens, 'add');
+    await t.digitar('2');
+    await t.tocar('Dano');
+    const aviso = add.mock.calls[0][0];
+    let fixoAoTirar: boolean | undefined;
+    const limpar = mensagens.clear.bind(mensagens);
+    vi.spyOn(mensagens, 'clear').mockImplementation((chave) => ((fixoAoTirar = aviso.sticky), limpar(chave)));
+
+    await t.tocar('Desfazer');
+
+    expect(fixoAoTirar).toBe(true);
+    expect(add.mock.calls.at(-1)![0].sticky).toBeFalsy();
+    mensagens.clear();
+  });
+
   it('um aviso por tipo: o segundo dano substitui o primeiro, e desfeito o último o aviso oferece o anterior', async () => {
     const t = await montar();
     const golpe = async (valor: string, botao: string) => {

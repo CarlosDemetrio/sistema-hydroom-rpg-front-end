@@ -1133,14 +1133,14 @@ describe('FichaDetailComponent: cena (FE-193)', () => {
       expect(t.tela['ajusteAberto']()).toBeNull();
     });
 
-    it('?ajustar=VIDA abre o Dar ajuste, e fechar limpa o endereço', () => {
+    it('?ajustar=VIDA abre o Dar ajuste e já limpa o endereço: nem o "voltar" deixa reabrir (FE-232)', () => {
       const t = montar({ ...mestre, query: { ajustar: 'VIDA' } });
       expect(t.tela['ajusteAberto']()).toMatchObject({ alvo: 'VIDA', alvoConfigId: null });
-      t.tela['aoFecharAjuste']();
-      expect(t.tela['ajusteAberto']()).toBeNull();
-      expect(t.router.navigate).toHaveBeenLastCalledWith([], expect.objectContaining({
+      expect(t.router.navigate).toHaveBeenCalledWith([], expect.objectContaining({
         queryParams: { ajustar: null, config: null }, queryParamsHandling: 'merge', replaceUrl: true,
       }));
+      t.tela['aoFecharAjuste']();
+      expect(t.tela['ajusteAberto']()).toBeNull();
     });
   });
 

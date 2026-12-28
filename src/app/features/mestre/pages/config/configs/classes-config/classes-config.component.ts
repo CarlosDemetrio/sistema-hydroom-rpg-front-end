@@ -894,9 +894,10 @@ export class ClassesConfigComponent extends BaseConfigComponent<
 
   /** O texto se corrige no cadastro dele */
   protected editarNoCadastro(tipo: 'habilidade' | 'vantagem'): void {
+    const busca = (this.noDetalhe()?.linhas[0] as { nome?: string } | undefined)?.nome;
     this.fecharNoDetalhe();
-    this.pedirFechar(() =>
-      void this.router.navigate(['/mestre/config', tipo === 'habilidade' ? 'habilidades' : 'vantagens']));
+    this.pedirFechar(() => void this.router.navigate(
+      ['/mestre/config', tipo === 'habilidade' ? 'habilidades' : 'vantagens'], { queryParams: { busca } }));
   }
 
   protected loadPontosConfig(classeId: number): void {

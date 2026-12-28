@@ -704,6 +704,17 @@ describe('Classe em abas', () => {
     expect(t.comp.noDetalhe()).toEqual(expect.objectContaining({ tipo: 'vantagem', aberto: true }));
   });
 
+  it('"Editar" na vantagem tocada chega a Vantagens já buscando por ela (FE-232)', async () => {
+    const t = await cheia();
+    const navegar = vi.spyOn(t.fixture.componentRef.injector.get(Router), 'navigate').mockResolvedValue(true);
+    t.comp.todasVantagens.set([{ id: 8, nome: 'Visão no Escuro' }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Visão no Escuro' }));
+
+    t.comp.editarNoCadastro('vantagem');
+
+    expect(navegar).toHaveBeenCalledWith(['/mestre/config', 'vantagens'], { queryParams: { busca: 'Visão no Escuro' } });
+  });
+
   it('abrir a classe traz as raças e a insólita já gravadas, sem as apagar ao salvar', async () => {
     const t = await cheia();
     t.comp.closeDrawer();

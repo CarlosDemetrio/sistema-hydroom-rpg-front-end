@@ -1,3 +1,4 @@
+import { TestBed } from '@angular/core/testing';
 import { signal, SimpleChange } from '@angular/core';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { Confirmation, ConfirmationService, MessageService } from 'primeng/api';
@@ -137,6 +138,21 @@ describe('PainelSessaoComponent', () => {
     await t.clicar('Desfazer');
     expect(api.reabrir).toHaveBeenCalledExactlyOnceWith(10, 5);
     expect(t.texto()).toContain('Sessão reaberta.');
+  });
+
+  it('desfeito, o aviso sai fixo: o "mouse saiu" do p-toast não o traz de volta (FE-232)', async () => {
+    const t = await montar();
+    const mensagens = TestBed.inject(MessageService);
+    const add = vi.spyOn(mensagens, 'add');
+    await t.clicar('Encerrar sessão');
+    const aviso = add.mock.calls[0][0];
+    expect(aviso.sticky).toBeFalsy();
+    let fixoAoTirar: boolean | undefined;
+    vi.spyOn(mensagens, 'clear').mockImplementation(() => (fixoAoTirar = aviso.sticky));
+
+    await t.clicar('Desfazer');
+
+    expect(fixoAoTirar).toBe(true);
   });
 
   it('"Desfazer" no diálogo pergunta antes', async () => {

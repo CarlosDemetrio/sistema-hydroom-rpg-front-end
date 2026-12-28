@@ -8,6 +8,7 @@ import { MessageModule } from 'primeng/message';
 import { RadioButtonModule } from 'primeng/radiobutton';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
 import { GrupoDoKit, ItemDoKit, KitInicial, OrigemKit } from '@core/models/kit-inicial.model';
+import { daParaEquipar } from '@core/models/ficha-item.model';
 import { itensParaEquipar, textoDoDinheiro } from '../../kit-inicial';
 import { avisoDaCarga } from '@shared/components/carga/carga';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
@@ -314,7 +315,7 @@ const TEXTO_CURTO = 90;
         }
       }
       @if (item.fichaItemId !== null) {
-        @if (item.equipavel) {
+        @if (item.equipavel && daParaEquipar(item)) {
           <div class="linha flex align-items-center gap-3">
             <p-toggleswitch
               [inputId]="id(item) + '-equipado'"
@@ -361,6 +362,8 @@ export class StepEquipamentosComponent {
   readonly equipar = output<{ item: ItemDoKit; equipado: boolean }>();
   readonly pular = output<boolean>();
   readonly equiparTudo = output<void>();
+  /** A mesma regra da mochila da ficha */
+  protected readonly daParaEquipar = daParaEquipar;
   protected readonly paraEquipar = computed(() => itensParaEquipar(this.kit()).length);
   protected readonly pesada = computed(() => {
     const carga = this.carga();

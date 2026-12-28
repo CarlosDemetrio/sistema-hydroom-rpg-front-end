@@ -1,3 +1,4 @@
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ehGrupo, registrosNaTela, trilhaDaLinha } from '@shared/tags/agrupar';
 import { CabecalhoGrupoComponent } from '@shared/tags/cabecalho-grupo.component';
 import {
@@ -602,6 +603,7 @@ export class BaseConfigTableComponent implements OnInit {
   }
 
   constructor() {
+    this.endereco.chegadas.pipe(takeUntilDestroyed()).subscribe((termo) => this.filtrarPorEndereco(termo));
     effect(() => {
       const itens = this.items();
       untracked(() => this.irAoItemCriado(itens));
@@ -634,7 +636,10 @@ export class BaseConfigTableComponent implements OnInit {
   /** Quem veio por um link com `?busca=` já chega filtrando; no `ngOnInit`, o pai já escuta */
   ngOnInit(): void {
     const termo = this.endereco.termo();
-    if (!termo) return;
+    if (termo) this.filtrarPorEndereco(termo);
+  }
+
+  private filtrarPorEndereco(termo: string): void {
     this.searchTerm.set(termo);
     this.onSearch.emit(termo);
   }

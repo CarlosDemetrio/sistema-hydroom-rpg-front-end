@@ -245,6 +245,18 @@ describe('StepEquipamentosComponent: peso e estado da chave (FE-161)', () => {
     expect(screen.queryByText('Começa equipado')).toBeNull();
   });
 
+  it('"Equipar" só no que se veste ou dá efeito, como na mochila (FE-232)', async () => {
+    await montar(kitDeGuerreiro({ grupos: [], fixos: [
+      itemDoKit(1, 'Saco de Dormir', { categoria: 'AVENTURA' }),
+      itemDoKit(2, 'Couro', { categoria: 'ARMADURA' }),
+      itemDoKit(3, 'Lanterna', { categoria: 'FERRAMENTA', efeitos: ['+1 Percepção'] }),
+      itemDoKit(4, 'Cantil', { categoria: 'AVENTURA', equipado: true }),
+    ] }));
+
+    expect(screen.getAllByLabelText('Equipar')).toHaveLength(3);
+    expect(screen.getByText('Fica na mochila')).toBeTruthy();
+  });
+
   const dica = 'Você pode tirar itens na Mochila depois de finalizar.';
 
   it('com aviso de peso, diz onde tirar itens', async () => {

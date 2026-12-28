@@ -333,6 +333,21 @@ describe('StepVantagensComponent', () => {
     expect(t.texto()).not.toContain('Saiu do perfil');
   });
 
+  it('o Mestre lê o requisito sobre o personagem (FE-232)', async () => {
+    const t = await montar({
+      mestre: true,
+      compradas: [comprada(1, 'Combate Ofensivo')],
+      disponiveis: [disponivel(1, { nivelAtual: 1, irregular: true, podeComprar: false,
+        motivos: ['Requer 1 renascimento (você tem 0)'] })],
+    });
+
+    await t.clicar(/Minhas/);
+
+    expect(t.texto()).toContain(
+      'Requer 1 renascimento (o personagem tem 0). O personagem continua com ela, mas não sobe de nível até cumprir.');
+    expect(t.texto()).not.toMatch(/você (tem|continua)/i);
+  });
+
   it('a busca acha a vantagem de outra aba; limpa, volta para a aba de antes', async () => {
     const t = await montar();
     const busca = screen.getByRole('textbox', { name: 'Buscar vantagem' });

@@ -1,5 +1,5 @@
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
-import { of } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import { fireEvent } from '@testing-library/angular';
 import { AberturaDoDetalhe } from '../detalhe/abertura-automatica';
 /**
@@ -1331,12 +1331,17 @@ describe('BaseConfigTableComponent: apoio lido junto do nome no celular', () => 
 describe('BaseConfigTableComponent: ?busca= no endereço (FE-99)', () => {
   async function montar(url: Record<string, string>) {
     const snapshot = { queryParamMap: convertToParamMap(url) };
+    const queryParamMap = new BehaviorSubject(snapshot.queryParamMap);
+    const chegar = (nova: Record<string, string>) => {
+      snapshot.queryParamMap = convertToParamMap(nova);
+      queryParamMap.next(snapshot.queryParamMap);
+    };
     const navegar = vi.fn().mockResolvedValue(true);
     const { fixture } = await render(BaseConfigTableComponent, {
       detectChangesOnRender: false,
       providers: [
         MessageService,
-        { provide: ActivatedRoute, useValue: { snapshot } },
+        { provide: ActivatedRoute, useValue: { snapshot, queryParamMap } },
         { provide: Router, useValue: { navigate: navegar, events: of() } },
       ],
       schemas: [NO_ERRORS_SCHEMA],
@@ -1350,7 +1355,7 @@ describe('BaseConfigTableComponent: ?busca= no endereço (FE-99)', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     const campo = () => fixture.nativeElement.querySelector('input[aria-label="Buscar raças"]') as HTMLInputElement | null;
-    return { fixture, emitido, navegar, campo };
+    return { fixture, emitido, navegar, campo, chegar };
   }
 
   it('chega filtrando, com o campo à vista mesmo numa lista curta', async () => {
@@ -1369,6 +1374,25 @@ describe('BaseConfigTableComponent: ?busca= no endereço (FE-99)', () => {
     expect(t.navegar).toHaveBeenCalledWith([], expect.objectContaining({
       queryParams: { busca: null }, queryParamsHandling: 'merge', replaceUrl: true,
     }));
+  });
+
+  it('com a tela já aberta, a busca que chega pelo endereço filtra (FE-232)', async () => {
+    const t = await montar({});
+
+    t.chegar({ busca: 'Kaymer' });
+    t.fixture.detectChanges();
+    await t.fixture.whenStable();
+
+    expect(t.emitido).toHaveBeenCalledExactlyOnceWith('Kaymer');
+    expect(t.campo()?.value).toBe('Kaymer');
+  });
+
+  it('escrever outra busca tira o parâmetro, para a mesma ligação valer de novo (FE-232)', async () => {
+    const t = await montar({ busca: 'Serra' });
+
+    fireEvent.input(t.campo()!, { target: { value: 'Atlas' } });
+
+    expect(t.navegar).toHaveBeenCalledWith([], expect.objectContaining({ queryParams: { busca: null } }));
   });
 
   it('sem o parâmetro nada é emitido nem navegado', async () => {
