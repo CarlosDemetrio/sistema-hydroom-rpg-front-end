@@ -54,6 +54,10 @@ import { TelaDaMesaComponent } from './tela-da-mesa.component';
     }
     .troca small { font-size: 14px; color: var(--app-apagado); }
     .troca strong { font-weight: 600; }
+    /* quem corta é o nome: o total e o teste vêm inteiros */
+    .troca strong.resumo-da-mesa { display: flex; gap: .25em; }
+    .quem { min-width: 3ch; overflow: hidden; text-overflow: ellipsis; }
+    .resto { flex: none; max-width: calc(100% - 4ch); overflow: hidden; text-overflow: ellipsis; }
     .corta { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .botoes { display: flex; flex: none; gap: 7px; }
     /* a recusa não muda a altura da faixa */
@@ -97,7 +101,7 @@ import { TelaDaMesaComponent } from './tela-da-mesa.component';
         } @else {
           <button type="button" class="troca" (click)="escolha.set(true)">
             <i class="pi pi-comments" aria-hidden="true"></i>
-            <span><small>Mesa online</small>&ngsp;<strong>{{ resumoDaMesa() }}</strong></span>
+            <span><small>Mesa online</small>&ngsp;<strong class="resumo-da-mesa">@if (resumoDaMesa().quem; as quem) {<span class="quem">{{ quem }}</span>&ngsp;}<span class="resto">{{ resumoDaMesa().resto }}</span></strong></span>
           </button>
         }
         @if (recusa(); as texto) {
@@ -168,9 +172,9 @@ export class MesaNaFichaComponent {
 
   protected readonly resumoDaMesa = computed(() => {
     const j = this.store.jogadas().find((jogada) => !jogada.anulada);
-    if (!j) return 'Nenhuma jogada ainda';
-    if (this.store.rolando().has(j.id)) return `${j.quem} está rolando…`;
-    return j.soTotal ? `${j.quem} tirou ${j.total}` : `${j.quem} tirou ${j.total} em ${j.titulo}`;
+    if (!j) return { quem: '', resto: 'Nenhuma jogada ainda' };
+    if (this.store.rolando().has(j.id)) return { quem: j.quem, resto: 'está rolando…' };
+    return { quem: j.quem, resto: j.soTotal ? `tirou ${j.total}` : `tirou ${j.total} em ${j.titulo}` };
   });
 
   constructor() {

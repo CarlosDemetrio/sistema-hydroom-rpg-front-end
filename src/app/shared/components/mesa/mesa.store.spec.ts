@@ -83,6 +83,22 @@ describe('MesaStore', () => {
     expect(pedidos).toHaveLength(3);
   });
 
+  it('vigiando a presença, relê a cada 30 s mesmo com canal, só com a mesa aberta e à vista', () => {
+    store.ligar(1, { vigiarPresenca: true });
+    ultimo().next(aberta([]));
+    vi.advanceTimersByTime(60_000);
+    expect(pedidos).toHaveLength(3);
+
+    const escondida = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    vi.advanceTimersByTime(60_000);
+    expect(pedidos).toHaveLength(3);
+    escondida.mockRestore();
+
+    ultimo().next({ aberta: false });
+    vi.advanceTimersByTime(60_000);
+    expect(pedidos).toHaveLength(3);
+  });
+
   it('sem canal e com a tela escondida, não pede', () => {
     const escondida = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
     conectado.set(false);

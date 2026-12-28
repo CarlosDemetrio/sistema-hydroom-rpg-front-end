@@ -163,6 +163,18 @@ describe('MesaNaFichaComponent', () => {
     expect(texto()).toBe('Mesa online Mestre tirou 27');
   });
 
+  it('na linha, quem corta é o nome; o total e o teste ficam num trecho à parte', async () => {
+    await mesa();
+    await mesa({ jogadas: [jogada('a', 1)] });
+    const parte = (classe: string) => document.querySelector(`.troca strong .${classe}`)!.textContent!.trim();
+    expect(parte('quem')).toBe('Bia');
+    expect(parte('resto')).toBe('está rolando…');
+    store.pousar('a');
+    await atualizar();
+    expect(parte('quem')).toBe('Bia');
+    expect(parte('resto')).toBe('tirou 23 em Furtividade');
+  });
+
   it('enquanto o dado rola, a linha não conta o total', async () => {
     await mesa();
     await mesa({ jogadas: [jogada('a', 1)] });
