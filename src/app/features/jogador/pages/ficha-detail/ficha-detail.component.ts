@@ -23,6 +23,7 @@ import { MesaNaFichaComponent } from './components/mesa-na-ficha/mesa-na-ficha.c
 import { MinhaInfluenciaComponent } from './components/minha-influencia.component';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ACOES_DO_NUMERO, NumeroTocado } from '@shared/components/acoes-do-numero/acoes-do-numero.component';
+import { VoltarFechaService } from '@shared/voltar-fecha/voltar-fecha.service';
 import { FormsModule } from '@angular/forms';
 import { NgTemplateOutlet, Location } from '@angular/common';
 import { ButtonModule } from 'primeng/button';
@@ -933,6 +934,7 @@ const ALVOS_DE_AJUSTE = ['ATRIBUTO', 'APTIDAO', 'BONUS', 'VIDA', 'ESSENCIA', 'AM
 export class FichaDetailComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
+  private readonly voltarFecha = inject(VoltarFechaService);
   private fichaBusinessService = inject(FichaBusinessService);
   private fichasApiService = inject(FichasApiService);
   private configLoader = inject(ConfigLoaderService);

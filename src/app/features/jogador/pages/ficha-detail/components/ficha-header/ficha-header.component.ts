@@ -117,6 +117,9 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
       }
     }
 
+    /* Com a mesa ao lado sobra pouca largura: o nome fica menor em vez de quebrar */
+    :host-context(.lado-a-lado) ::ng-deep h1 { font-size: 1.75rem; }
+
     /* Celular deitado: sobra pouca altura, o topo cede lugar à vida */
     :host(.deitado) ::ng-deep .faixa { padding-block: 2px; }
     :host(.deitado) ::ng-deep app-beira { display: none; }
