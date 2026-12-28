@@ -23,6 +23,7 @@ import { GAVETA } from '@shared/gaveta/gaveta';
 import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
 import { DetalheCadastroComponent } from '@shared/components/detalhe-cadastro/detalhe-cadastro.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { EditarNoCadastroComponent } from '@shared/components/editar-no-cadastro/editar-no-cadastro.component';
 
 /**
  * Detalhe de um item (dumb): de baixo no celular, à direita no computador.
@@ -33,6 +34,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    EditarNoCadastroComponent,
     VOLTAR_FECHA,
     DecimalPipe,
     FormsModule,
@@ -343,6 +345,8 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
           @if (podeEditar() && i.estaQuebrado && !i.equipado) {
             <span class="text-sm text-color-secondary">Item quebrado: não dá para equipar.</span>
           }
+
+          <app-editar-no-cadastro [jogoId]="jogoId()" tela="itens" [nome]="i.itemConfigId ? i.nome : null" />
         </div>
       }
 
@@ -391,6 +395,7 @@ export class FichaItemDetalheDrawerComponent {
   item = input<FichaItemViewModel | null>(null);
   podeEditar = input.required<boolean>();
   isMestre = input.required<boolean>();
+  jogoId = input<number | null>(null);
   ocupado = input(false);
   rascunho = input(false);
   encerrada = input(false);

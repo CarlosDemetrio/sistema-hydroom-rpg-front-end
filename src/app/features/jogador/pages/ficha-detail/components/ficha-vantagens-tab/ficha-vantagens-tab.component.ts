@@ -77,6 +77,7 @@ interface Linha {
 const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
 const INSOLITUS = 'Insólitus';
 const DESVANTAGENS = 'Desvantagens';
+import { EditarNoCadastroComponent } from '@shared/components/editar-no-cadastro/editar-no-cadastro.component';
 const ORIGENS: Record<string, string> = {
   JOGADOR: 'Comprada',
   MESTRE: 'Dada pelo Mestre',
@@ -95,6 +96,7 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    EditarNoCadastroComponent,
     VOLTAR_FECHA,
     FormsModule,
     NgTemplateOutlet,
@@ -491,6 +493,7 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
                 (onClick)="pedirRevogacao(linha)"
               />
             }
+            <app-editar-no-cadastro [jogoId]="jogoId()" tela="vantagens" [nome]="linha.config?.nome ?? null" />
           </div>
         }
       </ng-template>

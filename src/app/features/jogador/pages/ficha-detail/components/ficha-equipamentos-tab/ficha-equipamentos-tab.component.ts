@@ -328,6 +328,7 @@ const SEM_ALVOS: AlvosAjuste = { atributos: [], aptidoes: [], bonus: [], essenci
     }
 
     <app-ficha-item-detalhe-drawer
+      [jogoId]="jogoId()"
       [visivel]="store.drawerDetalheAberto()"
       (visivelChange)="onDrawerVisivelChange($event)"
       [item]="itemDetalhado()"
