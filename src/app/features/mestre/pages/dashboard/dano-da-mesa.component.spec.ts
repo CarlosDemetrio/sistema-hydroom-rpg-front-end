@@ -91,13 +91,14 @@ afterEach(() => {
 describe('DanoDaMesaComponent', () => {
   let fechou: ReturnType<typeof vi.fn<() => void>>;
 
-  async function abrir(j: JogadaAVista | null = null, partes: string[] = []) {
+  async function abrir(j: JogadaAVista | null = null, partes: string[] = [], alvo: number | null = null) {
     configurar(partes);
     const f = TestBed.createComponent(DanoDaMesaComponent);
     fixture = f;
     por(f.componentInstance, 'jogoId', 1);
     por(f.componentInstance, 'alvos', ALVOS);
     por(f.componentInstance, 'jogada', j);
+    por(f.componentInstance, 'alvo', alvo);
     fechou = vi.fn<() => void>();
     f.componentInstance.fechar.subscribe(() => fechou());
     f.componentInstance.danoGravado.subscribe((id) => gravados.push(id));
@@ -117,6 +118,25 @@ describe('DanoDaMesaComponent', () => {
     expect(principal().disabled).toBe(true);
     await tocar('Bram');
     expect(limpo(principal().textContent)).toBe('Aplicar 12 em Bram');
+  });
+
+  it('com alvo, já vem escolhido e o corpo é lido; sem ele, nada escolhido', async () => {
+    await abrir(null, ['DANO_MEMBRO']);
+    expect(el.querySelector('[aria-pressed="true"]')).toBeNull();
+    http.expectNone((r) => r.url.includes('/estado-combate'));
+
+    TestBed.resetTestingModule();
+    await abrir(null, ['DANO_MEMBRO'], 6);
+    expect(el.querySelector('[aria-pressed="true"]')!.textContent).toContain('Vigia');
+    http.expectOne('/api/v1/fichas/6/estado-combate').flush({ membros: [] });
+  });
+
+  it('quem já vem escolhido abre a lista, que é curta; tocar em outro não mexe na ordem', async () => {
+    const lista = () => Array.from(el.querySelectorAll('.lista button'), (i) => limpo(i.textContent));
+    await abrir(null, [], 6);
+    expect(lista()).toEqual(['Vigia', 'Bram']);
+    await tocar('Bram');
+    expect(lista()).toEqual(['Vigia', 'Bram']);
   });
 
   it('busca o alvo pelo nome', async () => {
