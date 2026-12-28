@@ -291,6 +291,15 @@ describe('FichasListComponent', () => {
     expect(convite.compareDocumentPosition(nome) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Criar personagem' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Nova ficha' })).toBeNull();
+    const titulo = screen.getByRole('heading', { level: 2, name: 'NPCs do jogo' });
+    expect(convite.compareDocumentPosition(titulo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(titulo.compareDocumentPosition(nome) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it.each([[[base]], [[base, npc]], [[]]])('com personagem próprio ou sem NPC, não há título de NPCs (%#)', async (fichas) => {
+    await montar({ fichas });
+
+    expect(screen.queryByRole('heading', { name: 'NPCs do jogo' })).toBeNull();
   });
 
   it('trocar de jogo zera a busca', async () => {

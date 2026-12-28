@@ -884,8 +884,8 @@ describe('Casca da criação de personagem', () => {
 
       c.irPara(5);
 
-      expect(c.excessos()).toEqual([{ texto: 'Atributos: 1 ponto a mais. Retire 1.', nome: 'Atributos', passo: 2 }]);
-      expect(c.principal().desabilitada).toBe('Atributos: 1 ponto a mais. Retire 1.');
+      expect(c.excessos()).toEqual([{ texto: 'Retire 1 ponto de atributo.', nome: 'Atributos', passo: 2 }]);
+      expect(c.principal().desabilitada).toBe('Retire 1 ponto de atributo.');
       c.concluir();
       expect(api.completar).not.toHaveBeenCalled();
     });
@@ -2229,7 +2229,7 @@ describe('o que o teste de uso achou (FE-161)', () => {
     c.avancar();
 
     expect(c.passo()).toBe(2);
-    expect(c.faltando()).toBe('Atributos: 1 ponto a mais. Retire 1.');
+    expect(c.faltando()).toBe('Retire 1 ponto de atributo.');
   });
 
   it('antes de raça e classe o total já aparece; sem kit cai para 5', () => {

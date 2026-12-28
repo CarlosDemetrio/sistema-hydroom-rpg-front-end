@@ -328,6 +328,29 @@ describe('errorInterceptor', () => {
     });
   });
 
+  describe('pontos gastos além do total (422)', () => {
+    function recusar(message: string) {
+      let lida = '';
+      http.put('/api/v1/fichas/7/completar', {}).subscribe({ error: (e) => (lida = e.error.message) });
+      httpMock.expectOne('/api/v1/fichas/7/completar')
+        .flush({ message }, { status: 422, statusText: 'Unprocessable Entity' });
+      return lida;
+    }
+
+    it.each([
+      ['Faltam 4 pontos de atributo.', 'Retire 4 pontos de atributo.'],
+      ['Falta 1 ponto de aptidão.', 'Retire 1 ponto de aptidão.'],
+    ])('"%s" vira "%s", no aviso e para a tela', (doServidor, esperado) => {
+      expect(recusar(doServidor)).toBe(esperado);
+      expect(toastService.error).toHaveBeenCalledExactlyOnceWith(esperado, 'Erro', TEMPO_PARA_CORRIGIR);
+    });
+
+    // Comprando vantagem, falta saldo mesmo: o texto do servidor está certo
+    it('o de vantagem fica como veio', () => {
+      expect(recusar('Faltam 2 pontos de vantagem.')).toBe('Faltam 2 pontos de vantagem.');
+    });
+  });
+
   describe('400 Bad Request', () => {
     function responder400(corpo: unknown) {
       http.post('/api/v1/jogos', {}).subscribe({ error: () => {} });

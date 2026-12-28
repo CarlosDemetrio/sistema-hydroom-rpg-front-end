@@ -1270,17 +1270,17 @@ export class FichaWizardComponent implements OnInit {
   /** Pontos gastos acima do limite: a Revisão diz antes do toque e não deixa concluir */
   readonly excessos = computed<Excesso[]>(() => {
     if (this.semLimite()) return [];
-    const sobras: [string, ChavePasso, number][] = [
-      ['Atributos', 'atributos', this.atributos.restantes()],
-      ['Aptidões', 'aptidoes', this.comAptidoes() ? this.aptidoes.restantes() : 0],
-      ['Vantagens', 'vantagens', this.pontosVantagem()],
+    const sobras: [string, ChavePasso, string, number][] = [
+      ['Atributos', 'atributos', 'atributo', this.atributos.restantes()],
+      ['Aptidões', 'aptidoes', 'aptidão', this.comAptidoes() ? this.aptidoes.restantes() : 0],
+      ['Vantagens', 'vantagens', 'vantagem', this.pontosVantagem()],
     ];
     return sobras
-      .filter(([, , sobra]) => sobra < 0)
-      .map(([nome, passo, sobra]) => ({
+      .filter(([, , , sobra]) => sobra < 0)
+      .map(([nome, passo, tipo, sobra]) => ({
         nome,
         passo: this.chaves().indexOf(passo) + 1,
-        texto: `${nome}: ${-sobra} ${sobra === -1 ? 'ponto' : 'pontos'} a mais. Retire ${-sobra}.`,
+        texto: `Retire ${-sobra} ${sobra === -1 ? 'ponto' : 'pontos'} de ${tipo}.`,
       }));
   });
 

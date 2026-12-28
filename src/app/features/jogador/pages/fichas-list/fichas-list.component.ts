@@ -104,6 +104,10 @@ const MINIMO_PARA_BUSCA = 6;
             [actionLabel]="tela.celular() ? '' : 'Criar personagem'"
             (action)="criarFicha()"
           />
+          <!-- Sem o título, os NPCs logo abaixo do convite parecem os personagens da pessoa -->
+          @if (fichasDoJogo().length > 0) {
+            <h2 class="text-2xl font-semibold mt-0 mb-3">NPCs do jogo</h2>
+          }
         }
 
         @if (fichasDoJogo().length > minimoParaBusca || searchTerm()) {
