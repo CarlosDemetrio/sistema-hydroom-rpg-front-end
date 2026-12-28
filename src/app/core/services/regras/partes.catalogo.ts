@@ -2,7 +2,7 @@
 export type Parte =
   | 'PESO_CARGA' | 'DURABILIDADE' | 'DANO_MEMBRO' | 'ESSENCIA'
   | 'AMEACA' | 'PROSPECCAO' | 'APTIDOES' | 'HABILIDADES' | 'CONDICOES' | 'ROLAR_DADOS' | 'RENASCIMENTO' | 'DADO_TESTE' | 'COMPANHEIROS'
-  | 'INFLUENCIA' | 'BADALARES' | 'CONFLITO';
+  | 'INFLUENCIA' | 'BADALARES' | 'CONFLITO' | 'MESA_ONLINE';
 
 export interface ItemCatalogo {
   chave: Parte;
@@ -24,6 +24,7 @@ export const PARTES: ItemCatalogo[] = [
   { chave: 'PROSPECCAO', grupo: 'Na mesa', nome: 'Dados de prospecção', frase: 'Dados que o Mestre dá e o jogador gasta.', recusa: 'A prospecção está desligada neste jogo.' },
   { chave: 'ROLAR_DADOS', grupo: 'Na mesa', nome: 'Rolar dados no aplicativo', frase: 'A aba Dados e o botão de rolar. A tabela para o dado físico continua.', recusa: 'Rolar dados no aplicativo está desligado neste jogo.' },
   { chave: 'INFLUENCIA', grupo: 'Na mesa', nome: 'Influência', frase: 'Como o mundo trata cada personagem, sessão a sessão.', recusa: 'A influência está desligada neste jogo.', opcional: true },
+  { chave: 'MESA_ONLINE', grupo: 'Na mesa', nome: 'Mesa online', frase: 'Para jogar à distância: as jogadas aparecem para todos. Você abre e encerra pelo Painel.', recusa: 'A mesa online está desligada neste jogo.', opcional: true },
   { chave: 'CONFLITO', grupo: 'Na mesa', nome: 'Conflitos', frase: 'Dois grupos de NPCs lutam fora da mesa e você vê o resultado.', recusa: 'Os conflitos estão desligados neste jogo.' },
   { chave: 'APTIDOES', grupo: 'Personagem', nome: 'Aptidões', frase: 'Testes específicos, separados dos atributos.', recusa: 'As aptidões estão desligadas neste jogo.' },
   { chave: 'HABILIDADES', grupo: 'Personagem', nome: 'Habilidades', frase: 'Ataques, técnicas e manobras.', recusa: 'As habilidades estão desligadas neste jogo.' },

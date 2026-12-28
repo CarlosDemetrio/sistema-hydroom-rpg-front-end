@@ -1,6 +1,6 @@
 /** Painel da sessão: renderiza o template de verdade. */
-import { Component, Input, Output, signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { Component, Input, Output, signal, EventEmitter } from '@angular/core';
+import { DeferBlockBehavior, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { fireEvent, render, screen } from '@testing-library/angular';
@@ -12,6 +12,8 @@ import { SessaoApiService } from '@core/services/api/sessao-api.service';
 import { CenaApiService } from '@core/services/api/cena-api.service';
 import { Cena, GrupoNpc } from '@core/models/cena.model';
 import { DashboardMestreComponent } from './dashboard-mestre.component';
+import { MesaNoPainelComponent } from './mesa-no-painel.component';
+import { MesaApiService } from '@core/services/api/mesa-api.service';
 import { BarraDeCenasComponent } from '../../components/cena/barra-de-cenas.component';
 import { PainelLeituraService } from './painel-leitura.service';
 import { FilaSessaoService } from '../../../jogador/pages/ficha-detail/components/ficha-sessao-tab/fila-sessao.service';
@@ -77,6 +79,14 @@ class BarraStub {
   @Input() mais: AcaoBarra[] = [];
 }
 
+@Component({ selector: 'app-mesa-no-painel', standalone: true, template: 'mesa do jogo {{ jogoId }} com {{ fichas.length }}' })
+class MesaStub {
+  @Input() jogoId!: number;
+  @Input() fichas: Ficha[] = [];
+  @Input() marcados: number[] = [];
+  @Output() danoGravado = new EventEmitter<number>();
+}
+
 function ficha(id: number, nome: string, extra: Partial<Ficha> = {}): Ficha {
   return {
     id, jogoId: 10, nome, jogadorId: 40 + id, nivel: 2, xp: 1000, isNpc: false, status: 'ATIVA',
@@ -135,6 +145,8 @@ function observador() {
 }
 
 interface Opcoes {
+  /** A parte "Mesa online"; sem isto, desligada */
+  mesa?: 'fechada' | 'aberta';
   devolve?: boolean;
   /** Fichas que já renasceram */
   renascidos?: number[];
@@ -249,18 +261,24 @@ async function montar(opcoes: Opcoes = {}) {
 
   const sessaoApi = { buscar: vi.fn(() => opcoes.sessao ?? of({})), encerrar: vi.fn(), reabrir: vi.fn() };
 
+  const mesaAberta = signal(opcoes.mesa === 'aberta');
+  const mesaMudou = vi.fn((_jogo: number, aberta: boolean) => mesaAberta.set(aberta));
+  const mesaApi = { abrir: vi.fn(() => of({ aberta: true })) };
+
   const tela = await render(DashboardMestreComponent, {
+    deferBlockBehavior: DeferBlockBehavior.Playthrough,
     configureTestBed: (tb) =>
       tb.overrideComponent(DashboardMestreComponent, {
-        remove: { imports: [BarraAcoesComponent] },
-        add: { imports: [BarraStub] },
+        remove: { imports: [BarraAcoesComponent, MesaNoPainelComponent] },
+        add: { imports: [BarraStub, MesaStub] },
       }),
     providers: [
       provideRouter([]),
       { provide: TelaCelular, useValue: { celular: signal(!!opcoes.celular), deitado: signal(false) } },
       { provide: FichasApiService, useValue: fichasApi },
       { provide: FilaSessaoService, useValue: filas },
-      { provide: PartesJogoService, useValue: { ligada: (p: string) => !opcoes.semCondicoes && !opcoes.desligadas?.includes(p), reler: vi.fn(), subirRecupera: () => !!opcoes.recupera, dadoDosTestes: () => 20, evolucaoCompanheiro: () => (opcoes.xpProprio ? 'XP_PROPRIO' : 'NIVEL_DO_DONO') } },
+      { provide: MesaApiService, useValue: mesaApi },
+      { provide: PartesJogoService, useValue: { ligada: (p: string) => p === 'MESA_ONLINE' ? !!opcoes.mesa : !opcoes.semCondicoes && !opcoes.desligadas?.includes(p), mesaAberta: () => !!opcoes.mesa && mesaAberta(), mesaMudou, reler: vi.fn(), subirRecupera: () => !!opcoes.recupera, dadoDosTestes: () => 20, evolucaoCompanheiro: () => (opcoes.xpProprio ? 'XP_PROPRIO' : 'NIVEL_DO_DONO') } },
       { provide: JogosApiService, useValue: jogosApi },
       { provide: ProspeccaoApiService, useValue: prospeccaoApi },
       { provide: CarteiraApiService, useValue: {
@@ -312,7 +330,7 @@ async function montar(opcoes: Opcoes = {}) {
   };
   const linha = (nome: string) => screen.getByRole('listitem', { name: nome });
 
-  return { ...tela, cenaApi, sessaoApi, fichaItens, fila, filas, fichasApi, jogosApi, prospeccaoApi, servidor, somar, assentar, barra, tocar, darXp, marcar, linha, jogoId };
+  return { ...tela, mesaApi, mesaMudou, cenaApi, sessaoApi, fichaItens, fila, filas, fichasApi, jogosApi, prospeccaoApi, servidor, somar, assentar, barra, tocar, darXp, marcar, linha, jogoId };
 }
 
 describe('DashboardMestreComponent', () => {
@@ -322,6 +340,68 @@ describe('DashboardMestreComponent', () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  describe('(FE-218A) mesa online', () => {
+    const mesa = () => document.querySelector('app-mesa-no-painel');
+
+    it('parte desligada: nenhuma ação, nenhuma coluna e nenhum pedido à mesa', async () => {
+      const t = await montar({ celular: true });
+      expect(mesa()).toBeNull();
+      expect(t.container.textContent).not.toMatch(/mesa online/i);
+      expect(t.barra()!.mais.map((a) => a.id)).not.toContain('mesa');
+      expect(t.container.querySelector('.lado')).toBeNull();
+      expect(t.mesaApi.abrir).not.toHaveBeenCalled();
+    });
+
+    it('ligada e fechada: só a ação, que pergunta antes de abrir', async () => {
+      const t = await montar({ mesa: 'fechada' });
+      expect(mesa()).toBeNull();
+
+      await t.tocar('Abrir mesa online');
+      expect(t.mesaApi.abrir).not.toHaveBeenCalled();
+      expect(document.body.textContent).toContain('Os jogadores recebem o convite na ficha. Nada muda na ficha deles.');
+
+      await t.tocar('Abrir mesa');
+      expect(t.mesaApi.abrir).toHaveBeenCalledExactlyOnceWith(10);
+      expect(t.mesaMudou).toHaveBeenCalledWith(10, true);
+      expect(mesa()).not.toBeNull();
+    });
+
+    it('aberta: a coluna recebe o jogo e as fichas, e "Abrir" some', async () => {
+      await montar({ mesa: 'aberta' });
+      await vi.waitFor(() => expect(mesa()?.textContent).toBe('mesa do jogo 10 com 2'));
+      // Na coluna, a mesa não passa na frente de "Esperando você"
+      expect(mesa()!.classList).toContain('lg:flex-order-2');
+      expect(screen.queryByRole('button', { name: 'Abrir mesa online' })).toBeNull();
+    });
+
+    it('no celular, abrir a mesa entra no "Mais" e o resto da barra não muda', async () => {
+      const antes = await montar({ celular: true });
+      const barra = antes.barra()!;
+      const [principal, secundaria] = [barra.principal.id, barra.secundaria?.id];
+
+      TestBed.resetTestingModule();
+      const t = await montar({ celular: true, mesa: 'fechada' });
+      expect(t.barra()!.principal.id).toBe(principal);
+      expect(t.barra()!.secundaria?.id).toBe(secundaria);
+      expect(t.barra()!.mais.map((a) => a.id)).toContain('mesa');
+      expect(screen.queryByRole('button', { name: 'Abrir mesa online' })).toBeNull();
+    });
+
+    it('a mesa recebe os selecionados e, depois do dano, o Painel relê a linha', async () => {
+      const t = await montar({ mesa: 'aberta' });
+      await vi.waitFor(() => expect(mesa()).not.toBeNull());
+      const stub = () => t.fixture.debugElement.query(By.directive(MesaStub)).componentInstance as MesaStub;
+      t.fixture.componentInstance['marcar'](1, true);
+      await t.assentar();
+      expect(stub().marcados).toEqual([1]);
+
+      t.fichasApi.getFichaResumo.mockClear();
+      stub().danoGravado.emit(2);
+      await t.assentar();
+      expect(t.fichasApi.getFichaResumo).toHaveBeenCalledExactlyOnceWith(2);
+    });
   });
 
   it('ao dar 100 XP à primeira de 2 fichas, só o resumo dela é relido e a linha mostra o novo nível', async () => {
