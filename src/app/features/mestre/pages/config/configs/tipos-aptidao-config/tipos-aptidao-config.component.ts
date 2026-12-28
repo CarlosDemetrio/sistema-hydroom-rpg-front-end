@@ -92,6 +92,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 
     <p-dialog
+      #dialogo
       [visible]="drawerVisible()"
       (visibleChange)="onDrawerVisibleChange($event)"
       [header]="editMode() ? 'Editar Tipo de Aptidão' : 'Novo Tipo de Aptidão'"
@@ -131,7 +132,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
       <ng-template #footer>
         <app-rodape-dialogo item="tipo" [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
-          (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
+          (criarOutro)="salvarECriarOutro()" (cancelar)="cancelar()" />
       </ng-template>
     </p-dialog>
 

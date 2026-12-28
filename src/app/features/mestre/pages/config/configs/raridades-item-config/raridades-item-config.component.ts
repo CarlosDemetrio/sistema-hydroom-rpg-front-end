@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal, ViewChild } from '@angular/core';
 import { AvisoNaoSalvoComponent } from '@shared/components/aviso-nao-salvo/aviso-nao-salvo.component';
 import { FormGroup, ReactiveFormsModule, FormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -7,7 +7,7 @@ import { ButtonModule } from 'primeng/button';
 import { CheckboxModule } from 'primeng/checkbox';
 import { ColorPickerModule } from 'primeng/colorpicker';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { DialogModule } from 'primeng/dialog';
+import { Dialog, DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { TagModule } from 'primeng/tag';
@@ -24,6 +24,7 @@ import { RaridadeItemConfig } from '@core/models/raridade-item-config.model';
 import { RaridadeItemConfigService } from '@core/services/business/config/raridade-item-config.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { menos } from '@shared/sinal-de-menos';
+import { Descarte } from '@shared/components/config-dialogo/descarte';
 
 /**
  * RaridadesItemConfigComponent — CRUD de Raridades de Item.
@@ -133,6 +134,7 @@ import { menos } from '@shared/sinal-de-menos';
 
     <!-- Dialog de criação/edição -->
     <p-dialog
+      #dialogo
       [visible]="dialogVisible()"
       (visibleChange)="onDialogVisibleChange($event)"
       [header]="editMode() ? 'Editar Raridade' : 'Nova Raridade'"
@@ -324,7 +326,7 @@ import { menos } from '@shared/sinal-de-menos';
         <div class="flex flex-column gap-2 w-full">
           <app-aviso-nao-salvo />
           <div class="flex justify-content-end gap-2">
-            <p-button label="Cancelar" severity="secondary" [outlined]="true" (onClick)="closeDialog()" />
+            <p-button label="Cancelar" severity="secondary" [outlined]="true" (onClick)="pedirFechar()" />
             <p-button
               [label]="editMode() ? 'Salvar Alterações' : 'Criar Raridade'"
               icon="pi pi-check"
@@ -440,6 +442,7 @@ export class RaridadesItemConfigComponent extends BaseConfigComponent<
       this.corFormValue.set('#9d9d9d');
     }
     this.dialogVisible.set(true);
+    this.descarte.guardar();
   }
 
   private proximaOrdem(): number {
@@ -450,8 +453,16 @@ export class RaridadesItemConfigComponent extends BaseConfigComponent<
     return min == null && max == null ? '—' : `${menos(min ?? 0)} – ${menos(max ?? 0)}`;
   }
 
+  private readonly descarte = new Descarte(this.confirmationService, () => this.form.getRawValue());
+  @ViewChild('dialogo') private dialogo?: Dialog;
+
+  /** Fechar por Cancelar, X, Esc ou voltar: pergunta antes de perder o que foi preenchido */
+  protected pedirFechar(): void {
+    this.descarte.fechar(() => this.closeDialog(), this.dialogo);
+  }
+
   protected onDialogVisibleChange(visible: boolean): void {
-    if (!visible) this.closeDialog();
+    if (!visible && this.dialogVisible()) this.pedirFechar();
   }
 
   /**

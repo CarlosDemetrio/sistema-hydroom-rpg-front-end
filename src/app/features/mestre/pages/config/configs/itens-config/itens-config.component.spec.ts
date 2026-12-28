@@ -1217,6 +1217,22 @@ describe('ItensConfigComponent — tudo de uma vez', () => {
     expect(c.dialogVisible()).toBe(true);
   });
 
+  it('fechar item em edição com o formulário mexido pergunta antes', async () => {
+    const { c, fixture } = await montar();
+    const confirmar = vi.spyOn(fixture.debugElement.injector.get(ConfirmationService), 'confirm');
+    c.openDialog();
+    c.editMode.set(true);
+    c.pedirParaFechar();
+    expect(confirmar).not.toHaveBeenCalled();
+
+    c.openDialog();
+    c.editMode.set(true);
+    c.form.get('nome').markAsDirty();
+    c.pedirParaFechar();
+    expect(confirmar).toHaveBeenCalledTimes(1);
+    expect(c.dialogVisible()).toBe(true);
+  });
+
   it('item novo: editar preenche os mesmos campos e Salvar troca o da lista', async () => {
     const { c } = await montar();
     c.openDialog();

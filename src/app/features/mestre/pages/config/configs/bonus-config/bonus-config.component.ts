@@ -142,6 +142,7 @@ import { EdicaoAtrasada } from '@core/services/business/config/edicao-atrasada';
 
     <!-- DIALOG -->
     <p-dialog
+      #dialogo
       [visible]="drawerVisible()"
       (visibleChange)="onDrawerVisibleChange($event)"
       [header]="editMode() ? 'Editar Bônus' : 'Novo Bônus'"
@@ -253,7 +254,7 @@ import { EdicaoAtrasada } from '@core/services/business/config/edicao-atrasada';
 
       <ng-template #footer>
         <app-rodape-dialogo item="bônus" [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
-          (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
+          (criarOutro)="salvarECriarOutro()" (cancelar)="cancelar()" />
       </ng-template>
     </p-dialog>
 

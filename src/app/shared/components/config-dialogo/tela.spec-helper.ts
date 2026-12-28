@@ -35,6 +35,9 @@ export async function montarTela<C>(
     currentGame: () => ({ id: 10, nome: 'Campanha' }),
   };
   const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
+  // Níveis e Pontos de vantagem leem um o cadastro do outro
+  api['listNiveis'] ??= () => of([]);
+  api['listPontosVantagem'] ??= () => of([]);
 
   const result = await render(tela, {
     configureTestBed: (tb) => {

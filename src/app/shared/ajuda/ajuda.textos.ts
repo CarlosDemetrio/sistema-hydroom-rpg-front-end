@@ -81,7 +81,7 @@ export const AJUDA = {
   },
   'config.vantagem.tela': {
     titulo: 'Vantagens',
-    texto: 'São poderes e talentos comprados com pontos de vantagem. Depois de comprada, o jogador não desfaz.',
+    texto: 'São poderes e talentos comprados com pontos de vantagem. Depois de finalizar, só o Mestre desfaz.',
     exemplo: 'uma vantagem de 4 pontos deixa 2 para quem tinha 6.',
   },
   'config.prospeccao.tela': {
@@ -346,7 +346,7 @@ export const AJUDA = {
   },
   'config.tipoItem.duasMaos': {
     titulo: 'Requer duas mãos',
-    texto: 'Marca armas que ocupam as duas mãos.',
+    texto: 'Marca armas que ocupam as duas mãos. Só informa: não impede equipar escudo ou outra arma junto.',
     exemplo: 'arco longo marcado, adaga não.',
   },
   'config.item.peso': {

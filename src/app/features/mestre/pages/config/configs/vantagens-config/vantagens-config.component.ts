@@ -63,6 +63,7 @@ interface TipoPreRequisitoOpcao {
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { menos } from '@shared/sinal-de-menos';
 import { EdicaoAtrasada } from '@core/services/business/config/edicao-atrasada';
+import { Descarte } from '@shared/components/config-dialogo/descarte';
 
 @Component({
   selector: 'app-vantagens-config',
@@ -1038,6 +1039,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
     this.salvandoEfeito.set(false);
     this.loadingEfeitos.set(false);
     this.drawerVisible.set(true);
+    this.descarte.guardar();
     if (item?.id) {
       this.carregarEfeitos(item.id);
     }
@@ -1059,9 +1061,21 @@ export class VantagensConfigComponent extends BaseConfigComponent<
     this.closeDialog();
   }
 
+  private readonly descarte = new Descarte(this.confirmationService, () => [
+    this.form.getRawValue(),
+    this.tipo(),
+    this.formulaCusto(),
+    [...this.quemRacas()].sort(),
+    [...this.quemClasses()].sort(),
+  ]);
+
   /** Fechar pelo botão, pelo X ou pelo Esc: o que não foi adicionado não some calado */
   protected pedirFechar(): boolean {
     if (this.temItemNaoAdicionado()) return false;
+    if (!this.loading() && this.descarte.mudou()) {
+      this.descarte.perguntar(() => this.closeDrawer());
+      return false;
+    }
     this.closeDrawer();
     return true;
   }
@@ -1147,6 +1161,8 @@ export class VantagensConfigComponent extends BaseConfigComponent<
           this.toastService.success(`Vantagem ${criando ? 'criada' : 'atualizada'} com sucesso`, 'Sucesso');
           this.loadData();
           if (!vale()) return;
+          // Gravado: criada, ela fica aberta para os efeitos e fechar não pergunta
+          this.descarte.guardar();
           if (criando && criarOutro) {
             this.recomecar(bruto.categoriaVantagemId);
           } else if (criando) {
@@ -1195,6 +1211,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   private recomecar(categoriaId: number | null): void {
     this.openDrawer();
     this.form.patchValue({ categoriaVantagemId: categoriaId });
+    this.descarte.guardar();
     setTimeout(() => document.getElementById('nome')?.focus());
   }
 

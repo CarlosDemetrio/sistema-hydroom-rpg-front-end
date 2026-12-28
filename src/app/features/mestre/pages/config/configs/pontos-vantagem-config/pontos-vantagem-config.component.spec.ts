@@ -176,9 +176,9 @@ describe('PontosVantagemConfigComponent', () => {
       expect(campos).toContain('acumulado');
     });
 
-    it('deve ter 3 colunas definidas', async () => {
+    it('deve ter 4 colunas definidas', async () => {
       const { fixture } = await renderComponent();
-      expect(fixture.componentInstance.columns.length).toBe(3);
+      expect(fixture.componentInstance.columns.length).toBe(4);
     });
   });
 

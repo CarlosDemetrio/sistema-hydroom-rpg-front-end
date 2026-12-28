@@ -131,6 +131,23 @@ describe('FaixasCargaComponent', () => {
     ]);
   });
 
+  it('cancelar sem mexer fecha direto; com valor mudado pergunta antes', async () => {
+    const t = await montar();
+    const c = t.c as any;
+    const pergunta = vi.spyOn(c.confirmacao, 'confirm');
+
+    c.abrir(0);
+    c.cancelar();
+    expect(pergunta).not.toHaveBeenCalled();
+    expect(c.edicao()).toBeNull();
+
+    c.abrir(0);
+    c.mudar('aPartirDe', 120);
+    c.cancelar();
+    expect(pergunta).toHaveBeenCalledTimes(1);
+    expect(c.edicao()).not.toBeNull();
+  });
+
   it('confere os campos antes de mandar', async () => {
     const t = await montar();
 

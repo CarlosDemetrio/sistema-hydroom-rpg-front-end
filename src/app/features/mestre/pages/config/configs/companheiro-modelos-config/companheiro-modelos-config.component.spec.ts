@@ -170,3 +170,19 @@ describe('CompanheiroModelosConfigComponent', () => {
     });
   });
 });
+
+describe('Fechar o modelo de companheiro', () => {
+  it('sem mexer fecha direto; com atributo digitado pergunta antes', async () => {
+    const t = await montar();
+    const pergunta = vi.spyOn(t.confirmacao, 'confirm');
+    await t.abrir();
+    t.comp.cancelar();
+    expect(pergunta).not.toHaveBeenCalled();
+
+    await t.abrir();
+    t.comp.aoDigitar(1, 'valorBase', 6);
+    t.comp.cancelar();
+    expect(pergunta).toHaveBeenCalledTimes(1);
+    expect(t.comp.drawerVisible()).toBe(true);
+  });
+});

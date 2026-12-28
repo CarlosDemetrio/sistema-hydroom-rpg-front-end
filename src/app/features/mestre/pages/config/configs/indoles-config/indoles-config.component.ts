@@ -80,6 +80,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
       </div>
 
     <p-dialog
+      #dialogo
       [visible]="drawerVisible()"
       (visibleChange)="onDrawerVisibleChange($event)"
       [header]="editMode() ? 'Editar Índole' : 'Nova Índole'"
@@ -112,7 +113,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
       </form>
       <ng-template #footer>
         <app-rodape-dialogo item="índole" [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
-          (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
+          (criarOutro)="salvarECriarOutro()" (cancelar)="cancelar()" />
       </ng-template>
     </p-dialog>
 

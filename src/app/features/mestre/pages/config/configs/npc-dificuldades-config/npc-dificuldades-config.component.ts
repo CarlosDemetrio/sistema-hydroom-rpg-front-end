@@ -131,6 +131,7 @@ function assinatura(itens: NpcDificuldadeConfig[], atributos: AtributoConfig[]):
     }
 
     <p-dialog
+      #dialogo
       [visible]="drawerVisible()"
       (visibleChange)="onDrawerVisibleChange($event)"
       [header]="editMode() ? 'Editar dificuldade' : 'Nova dificuldade'"
@@ -223,7 +224,7 @@ function assinatura(itens: NpcDificuldadeConfig[], atributos: AtributoConfig[]):
       <ng-template #footer>
         <app-rodape-dialogo item="dificuldade" [editando]="editMode()" [salvando]="saving()"
           [bloqueio]="motivoDoBloqueio()" (salvar)="save()" (criarOutro)="salvarECriarOutro()"
-          (cancelar)="closeDrawer()" />
+          (cancelar)="cancelar()" />
       </ng-template>
     </p-dialog>
 
