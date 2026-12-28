@@ -844,6 +844,20 @@ describe('Classe em abas', () => {
       expect(t.comp.porNivelFilho.form()).toBeNull();
     });
 
+    it('trocar de jogo não leva o formulário do Por nível para o jogo seguinte', async () => {
+      const t = await cheia();
+      t.comp.porNivelFilho.adicionar('PONTOS');
+      await t.atualizar();
+
+      // É o que a tela base faz na troca de jogo: fecha a janela sem perguntar
+      t.comp.drawerVisible.set(false);
+      await t.atualizar();
+      t.comp.openDrawer(outra);
+      await t.atualizar();
+
+      expect(t.comp.porNivelFilho.form()).toBeNull();
+    });
+
     it('trocar de jogo não deixa o detalhe do jogo anterior na tela', async () => {
       const t = await cheia();
       fireEvent.click(screen.getByRole('button', { name: 'Golpe Firme' }));
