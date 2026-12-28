@@ -98,6 +98,8 @@ export class DanoDaMesaComponent implements OnInit {
   readonly alvos = input.required<{ id: number; nome: string }[]>();
   /** Nula quando o dano é sem jogada */
   readonly jogada = input<JogadaAVista | null>(null);
+  /** Quem já vem escolhido */
+  readonly alvo = input<number | null>(null);
   readonly danoGravado = output<number>();
   readonly fechar = output<void>();
 
@@ -110,7 +112,9 @@ export class DanoDaMesaComponent implements OnInit {
   protected readonly busca = signal('');
   protected readonly achados = computed(() => {
     const termo = semAcento(this.busca().trim());
-    return this.alvos().filter((a) => semAcento(a.nome).includes(termo));
+    // A lista é curta: quem já veio escolhido abre a fila, senão pode nem aparecer
+    return this.alvos().filter((a) => semAcento(a.nome).includes(termo))
+      .sort((a, b) => Number(b.id === this.alvo()) - Number(a.id === this.alvo()));
   });
   protected readonly fichaId = signal<number | null>(null);
   protected readonly texto = signal('');
@@ -154,6 +158,8 @@ export class DanoDaMesaComponent implements OnInit {
     const jogada = this.jogada();
     // o total de um teste é o do ataque, não o dano
     if (jogada?.tipo === 'LIVRE' && jogada.total > 0) this.texto.set(String(jogada.total));
+    const alvo = this.alvo();
+    if (alvo !== null) this.escolher(alvo);
   }
 
   protected escolher(fichaId: number): void {
