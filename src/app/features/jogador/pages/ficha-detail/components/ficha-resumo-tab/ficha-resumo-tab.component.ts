@@ -36,6 +36,7 @@ interface Progresso {
 }
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { menos } from '@shared/sinal-de-menos';
+import { numeroDoBonus } from '@shared/components/acoes-do-numero/acoes-do-numero.component';
 
 @Component({
   selector: 'app-ficha-resumo-tab',
@@ -508,8 +509,9 @@ export class FichaResumoTabComponent {
     if (!tocado || this.npcDeOutro()) return null;
     const bonus = this.contas().get(tocado.nome);
     if (bonus) {
-      return contaDoNumero({ ...bonus, total: tocado.total },
+      const conta = contaDoNumero({ ...bonus, total: tocado.total },
         () => regraDoBonus(this.injector.get(RegrasJogoService), this.ficha()?.jogoId, bonus.configId, this.resumo()));
+      return { ...conta, numero: numeroDoBonus(bonus) };
     }
     // Sem origem no servidor só há o que mostrar com o dado
     return this.faces() ? { nome: tocado.nome, total: tocado.total, parcelas: null } : null;

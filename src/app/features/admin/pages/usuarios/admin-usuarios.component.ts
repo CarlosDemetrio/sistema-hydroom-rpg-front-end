@@ -329,13 +329,13 @@ interface TipoUsuarioOption {
 
           @if (novoTipoSelecionado === 'USUARIO') {
             <div class="flex flex-column gap-2">
-              <label class="font-semibold text-sm">Role padrão</label>
+              <label class="font-semibold text-sm">Papel: Jogador ou Mestre</label>
               <p-select
                 [(ngModel)]="novaRoleSelecionada"
                 [options]="roleOptions"
                 optionLabel="label"
                 optionValue="value"
-                placeholder="Selecionar role"
+                placeholder="Selecionar papel"
                 class="w-full"
               ></p-select>
             </div>
@@ -354,7 +354,7 @@ interface TipoUsuarioOption {
         <div class="flex justify-content-between gap-2 w-full">
           <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="fecharDialog()" />
           <p-button
-            label="Confirmar"
+            label="Salvar papel"
             icon="pi pi-check"
             [loading]="salvando()"
             [disabled]="!novoTipoSelecionado"

@@ -115,7 +115,7 @@ const recusou = ({ status }: Falha) => !!status && status < 500 && ![408, 409, 4
                   [style]="{ minHeight: '44px' }" (onClick)="pedirAtalho('zerar')" />
                 @if (mestre) {
                   <a pButton class="no-underline" severity="secondary" [text]="true" style="min-height: 44px"
-                    [routerLink]="['/mestre/fichas', f.id]" [queryParams]="{ aba: 'ficha', parte: 'personagem' }">
+                    [routerLink]="['/mestre/fichas', f.id]" [queryParams]="{ aba: 'ficha', parte: 'personagem', ajustar: 'VIDA' }">
                     Mudar a vida máxima
                   </a>
                 }

@@ -23,6 +23,7 @@ import { ConfirmationService, MessageService } from 'primeng/api';
 import { ToastService } from '@services/toast.service';
 import { Participante } from '@core/models/participante.model';
 import { CurrentGameService } from '@core/services/current-game.service';
+import { JogosApiService } from '@core/services/api/jogos-api.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { FotoUsuarioComponent } from '@shared/components/foto-usuario/foto-usuario.component';
@@ -154,11 +155,13 @@ function configurarTestBed(participantes: Participante[] = todosParticipantes, a
   const parametros = new BehaviorSubject(convertToParamMap({ id: '1' }));
 
   const partesMock = { ler: vi.fn().mockReturnValue(of({})) };
+  const jogosApiMock = { exportarConfig: vi.fn(), importarConfig: vi.fn() };
 
   TestBed.configureTestingModule({
     imports: [JogoDetailComponent],
     providers: [
       { provide: PartesJogoService, useValue: partesMock },
+      { provide: JogosApiService, useValue: jogosApiMock },
       { provide: ParticipanteBusinessService, useValue: participanteServiceMock },
       { provide: JogosStore, useValue: jogosStoreMock },
         { provide: JogoManagementFacadeService, useValue: jogoFacadeMock },
@@ -785,5 +788,47 @@ describe('JogoDetailComponent — gaveta do bônus (FE-171)', () => {
     const gaveta = ctx.fixture.debugElement.query(By.directive(GavetaDaContaComponent)).componentInstance as GavetaDaContaComponent;
     expect(gaveta.comLigacao()).toBe(mestre);
     expect(ligaNaConfiguracao).toHaveBeenCalledWith(1);
+  });
+});
+
+describe('JogoDetailComponent — convite e menu do jogo (FE-226)', () => {
+  beforeAll(() => vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} }));
+  afterAll(() => vi.unstubAllGlobals());
+  afterEach(() => TestBed.resetTestingModule());
+
+  function montar(entradaComAprovacao: boolean | undefined) {
+    const ctx = configurarTestBed([], null, 'MESTRE', true);
+    ctx.partesMock.ler.mockReturnValue(of({ entradaComAprovacao }));
+    Object.assign(ctx.partesMock, { dadoDosTestes: () => 20, ligada: () => true });
+    ctx.fixture.detectChanges();
+    return (ctx.fixture.nativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ');
+  }
+
+  it('com aprovação manda pedir para entrar e aprovar', () => {
+    const texto = montar(true);
+    expect(texto).toContain('tocarem em "Pedir para entrar"');
+    expect(texto).toContain('Aprove os pedidos aqui.');
+  });
+
+  it('sem aprovação cita o botão que o jogador vê', () => {
+    const texto = montar(false);
+    expect(texto).toContain('tocarem em "Entrar no jogo"');
+    expect(texto).not.toContain('Pedir para entrar');
+    expect(texto).not.toContain('Aprove os pedidos');
+  });
+
+  it('o menu "Mais" tem as mesmas ações de Meus jogos, na mesma ordem', () => {
+    const { component } = configurarTestBed();
+    expect(component.acoesDoJogo().filter((a) => a.label && a.label !== 'Usar como atual').map((a) => a.label))
+      .toEqual(['Editar', 'Duplicar jogo', 'Exportar configurações', 'Importar configurações', 'Excluir']);
+  });
+
+  it('vindo de Meus jogos com ?duplicar=1 já abre a cópia', async () => {
+    const { component } = configurarTestBed(todosParticipantes, '1');
+    component.ngOnInit();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(component.copiaAberta()).toBe(true);
+    expect(component.nomeDaCopia()).toBe('Campanha Épica (cópia)');
   });
 });

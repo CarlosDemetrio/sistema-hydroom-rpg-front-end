@@ -161,12 +161,13 @@ export class ConfigSidebarComponent {
   private readonly partes = inject(PartesJogoService);
   private readonly ia = inject(IaApiService);
 
-  protected readonly contagens = inject(ContagensConfig).porTela;
+  private readonly cadastro = inject(ContagensConfig);
+  protected readonly contagens = this.cadastro.porTela;
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   protected readonly busca = signal('');
-  protected readonly achadas = computed(() => acharTelas(this.busca().trim()).filter(i => this.oferecida(i)));
+  protected readonly achadas = computed(() => acharTelas(this.busca().trim(), this.cadastro.nomes()).filter(i => this.oferecida(i)));
   private readonly fechados = signal(lerFechados());
   private readonly telaAtual = signal(this.rotaAberta());
 

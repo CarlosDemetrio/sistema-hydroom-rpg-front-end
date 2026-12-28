@@ -16,4 +16,12 @@ describe('quemDeu', () => {
   it('sem leitura, nada a dizer', () => {
     expect(quemDeu(1, null)).toBeNull();
   });
+
+  it.each([
+    ['RACA', 'da raça Atlas'],
+    ['CLASSE', 'da classe Guerreiro'],
+    [null, 'da raça Atlas e da classe Guerreiro'],
+  ] as const)('com o servidor dizendo %s: %s', (concedidaPor, esperado) => {
+    expect(quemDeu(3, { raca, classe }, concedidaPor)).toBe(esperado);
+  });
 });

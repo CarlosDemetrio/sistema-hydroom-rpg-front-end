@@ -163,4 +163,30 @@ describe('NovoConflitoComponent', () => {
     expect(t.eventos.semResposta).toHaveBeenCalledTimes(1);
     expect(t.eventos.lutou).not.toHaveBeenCalled();
   });
+
+  it('(FE-226) diz o que falta enquanto um lado está vazio', async () => {
+    const t = await montar();
+    expect(t.texto()).toContain('Escolha ao menos um NPC de cada lado.');
+    await t.escolher(10, 11);
+    expect(t.texto()).not.toContain('Escolha ao menos um NPC de cada lado.');
+  });
+
+  it('(FE-226) NPC em rascunho não pode ser marcado nem entra pelo grupo', async () => {
+    fichas.listNpcs.mockReturnValue(of([npc(1, 'Grub'), { ...npc(2, 'Zed'), status: 'RASCUNHO' }, npc(3, 'Tomas')]));
+    const t = await montar();
+    await t.escolher(10, 11);
+    expect(api.previa.mock.calls[0][1].ladoA.fichaIds).toEqual([1]);
+    t.tocar.escolherGrupo(0, 0);
+    await t.assentar(10);
+    expect(t.texto()).toContain('Falta finalizar');
+    expect(screen.getAllByRole('checkbox').filter((c) => (c as HTMLInputElement).disabled)).toHaveLength(1);
+  });
+
+  it('(FE-226) a recusa do servidor não repete "lado"', async () => {
+    api.previa.mockReturnValue(throwError(() => new HttpErrorResponse(
+      { status: 400, error: { message: 'O lado Lado A não tem ninguém de pé' } })));
+    const t = await montar();
+    await t.escolher(10, 11);
+    expect(t.texto()).toContain('O Lado A não tem ninguém de pé');
+  });
 });

@@ -286,7 +286,7 @@ describe('PainelVidaComponent', () => {
   it('(FE-192) "Mudar a vida máxima" só com a entrada mestre', async () => {
     await montar([], { mestre: true });
     expect(screen.getByRole('link', { name: 'Mudar a vida máxima' }).getAttribute('href'))
-      .toBe('/mestre/fichas/1?aba=ficha&parte=personagem');
+      .toBe('/mestre/fichas/1?aba=ficha&parte=personagem&ajustar=VIDA');
   });
 
   it('(FE-192) sem a entrada mestre não há o link; com dano por membro desligado não há corpo', async () => {

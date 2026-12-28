@@ -6,6 +6,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { DadoDaFicha } from './dado-da-ficha';
 import { ContaAberta, ContaComDadoComponent } from './conta-com-dado.component';
 import { comSinal } from './parcelas.component';
+import { AcoesDoNumeroComponent } from '../acoes-do-numero/acoes-do-numero.component';
 
 export type { ContaAberta } from './conta-com-dado.component';
 
@@ -14,7 +15,7 @@ export type { ContaAberta } from './conta-com-dado.component';
   selector: 'app-gaveta-da-conta',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [VOLTAR_FECHA, GAVETA, ContaComDadoComponent],
+  imports: [VOLTAR_FECHA, GAVETA, AcoesDoNumeroComponent, ContaComDadoComponent],
   template: `
     <p-drawer
       [position]="tela.celular() ? 'bottom' : 'right'"
@@ -27,6 +28,9 @@ export type { ContaAberta } from './conta-com-dado.component';
     >
       @if (conta(); as c) {
         <app-conta-com-dado [conta]="c" [dado]="dado()" [de]="de()" [daFicha]="daFicha()" [jogoId]="jogoId()" [comLigacao]="comLigacao()" />
+        @if (c.numero; as n) {
+          <app-acoes-do-numero [numero]="n" />
+        }
       }
     </p-drawer>
   `,

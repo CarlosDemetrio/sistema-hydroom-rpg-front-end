@@ -1,5 +1,6 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { Subject, of } from 'rxjs';
 import { vi } from 'vitest';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
@@ -86,6 +87,41 @@ describe('DetalheGavetaComponent', () => {
     tocar('Vantagem: Fúria');
     tocar('Voltar para Visão');
     expect(titulo()).toBe('Visão');
+  });
+
+  it('no detalhe aberto por ligação, "Editar" vale para o que está à vista', async () => {
+    abrir(0);
+    const editar = vi.fn();
+    fixture.componentInstance.editar.subscribe(editar);
+    tocar('Vantagem: Fúria');
+    tocar('Editar');
+    await vi.waitFor(() => expect(editar).toHaveBeenCalledWith(itens[1]));
+  });
+
+  it('ligação de outro cadastro leva à tela dele, no item, depois do que a tela pedir', async () => {
+    const router = TestBed.inject(Router);
+    const navegar = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    const antes: (() => void)[] = [];
+    abrir(0);
+    setInput(fixture.componentInstance, 'sobreposta', true);
+    setInput(fixture.componentInstance, 'antesDeIr', (ir: () => void) => antes.push(ir));
+    atualizar();
+    const pilha = fixture.componentInstance as unknown as { abrir(l: object): void };
+    pilha.abrir({ tipo: 'vantagem', id: 2 });
+    atualizar();
+    [...document.querySelectorAll<HTMLButtonElement>('.p-drawer button')]
+      .find((b) => b.textContent?.trim() === 'Editar')!.click();
+    expect(navegar).not.toHaveBeenCalled();
+    antes[0]();
+    await vi.waitFor(() => expect(navegar)
+      .toHaveBeenCalledWith(['/mestre/config', 'vantagens'], { queryParams: { busca: 'Fúria' } }));
+    fixture.destroy();
+  });
+
+  it('quem não edita não ganha "Editar" pela ligação', () => {
+    abrir(0, false);
+    tocar('Vantagem: Fúria');
+    expect(botao('Editar')).toBeUndefined();
   });
 
   it('kit: a peça abre o item e "Voltar" leva de volta ao kit', () => {

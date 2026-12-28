@@ -794,4 +794,24 @@ describe('FichaEquipamentosTabComponent: usar, efeito próprio e requisito', () 
     fireEvent.click(botao('Remover'));
     expect(confirmar.mock.calls[0][0].message).toContain('Os efeitos dados a ele vão junto.');
   });
+
+  it('(FE-225) para o Mestre o requisito fala do personagem, não de "você"', async () => {
+    const motivos = ['Precisa do nível 20. Você está no 15.', 'Precisa de Força 42. Você tem 30.'];
+    api.listarInventario.mockReturnValue(of(inventario({
+      inventario: [item({ podeEquipar: false, motivos })],
+    })));
+    const t = await montar({ isMestre: true });
+    expect(textoDe(t.raiz)).toContain('Precisa do nível 20. O personagem está no 15.');
+    expect(textoDe(t.raiz)).toContain('Precisa de Força 42. O personagem tem 30.');
+    expect(textoDe(t.raiz)).not.toContain('Você');
+  });
+
+  it('(FE-225) o que não se veste não mostra "Equipar" nem o que falta para equipar', async () => {
+    api.listarInventario.mockReturnValue(of(inventario({
+      inventario: [item({ categoria: 'AVENTURA', podeEquipar: false, motivos: ['Força 3 ou mais'] })],
+    })));
+    const t = await montar();
+    expect(botao('Equipar Corda')).toBeUndefined();
+    expect(textoDe(t.raiz)).not.toContain('Para equipar');
+  });
 });

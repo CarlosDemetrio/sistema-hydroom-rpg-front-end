@@ -311,4 +311,18 @@ describe('ConfigSidebarComponent', () => {
     expect(api['listAtributos']).not.toHaveBeenCalled();
     expect(document.body.textContent).not.toMatch(/\b(DES|CON|CAR)\b/);
   });
+
+  it('(FE-226) a busca acha Bônus e Atributos pelo nome do que está cadastrado', async () => {
+    localStorage.clear();
+    const { fixture, api, jogoId } = await abrir();
+    api['listBonus'].mockReturnValue(of([{ nome: 'Carga Arcana', sigla: 'CAR' }]));
+    api['listAtributos'].mockReturnValue(of([{ nome: 'Carisma', abreviacao: 'CRM' }]));
+    jogoId.set(8);
+    fixture.detectChanges();
+
+    buscar(fixture, 'arcana');
+    expect(rotasNaTela()).toEqual(['bonus']);
+    buscar(fixture, 'crm');
+    expect(rotasNaTela()).toEqual(['atributos']);
+  });
 });

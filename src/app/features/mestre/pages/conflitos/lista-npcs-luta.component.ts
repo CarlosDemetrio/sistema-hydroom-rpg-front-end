@@ -27,10 +27,11 @@ import { achaPorTag } from '@shared/tags/tags';
           <label class="flex align-items-center gap-3 cursor-pointer py-2" style="min-height: 56px"
             [for]="lado + '-' + npc.id">
             <p-checkbox [binary]="true" [inputId]="lado + '-' + npc.id" [ngModel]="marcados.includes(npc.id)"
-              (ngModelChange)="trocar(npc.id, $event)" />
+              [disabled]="npc.status === 'RASCUNHO'" (ngModelChange)="trocar(npc.id, $event)" />
             <span class="flex-1 min-w-0" style="overflow-wrap: anywhere">
               <span class="block font-semibold">{{ npc.nome }}</span>
               <span class="block text-sm text-color-secondary">
+                @if (npc.status === 'RASCUNHO') { Falta finalizar · }
                 Nível {{ npc.nivel }}@if (npc.tags?.length) { · {{ npc.tags!.join(', ') }} }
               </span>
             </span>

@@ -12,11 +12,14 @@ import { DadoDaFicha } from './dado-da-ficha';
 import { Parcela } from './parcelas';
 import { ParcelasComponent, comSinal } from './parcelas.component';
 import { TabelaDoDadoComponent } from './tabela-do-dado.component';
+import type { NumeroTocado } from '../acoes-do-numero/acoes-do-numero.component';
 
 export interface ContaAberta {
   nome: string;
   total: number;
   parcelas: Parcela[] | null;
+  /** O que o Mestre pode ajustar a partir desta conta */
+  numero?: NumeroTocado;
 }
 
 /** Quanto esperar o dado antes de mostrar o resultado sem ele */

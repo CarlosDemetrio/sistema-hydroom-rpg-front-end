@@ -211,6 +211,9 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
     :host ::ng-deep .p-fieldset-toggle-button {
       min-height: 44px;
     }
+    ::ng-deep .menu-dos-npcs .p-menu-item-link {
+      min-height: 44px;
+    }
   `,
   template: `
     <div class="p-3 md:p-4">
@@ -296,7 +299,10 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
             <div class="flex flex-column gap-2 py-3 border-bottom-1 surface-border" data-testid="npc-card">
               <div class="flex align-items-center justify-content-between gap-2">
                 <app-emblema [nome]="npc.nome" [foto]="foto(npc)" />
-                <span class="font-semibold flex-1 min-w-0" style="overflow-wrap: anywhere">{{ npc.nome }}</span>
+                <button type="button" class="abrir-ficha font-semibold flex-1 min-w-0" style="overflow-wrap: anywhere"
+                  [attr.aria-label]="'Ver ficha de ' + npc.nome" (click)="verFicha(npc.id)">
+                  {{ npc.nome }} <i class="pi pi-angle-right text-sm" aria-hidden="true"></i>
+                </button>
                 @if (npc.status === 'RASCUNHO') {
                   <p-tag value="Rascunho" severity="warn" />
                 }
@@ -312,24 +318,13 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
               }
             <span class="text-sm text-color-secondary">{{ resumoNpc(npc) }}</span>
               <div class="flex flex-wrap gap-2">
-                <p-button label="Ver ficha" icon="pi pi-eye" [outlined]="true" (onClick)="verFicha(npc.id)" />
                 <app-bonus-botao [ficha]="npc" [jogoId]="currentGameId()!" />
                 @if (npc.status === 'RASCUNHO') {
                   <p-button label="Continuar" icon="pi pi-pencil" (onClick)="continuar(npc.id)" />
                 }
-                @if (cena()) {
-                  <p-button icon="pi pi-ellipsis-v" severity="secondary" [text]="true" [ariaLabel]="'Ações de ' + npc.nome"
-                    [style]="{ 'min-width': '44px', 'min-height': '44px' }" (onClick)="abrirMenu($event, npc, menu)" />
-                }
-                <p-button
-                  label="Excluir"
-                  icon="pi pi-trash"
-                  class="ml-auto"
-                  [text]="true"
-                  severity="danger"
-                  [ariaLabel]="'Excluir NPC ' + npc.nome"
-                  (onClick)="confirmarExclusao(npc)"
-                />
+                <p-button label="Ações" icon="pi pi-ellipsis-v" severity="secondary" [text]="true" class="ml-auto"
+                  [ariaLabel]="'Ações de ' + npc.nome" [style]="{ 'min-height': '44px' }"
+                  (onClick)="abrirMenu($event, npc, menu)" />
               </div>
               @if (bonus.abertas().has(npc.id)) {
                 <div [id]="'painel-bonus-' + npc.id">
@@ -402,18 +397,8 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
                       <p-button label="Continuar" icon="pi pi-pencil" [text]="true" (onClick)="continuar(npc.id)" />
                     }
                     <app-bonus-botao [ficha]="npc" [jogoId]="currentGameId()!" />
-                    <p-button label="Ver ficha" icon="pi pi-eye" [text]="true" (onClick)="verFicha(npc.id)" />
-                    @if (cena()) {
-                      <p-button icon="pi pi-ellipsis-v" [text]="true" severity="secondary"
-                        [ariaLabel]="'Ações de ' + npc.nome" (onClick)="abrirMenu($event, npc, menu)" />
-                    }
-                    <p-button
-                      icon="pi pi-trash"
-                      [text]="true"
-                      severity="danger"
-                      [ariaLabel]="'Excluir NPC ' + npc.nome"
-                      (onClick)="confirmarExclusao(npc)"
-                    />
+                    <p-button label="Ações" icon="pi pi-ellipsis-v" [text]="true" severity="secondary"
+                      [ariaLabel]="'Ações de ' + npc.nome" (onClick)="abrirMenu($event, npc, menu)" />
                   </div>
                 </td>
               </tr>
@@ -434,7 +419,7 @@ const CAMPOS_PARA_CONCLUIR = ['racaId', 'classeId', 'generoId', 'indoleId', 'pre
 
     <p-confirmDialog />
 
-    <p-menu #menu [popup]="true" appendTo="body" [model]="itensDoMenu()" />
+    <p-menu #menu [popup]="true" appendTo="body" styleClass="menu-dos-npcs" [model]="itensDoMenu()" />
     @if (gruposAbertos() && cena()) {
       <app-escolher-npcs [jogoId]="currentGameId()!" [npcs]="npcs()" [cena]="cena()!" abaInicial="GRUPOS"
         (mudou)="cena.set($event)" (fechar)="gruposAbertos.set(false)" />
@@ -929,11 +914,21 @@ export class NpcsComponent implements OnInit {
 
   protected abrirMenu(evento: Event, npc: Ficha, menu: { toggle: (e: Event) => void }): void {
     const entra = !this.emCena().has(npc.id);
-    this.itensDoMenu.set([{
-      label: entra ? 'Pôr em cena' : 'Tirar de cena',
-      icon: entra ? 'pi pi-eye' : 'pi pi-eye-slash',
-      command: () => this.porEmCena(npc.id, entra),
-    }]);
+    this.itensDoMenu.set([
+      // No rascunho, o "Continuar" da linha já leva à mesma tela
+      ...(npc.status === 'RASCUNHO'
+        ? []
+        : [{ label: 'Editar', icon: 'pi pi-pencil', command: () => this.continuar(npc.id) }]),
+      ...(this.cena()
+        ? [{
+            label: entra ? 'Pôr em cena' : 'Tirar de cena',
+            icon: entra ? 'pi pi-eye' : 'pi pi-eye-slash',
+            command: () => this.porEmCena(npc.id, entra),
+          }]
+        : []),
+      { separator: true },
+      { label: 'Excluir', icon: 'pi pi-trash', command: () => this.confirmarExclusao(npc) },
+    ]);
     menu.toggle(evento);
   }
 

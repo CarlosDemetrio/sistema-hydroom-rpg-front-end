@@ -38,6 +38,9 @@ const VAZIO: Lado = { grupoId: null, ids: [], aberto: false };
 /** O servidor não respondeu: não dá para saber se fez */
 const semResposta = (erro: HttpErrorResponse) => erro.status === 0 || erro.status >= 500;
 
+/** A frase do servidor, sem o "O lado Lado A" */
+const recusa = (erro: HttpErrorResponse): string | undefined => erro.error?.message?.replace('O lado Lado ', 'O Lado ');
+
 /** Escolha dos dois lados, prévia e "Lutar". A tela não calcula nada: mostra o que volta. */
 @Component({
   selector: 'app-novo-conflito',
@@ -128,6 +131,9 @@ const semResposta = (erro: HttpErrorResponse) => erro.status === 0 || erro.statu
       }
 
       <ng-template #footer>
+        @if (faltaNpc()) {
+          <p class="mt-0" role="status">Escolha ao menos um NPC de cada lado.</p>
+        }
         @if (falha()) {
           <p class="mt-0" role="alert" style="color: var(--app-perda)">{{ falha() }}</p>
         }
@@ -183,6 +189,7 @@ export class NovoConflitoComponent implements OnInit {
     return r && r.chave === this.chave() ? r : null;
   });
 
+  protected readonly faltaNpc = computed(() => this.npcs() !== null && this.lados().some((l) => !l.ids.length));
   protected readonly carregandoPrevia = computed(() => !!this.pedido() && !this.atual());
   protected readonly erroDaPrevia = computed(() => this.atual()?.erro ?? '');
   protected readonly faltaRegra = computed(() => this.erroDaPrevia().startsWith('Escolha de novo'));
@@ -197,7 +204,7 @@ export class NovoConflitoComponent implements OnInit {
         map((dados) => ({ chave, dados })),
         catchError((erro: HttpErrorResponse) => of({
           chave,
-          erro: semResposta(erro) ? 'Sem resposta do servidor.' : erro.error?.message ?? 'Não foi possível conferir os lados.',
+          erro: semResposta(erro) ? 'Sem resposta do servidor.' : recusa(erro) ?? 'Não foi possível conferir os lados.',
         })),
       )),
       takeUntilDestroyed(),
@@ -229,7 +236,8 @@ export class NovoConflitoComponent implements OnInit {
 
   protected escolherGrupo(i: number, grupoId: number): void {
     const grupo = this.grupos().find((g) => g.id === grupoId);
-    const existentes = new Set(this.npcs()!.map((n) => n.id));
+    // Rascunho não luta: nem marcado na lista, nem vindo do grupo
+    const existentes = new Set(this.npcs()!.filter((n) => n.status !== 'RASCUNHO').map((n) => n.id));
     this.mudar(i, {
       grupoId,
       ids: grupo ? grupo.fichaIds.filter((id) => existentes.has(id)) : this.lados()[i].ids,
@@ -292,7 +300,7 @@ export class NovoConflitoComponent implements OnInit {
           this.falha.set(SEM_RESPOSTA);
           this.semResposta.emit();
         } else {
-          this.falha.set(erro.error?.message ?? 'Não foi possível lutar.');
+          this.falha.set(recusa(erro) ?? 'Não foi possível lutar.');
         }
       },
     });
