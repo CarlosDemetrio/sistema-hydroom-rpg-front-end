@@ -27,12 +27,16 @@ export class ContagensConfig {
   private readonly valores = signal<Partial<Record<string, number>>>({});
   /** Sem valor enquanto não chegou ou se a busca falhou. */
   readonly porTela = this.valores.asReadonly();
+  private readonly cadastrados = signal<Partial<Record<string, string[]>>>({});
+  /** Nomes de bônus e atributos do jogo, para a busca. */
+  readonly nomes = this.cadastrados.asReadonly();
 
   constructor() {
     const jogo = inject(JOGO_PREPARADO, { optional: true }) ?? toObservable(this.currentGameService.currentGameId);
     jogo.pipe(
       switchMap(jogoId => {
         this.valores.set({});
+        this.cadastrados.set({});
         return jogoId === null ? EMPTY : merge(...TELAS_CONFIG.map(item => this.contar(item, jogoId)));
       }),
       takeUntilDestroyed(),
@@ -54,7 +58,8 @@ export class ContagensConfig {
   /** Falha em uma contagem só deixa aquele item sem número. */
   private contar(item: ItemConfig, jogoId: number): Observable<unknown> {
     if (!item.contar) return EMPTY;
-    return item.contar(this.api, jogoId).pipe(
+    const anotar = (nomes: string[]) => this.cadastrados.update(c => ({ ...c, [item.rota]: nomes }));
+    return item.contar(this.api, jogoId, anotar).pipe(
       map(total => this.valores.update(c => ({ ...c, [item.rota]: total }))),
       catchError(() => EMPTY),
     );
