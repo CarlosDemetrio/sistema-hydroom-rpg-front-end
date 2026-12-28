@@ -1,4 +1,4 @@
-import { requisitoPorCumprir } from '@shared/requisitos/irregular';
+import { requisitoPorCumprir, situacaoParaOMestre } from '@shared/requisitos/irregular';
 import { FichaResumo, semLimiteDePontos } from '@core/models/ficha.model';
 import { Ficha } from '@core/models/ficha.model';
 import { of } from 'rxjs';
@@ -314,7 +314,7 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
                         }
                         @if (linha.situacao?.irregular) {
                           <p-message severity="warn" icon="pi pi-exclamation-triangle">
-                            @if (requisitoPorCumprir(linha.situacao); as falta) {
+                            @if (requisitoPorCumprir(linha.situacao, isMestre()); as falta) {
                               {{ falta }}
                             } @else {
                               Saiu do perfil do personagem e impede a conclusão. Peça ao Mestre para removê-la.
@@ -385,7 +385,7 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
             }
             @if (linha.situacao?.irregular) {
               <p-message severity="warn">
-                @if (requisitoPorCumprir(linha.situacao); as falta) {
+                @if (requisitoPorCumprir(linha.situacao, isMestre()); as falta) {
                   {{ falta }}
                 } @else {
                   Saiu do perfil do personagem e impede a conclusão. Peça ao Mestre para removê-la, ou volte à raça ou
@@ -732,7 +732,8 @@ export class FichaVantagensTabComponent {
 
   protected readonly linhas = computed<Linha[]>(() => {
     const configs = new Map(this.configs().map((c) => [c.id, c]));
-    const situacoes = new Map(this.disponiveis().map((d) => [d.vantagemConfigId, d]));
+    const mestre = this.isMestre();
+    const situacoes = new Map(this.disponiveis().map((d) => [d.vantagemConfigId, mestre ? situacaoParaOMestre(d) : d]));
     // Título tem o bloco dele na aba Ficha
     const vantagens = this.compradas().filter(
       (v) => (configs.get(v.vantagemConfigId)?.tipoVantagem ?? v.tipoVantagem) !== 'TITULO',

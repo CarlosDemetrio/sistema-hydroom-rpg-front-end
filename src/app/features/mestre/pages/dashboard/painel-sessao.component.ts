@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, Input, OnChanges, SimpleChanges, computed, inject, signal } from '@angular/core';
-import { ConfirmationService, MessageService } from 'primeng/api';
+import { ConfirmationService, MessageService, ToastMessageOptions } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
@@ -149,6 +149,7 @@ export class PainelSessaoComponent implements OnChanges {
   /** Só a última leitura vale: a anterior pode chegar depois */
   private pedido = 0;
   private readonly tempo = inject(TempoRealService);
+  private aviso: ToastMessageOptions | null = null;
   /** Ligado só com o diálogo aberto */
   private canal?: Subscription;
 
@@ -284,7 +285,10 @@ export class PainelSessaoComponent implements OnChanges {
   }
 
   private avisar(data: Aviso, severity: 'success' | 'error' = 'success'): void {
+    // Ao sair, o aviso desliza para longe do mouse e o p-toast rearma o tempo, trazendo-o de volta; fixo, não rearma
+    if (this.aviso) this.aviso.sticky = true;
     this.mensagens.clear(CHAVE);
-    this.mensagens.add({ key: CHAVE, severity, life: 10_000, data });
+    this.aviso = { key: CHAVE, severity, life: 10_000, data };
+    this.mensagens.add(this.aviso);
   }
 }

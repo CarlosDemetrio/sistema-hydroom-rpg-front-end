@@ -1139,8 +1139,9 @@ export class RacasConfigComponent extends BaseConfigComponent<
 
   /** O texto se corrige no cadastro dele */
   protected editarNoCadastro(): void {
+    const busca = (this.noDetalhe()?.linhas[0] as { nome?: string } | undefined)?.nome;
     this.fecharNoDetalhe();
-    this.pedirFechar(() => void this.router.navigate(['/mestre/config', 'vantagens']));
+    this.pedirFechar(() => void this.router.navigate(['/mestre/config', 'vantagens'], { queryParams: { busca } }));
   }
 
   protected salvarPontos({ id, dto }: { id: number | null; dto: PontosDeGanho }): void {

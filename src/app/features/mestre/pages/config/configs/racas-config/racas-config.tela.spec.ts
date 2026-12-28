@@ -5,7 +5,7 @@ import { TestBed } from '@angular/core/testing';
  */
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { Select } from 'primeng/select';
@@ -443,6 +443,16 @@ describe('Raça em abas', () => {
     const mudarPara7 = () => t.comp.mudar({ ganho: { tipo: 'VANTAGEM', id: 40, nivel: 5 }, nivel: 7 });
     return { ...t, ordem, toast, mudarPara7 };
   }
+
+  it('"Editar" na vantagem tocada chega a Vantagens já buscando por ela (FE-232)', async () => {
+    const t = await comVantagemNoNivel5();
+    const navegar = vi.spyOn(t.fixture.componentRef.injector.get(Router), 'navigate').mockResolvedValue(true);
+    t.comp.noDetalhe.set({ linhas: [{ id: 8, nome: 'Visão no Escuro' }], aberto: true });
+
+    t.comp.editarNoCadastro();
+
+    expect(navegar).toHaveBeenCalledWith(['/mestre/config', 'vantagens'], { queryParams: { busca: 'Visão no Escuro' } });
+  });
 
   it('mudar o nível da vantagem da raça põe no novo antes de tirar do antigo', async () => {
     const t = await comVantagemNoNivel5();
