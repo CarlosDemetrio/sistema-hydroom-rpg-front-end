@@ -500,6 +500,7 @@ describe('Raça em abas', () => {
     comp.porNivelFilho.adicionar('PONTOS');
     comp.porNivelFilho.mudarCampo('atributo', 1);
     comp.pedirFechar();
+    expect(pergunta.mock.calls[0][0]).toMatchObject({ acceptLabel: 'Descartar', rejectLabel: 'Continuar editando' });
     pergunta.mock.calls[0][0].accept!();
     await atualizar();
 
