@@ -1074,8 +1074,9 @@ export class StepVantagensComponent implements OnInit {
   }
 
   protected origem(item: Item): string | null {
-    if (item.config.tipoVantagem === 'INSOLITUS') return 'Dado pelo Mestre';
+    // A origem de verdade primeiro: raça e classe também dão insólitas
     if (item.minha?.origem === 'SISTEMA') return quemDeu(item.id, this.doadores()) ?? ORIGENS['SISTEMA'];
+    if (item.config.tipoVantagem === 'INSOLITUS') return 'Dado pelo Mestre';
     return ORIGENS[item.minha?.origem ?? ''] ?? null;
   }
 

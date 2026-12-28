@@ -93,7 +93,7 @@ describe('StepRevisaoComponent', () => {
     const t = await criarFixture({ formPasso2: { descricao: 'Veio do norte' } });
 
     expect(t.texto()).toContain('Aragorn · Humano · Guerreiro');
-    expect(t.texto()).toContain('Masculino · Corajoso · Imponente');
+    expect(t.texto()).toContain('Masculino · Índole Corajoso · Presença Imponente');
     expect(t.texto()).toContain('Veio do norte');
   });
 
@@ -251,6 +251,24 @@ describe('StepRevisaoComponent: equipamentos', () => {
     expect(screen.getByText('Falta escolher: grupo 1 de Guerreiro.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Voltar e escolher' }));
     expect(emitido).toHaveBeenCalledOnce();
+  });
+
+  it('na edição, não cobra a escolha que só existe na criação', async () => {
+    await criarFixture({ kit: kitDeGuerreiro(), naEdicao: true });
+
+    expect(screen.queryByText('Falta escolher: grupo 1 de Guerreiro.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Voltar e escolher' })).toBeNull();
+  });
+
+  it('sem o passo Equipamentos, "Editar equipamentos" pede a Mochila', async () => {
+    const r = await criarFixture({ kit: comEscolha(), naEdicao: true });
+    const mochila = vi.fn();
+    r.fixture.componentInstance.abrirMochila.subscribe(mochila);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Editar equipamentos' }));
+
+    expect(mochila).toHaveBeenCalledOnce();
+    expect(r.emitido).not.toHaveBeenCalled();
   });
 
   it('pulado ou sem kit não mostra o bloco', async () => {
