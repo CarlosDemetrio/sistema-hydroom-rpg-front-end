@@ -185,6 +185,15 @@ describe('MesaNaFichaComponent', () => {
     expect(texto()).toBe('Mesa online aberta›');
   });
 
+  it('a chamada que o servidor diz AGORA_NAO não volta à linha depois de recarregar', async () => {
+    await mesa({ chamadas: [
+      { ...chamada('p1', 'Furtividade'), situacao: 'AGORA_NAO' },
+      { ...chamada('p2', 'Ofício'), situacao: 'ESPERANDO' },
+    ] });
+    expect(texto()).toContain('O Mestre chamou: Ofício');
+    expect(texto()).not.toContain('mais');
+  });
+
   it('recusa do servidor aparece sem sumir com a linha', async () => {
     api['entrar'] = vi.fn(() => throwError(() => ({ error: { message: 'Este personagem não está em jogo.' } })));
     await mesa({ entrei: false });

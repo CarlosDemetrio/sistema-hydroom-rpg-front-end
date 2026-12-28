@@ -89,7 +89,7 @@ export class MesaNaFichaComponent {
     return estado ? estado.aberta : !!this.store.erro();
   });
   private readonly chamadas = computed(() => (this.store.estado()?.chamadas ?? [])
-    .filter((c) => c.fichaId === this.fichaId() && !this.adiadas().has(c.id)));
+    .filter((c) => c.fichaId === this.fichaId() && c.situacao !== 'AGORA_NAO' && !this.adiadas().has(c.id)));
   protected readonly chamada = computed(() => this.chamadas()[0] ?? null);
   protected readonly outras = computed(() => Math.max(0, this.chamadas().length - 1));
 
