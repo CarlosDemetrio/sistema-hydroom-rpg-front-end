@@ -15,7 +15,7 @@ export const FABRICA_EVENT_SOURCE = new InjectionToken<(url: string) => EventSou
 });
 
 export type ParteFicha = 'ficha' | 'estado' | 'vantagens' | 'itens' | 'prospeccao' | 'anotacoes' | 'imagens';
-export type TipoDoJogo = 'fichas' | 'participantes' | 'jogo' | 'regras';
+export type TipoDoJogo = 'fichas' | 'participantes' | 'jogo' | 'regras' | 'mesa';
 
 export interface Evento {
   tipo: 'ficha' | 'pulso' | TipoDoJogo;
@@ -135,6 +135,25 @@ export class TempoRealService {
   /** Qualquer ficha do jogo mudou (painel do Mestre). */
   fichasDoJogo(jogoId: number): Observable<void> {
     return this.avisos((e) => (e.tipo === 'ficha' || e.tipo === 'fichas') && e.jogoId === jogoId);
+  }
+
+  /** A mesa online do jogo mudou. */
+  mesa(jogoId: number): Observable<void> {
+    return this.avisos((e) => e.tipo === 'mesa' && e.jogoId === jogoId);
+  }
+
+  /** O jogo de cada aviso de mesa. Não reage à volta do canal: aí as regras já são relidas. */
+  mesas(): Observable<number> {
+    return this.eventos.pipe(
+      filter((e): e is Evento => e !== 'tudo' && e.tipo === 'mesa' && e.jogoId !== undefined),
+      map((e) => e.jogoId!),
+      agrupar<number>(),
+    );
+  }
+
+  /** O canal voltou depois de um intervalo: o que chegar agora pode ser antigo. */
+  voltas(): Observable<void> {
+    return this.eventos.pipe(filter((e) => e === 'tudo'), map(() => undefined));
   }
 
   /** Versão nova das regras de um jogo; 'tudo' ao reconectar. */

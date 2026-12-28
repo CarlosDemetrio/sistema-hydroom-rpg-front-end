@@ -42,6 +42,7 @@ const DESLIGADA: Record<Parte, string> = {
   PROSPECCAO: 'desligados', APTIDOES: 'desligadas', HABILIDADES: 'desligadas',
   PESO_CARGA: 'desligados', DURABILIDADE: 'desligado', ROLAR_DADOS: 'desligado', RENASCIMENTO: 'desligados',
   DADO_TESTE: 'desligado', COMPANHEIROS: 'desligados', INFLUENCIA: 'desligada', BADALARES: 'desligados',
+  MESA_ONLINE: 'desligada',
   CONFLITO: 'desligados',
 };
 

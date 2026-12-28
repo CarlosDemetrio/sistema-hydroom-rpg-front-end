@@ -18,17 +18,19 @@ describe('PartesJogoService', () => {
   const jogoAtual = signal<number | null>(1);
   let http: HttpTestingController;
   let avisos: Subject<Evento | 'tudo'>;
+  let mesas: Subject<number>;
 
   function servico(): PartesJogoService {
     TestBed.resetTestingModule();
     avisos = new Subject();
+    mesas = new Subject();
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: AuthService, useValue: { currentUser: usuario, saiu } },
         { provide: CurrentGameService, useValue: { currentGameId: jogoAtual } },
-        { provide: TempoRealService, useValue: { versoesDasRegras: () => avisos } },
+        { provide: TempoRealService, useValue: { versoesDasRegras: () => avisos, mesas: () => mesas } },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -221,5 +223,58 @@ describe('PartesJogoService', () => {
     ler(partes, { dadoTeste: 8 });
     // Outra visita: vale o que ficou no aparelho
     expect(servico().dadoDosTestes(1)).toBe(8);
+  });
+
+  it('(FE-217A) a mesa online só vale ligada quando o servidor diz', () => {
+    const partes = servico();
+    expect(partes.ligada('MESA_ONLINE', 1)).toBe(false);
+    ler(partes, {});
+    expect(partes.ligada('MESA_ONLINE', 1)).toBe(false);
+    ler(partes, { partes: { MESA_ONLINE: true } });
+    expect(partes.ligada('MESA_ONLINE', 1)).toBe(true);
+    expect(servico().ligada('MESA_ONLINE', 1)).toBe(true);
+  });
+
+  it('(FE-217A) regras sem `mesaAberta` não apagam a dica, e a dica não vai ao aparelho', () => {
+    const partes = servico();
+    ler(partes, { partes: { MESA_ONLINE: true }, mesaAberta: true });
+    expect(partes.mesaAberta(1)).toBe(true);
+    expect(localStorage.getItem('regras:1')).not.toContain('mesaAberta');
+    expect(servico().mesaAberta(1)).toBe(false);
+
+    const outra = servico();
+    ler(outra, { partes: { MESA_ONLINE: true }, mesaAberta: true });
+    outra.aplicar(1, { partes: { MESA_ONLINE: true } });
+    expect(outra.mesaAberta(1)).toBe(true);
+    ler(outra, { partes: { MESA_ONLINE: true }, mesaAberta: false });
+    expect(outra.mesaAberta(1)).toBe(false);
+  });
+
+  it('(FE-217A) o aviso `mesa` abre a dica; com a parte desligada, não abre nada', () => {
+    const partes = servico();
+    ler(partes, { partes: {} });
+    mesas.next(1);
+    partes.mesaMudou(1, true);
+    expect(partes.mesaAberta(1)).toBe(false);
+    partes.mesaMudou(1, false);
+
+    ler(partes, { partes: { MESA_ONLINE: true } });
+    expect(partes.mesaAberta(1)).toBe(false);
+    mesas.next(1);
+    expect(partes.mesaAberta(1)).toBe(true);
+    partes.mesaMudou(1, false);
+    expect(partes.mesaAberta(1)).toBe(false);
+  });
+
+  it('(FE-217A) sair da conta apaga a dica', () => {
+    const partes = servico();
+    ler(partes, { partes: { MESA_ONLINE: true }, mesaAberta: true });
+    TestBed.tick();
+
+    saiu.set(true);
+    TestBed.tick();
+    saiu.set(false);
+    ler(partes, { partes: { MESA_ONLINE: true } });
+    expect(partes.mesaAberta(1)).toBe(false);
   });
 });

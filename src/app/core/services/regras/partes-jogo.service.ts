@@ -47,6 +47,8 @@ export interface RegrasDoJogo {
   renascidoCumpreNivelDoItem?: boolean;
   /** Quem põe a habilidade na ficha; servidor antigo não manda */
   entregaHabilidade?: EntregaHabilidade;
+  /** Dica de mesa online aberta; só a leitura das regras traz, o pacote não */
+  mesaAberta?: boolean;
 }
 
 export interface EfeitoParte {
@@ -67,6 +69,7 @@ interface Guardado {
   /** Ao contrário das outras, só está ligada se o servidor disser */
   influencia?: boolean;
   badalares?: boolean;
+  mesaOnline?: boolean;
 }
 
 const PREFIXO = 'regras:';
@@ -81,6 +84,8 @@ export class PartesJogoService {
   private readonly injector = inject(Injector);
 
   private readonly lidas = signal<Record<number, Guardado>>({});
+  /** Mesas online abertas. Só na memória: no aparelho ficaria velha */
+  private readonly abertas = signal<Record<number, boolean>>({});
   /** Leitura em voo por pessoa e jogo: a ficha e a Sessão pedem juntas */
   private readonly noAr = new Map<string, Observable<void>>();
 
@@ -90,8 +95,13 @@ export class PartesJogoService {
       this.auth.saiu?.();
       untracked(() => this.conferirDono());
     });
+    const tempo = inject(TempoRealService);
+    // Aviso da mesa: abre a dica; quem lê a mesa confirma ou fecha
+    tempo.mesas?.().subscribe((jogoId) => {
+      if (this.ligada('MESA_ONLINE', jogoId)) this.mesaMudou(jogoId, true);
+    });
     // O Mestre mudou as regras: menu, ficha e criação acompanham sem navegar
-    inject(TempoRealService).versoesDasRegras().subscribe((evento) => {
+    tempo.versoesDasRegras().subscribe((evento) => {
       if (evento === 'tudo') this.relerLidas();
       else if (evento.jogoId !== undefined && this.guardada(evento.jogoId)) this.reler(evento.jogoId);
     });
@@ -101,7 +111,19 @@ export class PartesJogoService {
     if (parte === 'INFLUENCIA') return this.doJogo(jogoId).influencia === true;
     // Opcional: só vale ligada quando o servidor disse que está
     if (parte === 'BADALARES') return this.doJogo(jogoId).badalares === true;
+    if (parte === 'MESA_ONLINE') return this.doJogo(jogoId).mesaOnline === true;
     return !this.doJogo(jogoId).desligadas.includes(parte);
+  }
+
+  /** Dica das regras e do canal. Quem confirma é a leitura da mesa. */
+  mesaAberta(jogoId: number): boolean {
+    return this.ligada('MESA_ONLINE', jogoId) && this.abertas()[jogoId] === true;
+  }
+
+  mesaMudou(jogoId: number, aberta: boolean): void {
+    // untracked: quem chama pode estar dentro de um effect
+    if (untracked(this.abertas)[jogoId] === aberta) return;
+    this.abertas.update((antes) => ({ ...antes, [jogoId]: aberta }));
   }
 
   /** Já houve resposta deste jogo, agora ou em outra visita */
@@ -249,8 +271,11 @@ export class PartesJogoService {
       limite: r.limiteCompanheiros ?? undefined,
       influencia: r.partes?.INFLUENCIA === true ? true : undefined,
       badalares: r.partes?.BADALARES === true ? true : undefined,
+      mesaOnline: r.partes?.MESA_ONLINE === true ? true : undefined,
     };
     this.lidas.update((antes) => ({ ...antes, [jogoId]: guardado }));
+    // Sem o campo (pacote de regras, servidor antigo), a dica fica como está
+    if (typeof r.mesaAberta === 'boolean') this.mesaMudou(jogoId, r.mesaAberta);
     try {
       localStorage.setItem(PREFIXO + jogoId, JSON.stringify(guardado));
     } catch {
@@ -277,6 +302,7 @@ export class PartesJogoService {
 
   private apagar(): void {
     this.lidas.set({});
+    this.abertas.set({});
     try {
       Object.keys(localStorage)
         .filter((chave) => chave.startsWith(PREFIXO))
