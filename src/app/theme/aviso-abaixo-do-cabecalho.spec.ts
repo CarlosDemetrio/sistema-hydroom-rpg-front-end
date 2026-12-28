@@ -43,6 +43,13 @@ describe('Aviso abaixo do cabeçalho', () => {
     expect(aviso.at(-1)).toEqual({ media: '(pointer: coarse)', texto: expect.stringContaining('pointer-events: none') });
   });
 
+  it('no toque, todo botão dentro do aviso responde, e o resto deixa o toque passar', () => {
+    const toque = '(pointer: coarse)';
+    const botao = naMedia('.p-toast button').find((r) => r.media === toque);
+    expect(botao?.texto).toContain('pointer-events: auto');
+    expect(naMedia('.p-toast-message').at(-1)?.texto).toContain('pointer-events: none');
+  });
+
   it('com "Sair" e "Salvar" no topo, o aviso fica à esquerda deles', () => {
     const [regra] = naMedia('body:has(.salvar-no-topo) .p-toast.p-toast-top-right');
     expect(regra.media).toBe('(min-width: 768px)');

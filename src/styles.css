@@ -598,13 +598,13 @@ app-indisponivel > div {
 
 @media (pointer: coarse) {
   /* O toque no aviso contava como "mouse em cima" e parava o tempo dele. Agora ele passa para
-     a tela de baixo; só o X responde. */
+     a tela de baixo; só os botões dele respondem. */
   .p-toast,
   .p-toast-message {
     pointer-events: none;
   }
 
-  .p-toast .p-toast-close-button {
+  .p-toast button {
     pointer-events: auto;
   }
 }

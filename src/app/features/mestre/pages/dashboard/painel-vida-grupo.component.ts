@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, output, signal } from '@angular/core';
-import { MessageService } from 'primeng/api';
+import { MessageService, ToastMessageOptions } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { InputTextModule } from 'primeng/inputtext';
 import { ToastModule } from 'primeng/toast';
@@ -109,6 +109,7 @@ export class PainelVidaGrupoComponent {
   /** O toque em curso: um id fixo por ficha até a janela fechar */
   private acoes = new Map<number, AcaoSessao>();
   private envio: Envio | null = null;
+  private aviso: ToastMessageOptions | null = null;
   private abertura = 0;
 
   abrir(alvos: Alvo[]): void {
@@ -174,8 +175,15 @@ export class PainelVidaGrupoComponent {
 
   private avisar(envio: Envio): void {
     this.avisoDoDesfazer.set('');
+    this.tirarAviso();
+    this.aviso = { key: CHAVE, severity: 'success', summary: `${envio.texto} em ${envio.entraram.length}`, life: 10_000 };
+    this.mensagens.add(this.aviso);
+  }
+
+  /** Ao sair, o aviso desliza para longe do mouse e o p-toast rearma o tempo, trazendo-o de volta; fixo, não rearma. */
+  private tirarAviso(): void {
+    if (this.aviso) this.aviso.sticky = true;
     this.mensagens.clear(CHAVE);
-    this.mensagens.add({ key: CHAVE, severity: 'success', summary: `${envio.texto} em ${envio.entraram.length}`, life: 10_000 });
   }
 
   async desfazer(): Promise<void> {
@@ -201,6 +209,6 @@ export class PainelVidaGrupoComponent {
     envio.entraram = sobraram;
     this.desfazendo.set(false);
     this.avisoDoDesfazer.set(motivos.join(' '));
-    if (!sobraram.length) this.mensagens.clear(CHAVE);
+    if (!sobraram.length) this.tirarAviso();
   }
 }
