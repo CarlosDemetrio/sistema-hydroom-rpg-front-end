@@ -69,7 +69,11 @@ export class LinhaDaJogadaComponent {
     const j = this.aVista();
     if (!j || this.rolando()) return null;
     const dados = j.dados
-      .map((d) => `d${d.faces} ${d.valor}${d.nome ? ` (${d.nome})` : ''}`)
+      .map((d) => {
+        // Dado batizado com o próprio tipo ("d10") não repete o nome
+        const nome = d.nome && d.nome.trim().toLowerCase() !== `d${d.faces}` ? ` (${d.nome})` : '';
+        return `d${d.faces} ${d.valor}${nome}`;
+      })
       .join(' + ');
     const somas = [j.bonus, j.ajuste]
       .filter((n) => n !== 0)

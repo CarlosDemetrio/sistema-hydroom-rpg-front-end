@@ -162,7 +162,7 @@ describe('InfluenciaComponent', () => {
     await t.clicar('Cancelar');
     expect(t.texto()).toContain('Descartar o que mudou?');
 
-    await t.clicar('Continuar');
+    await t.clicar('Continuar editando');
     expect((screen.getByRole('checkbox', { name: /Birra/ }) as HTMLInputElement).checked).toBe(true);
   });
 

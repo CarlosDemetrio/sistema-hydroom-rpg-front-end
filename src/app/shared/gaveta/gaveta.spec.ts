@@ -103,6 +103,54 @@ describe('GAVETA', () => {
     expect(travada()).toBe(true);
   });
 
+  describe('máscara cuja animação não avisa que acabou', () => {
+    /** O jsdom não tem `getAnimations`: aqui ela responde o que o navegador diria da saída da máscara. */
+    function animacoes(daSaida: Partial<Animation>[]) {
+      Element.prototype.getAnimations = function (this: Element) {
+        return (this.classList.contains('p-overlay-mask-leave-active') ? daSaida : []) as Animation[];
+      };
+    }
+    afterEach(() => delete (Element.prototype as Partial<Element>).getAnimations);
+
+    it.each([
+      ['sem animação', []],
+      ['animação já terminada', [{ finished: Promise.resolve() as never }]],
+      ['animação interrompida', [{ get finished() { return Promise.reject(new Error('interrompida')) as never; } }]],
+    ])('%s: a tela volta a responder', async (_, daSaida) => {
+      const { tela } = await abrir();
+      animacoes(daSaida);
+
+      tela.aberta.set(false);
+
+      await vi.waitFor(() => expect(mascaras()).toBe(0));
+      expect(travada()).toBe(false);
+    });
+
+    it('com a animação correndo, a máscara fica até o fim dela', async () => {
+      const { tela } = await abrir();
+      let acabar = () => undefined as void;
+      animacoes([{ finished: new Promise<void>((r) => (acabar = r)) as never }]);
+
+      tela.aberta.set(false);
+      await vi.waitFor(() => expect(document.querySelector('.p-overlay-mask-leave-active')).toBeTruthy());
+      await new Promise((r) => setTimeout(r, 30));
+      expect(mascaras()).toBe(1);
+
+      acabar();
+      await vi.waitFor(() => expect(mascaras()).toBe(0));
+    });
+
+    it('fechada pelo X, também sai', async () => {
+      const { tela } = await abrir();
+      animacoes([]);
+
+      document.querySelector<HTMLElement>('.p-drawer-close-button button, button.p-drawer-close-button')!.click();
+
+      expect(tela.aberta()).toBe(false);
+      await vi.waitFor(() => expect(mascaras()).toBe(0));
+    });
+  });
+
   describe('teclado', () => {
     const el = (id: string) => document.getElementById(id) as HTMLElement;
     const gaveta = () => document.querySelector('.p-drawer');

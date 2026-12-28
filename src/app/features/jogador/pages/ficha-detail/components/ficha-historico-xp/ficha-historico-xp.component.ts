@@ -411,7 +411,7 @@ export class FichaHistoricoXpComponent {
         ? 'A correção ainda pode ser gravada. Se sair e o envio falhar, o texto se perde.'
         : 'O que você escreveu ainda não foi salvo.',
       acceptButtonProps: { label: gravando ? 'Sair' : 'Descartar' },
-      rejectButtonProps: { label: gravando ? 'Esperar' : 'Continuar escrevendo', severity: 'secondary', outlined: true },
+      rejectButtonProps: { label: gravando ? 'Esperar' : 'Continuar editando', severity: 'secondary', outlined: true },
       accept: () => this.descartar(),
     });
   }

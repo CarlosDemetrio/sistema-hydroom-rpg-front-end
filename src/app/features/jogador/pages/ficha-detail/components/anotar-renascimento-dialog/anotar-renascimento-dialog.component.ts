@@ -274,7 +274,7 @@ export class AnotarRenascimentoDialogComponent implements OnInit {
       header: 'Descartar as mudanças?',
       message: 'O que você mudou e não salvou será perdido.',
       acceptLabel: 'Descartar',
-      rejectLabel: 'Continuar',
+      rejectLabel: 'Continuar editando',
       rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
       accept: () => this.fechado.emit(),
       reject: () => this.aberto.set(true),

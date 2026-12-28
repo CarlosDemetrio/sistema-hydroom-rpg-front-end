@@ -200,7 +200,7 @@ export class LancamentoDialogComponent {
       header: 'Descartar o que mudou?',
       message: 'O que você marcou e não salvou será perdido.',
       acceptLabel: 'Descartar',
-      rejectLabel: 'Continuar',
+      rejectLabel: 'Continuar editando',
       rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
       accept: () => this.fechou.emit(),
       reject: () => this.aberto.set(true),

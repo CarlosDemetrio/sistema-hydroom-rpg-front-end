@@ -647,8 +647,8 @@ export class ClassesConfigComponent extends BaseConfigComponent<
     this.confirmationService.confirm({
       ...avisoAoFechar(pendentes),
       icon: 'pi pi-exclamation-triangle',
-      acceptLabel: 'Fechar e descartar',
-      rejectLabel: 'Voltar',
+      acceptLabel: 'Descartar',
+      rejectLabel: 'Continuar editando',
       acceptButtonProps: { severity: 'danger' },
       rejectButtonProps: { severity: 'secondary', outlined: true },
       accept: fechar,

@@ -440,7 +440,7 @@ export class RenascerDialogComponent implements OnDestroy {
       header: 'Descartar as mudanças?',
       message: 'O que você digitou e não confirmou será perdido.',
       acceptLabel: 'Descartar',
-      rejectLabel: 'Continuar',
+      rejectLabel: 'Continuar editando',
       rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
       accept: () => this.fechado.emit(),
       reject: () => this.aberto.set(true),

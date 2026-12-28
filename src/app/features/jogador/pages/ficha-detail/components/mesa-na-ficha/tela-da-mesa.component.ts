@@ -71,10 +71,12 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
                       <span class="block text-sm text-color-secondary">ajuste {{ sinal(c.ajuste) }}</span>
                     }
                   </span>
-                  <!-- o da primeira é o principal, no rodapé -->
-                  @if (!$first) {
+                  <!-- o da primeira sem resposta é o principal, no rodapé; a deixada para depois diz o que rola -->
+                  @if (c !== principal()) {
                     <button pButton type="button" severity="secondary" [outlined]="true"
-                      [attr.aria-label]="'Rolar ' + c.titulo" (click)="rolar.emit(c)">Rolar</button>
+                      [attr.aria-label]="'Rolar ' + c.titulo" (click)="rolar.emit(c)">
+                      {{ adiada(c) ? 'Rolar ' + c.titulo : 'Rolar' }}
+                    </button>
                   }
                 </li>
               }
@@ -113,7 +115,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
             @if (recusa(); as texto) {
               <p class="m-0 text-sm" role="alert">{{ texto }}</p>
             }
-            @if (chamadas()[0]; as c) {
+            @if (principal(); as c) {
               <button pButton type="button" class="w-full justify-content-center" (click)="rolar.emit(c)">
                 Rolar {{ c.titulo }}
               </button>
@@ -136,6 +138,8 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 export class TelaDaMesaComponent {
   readonly jogoId = input.required<number>();
   readonly fichaId = input.required<number>();
+  /** "Agora não" desta visita, para valer antes de a mesa ser relida */
+  readonly adiadas = input<ReadonlySet<string>>(new Set());
   readonly fechar = output<void>();
   /** Quem abre a janela de rolar é a linha da ficha; nulo é rolagem sem chamada */
   readonly rolar = output<Chamada | null>();
@@ -148,7 +152,13 @@ export class TelaDaMesaComponent {
   protected readonly recusa = signal<string | null>(null);
   protected readonly chamadas = computed(() =>
     (this.store.estado()?.chamadas ?? []).filter((c) => c.fichaId === this.fichaId()));
+  /** A primeira ainda sem resposta */
+  protected readonly principal = computed(() => this.chamadas().find((c) => !this.adiada(c)) ?? null);
   protected readonly itens: MenuItem[] = [{ label: 'Sair da mesa', icon: 'pi pi-sign-out', command: () => this.sair() }];
+
+  protected adiada(c: Chamada): boolean {
+    return c.situacao === 'AGORA_NAO' || this.adiadas().has(c.id);
+  }
 
   protected queroRolar(quer: boolean): void {
     this.pedir(this.api.queroRolar(this.jogoId(), quer), () => this.store.reler());

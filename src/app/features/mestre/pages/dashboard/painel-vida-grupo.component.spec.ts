@@ -72,6 +72,20 @@ describe('PainelVidaGrupoComponent', () => {
     expect(t.agir.mock.calls[0]).toEqual([1, expect.objectContaining({ tipo: 'DESFAZER', alvo: feito })]);
   });
 
+  it('desfeito, o aviso sai e o "mouse saiu" do p-toast não o traz de volta', async () => {
+    const t = montar();
+    await t.comp.aplicar(-1);
+    const aviso = t.mensagens.add.mock.calls[0][0];
+    expect(aviso.sticky).toBeFalsy();
+    expect(aviso.life).toBe(10_000);
+    let fixoAoTirar: boolean | undefined;
+    t.mensagens.clear.mockImplementation(() => (fixoAoTirar = aviso.sticky));
+
+    await t.comp.desfazer();
+
+    expect(fixoAoTirar).toBe(true);
+  });
+
   it('fora de 1 a 100000 não envia', async () => {
     const t = montar();
     t.comp.texto.set('100001');

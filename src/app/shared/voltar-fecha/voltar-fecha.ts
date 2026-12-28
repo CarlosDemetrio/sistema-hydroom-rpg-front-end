@@ -1,4 +1,5 @@
 import { DOCUMENT, Directive, DoCheck, ElementRef, OnDestroy, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MenuItem } from 'primeng/api';
 import { AutoComplete } from 'primeng/autocomplete';
 import { ColorPicker } from 'primeng/colorpicker';
@@ -9,6 +10,7 @@ import { Menu } from 'primeng/menu';
 import { MultiSelect } from 'primeng/multiselect';
 import { Popover } from 'primeng/popover';
 import { Select } from 'primeng/select';
+import { fromEvent } from 'rxjs';
 import { Sobreposicao, VoltarFechaService } from './voltar-fecha.service';
 
 /** Liga o "voltar" do celular a uma sobreposição do PrimeNG. */
@@ -40,6 +42,22 @@ abstract class VoltarFecha implements DoCheck, OnDestroy, Sobreposicao {
 })
 export class VoltarFechaDialogo extends VoltarFecha {
   private readonly dialogo = inject(Dialog, { self: true });
+  private readonly documento = inject(DOCUMENT);
+
+  constructor() {
+    super();
+    // A aba do PrimeNG segura todas as teclas, e a janela abre com o foco na primeira: o Esc é
+    // refeito no documento, onde só a janela de cima o atende, e pergunta como sempre
+    fromEvent<KeyboardEvent>(this.documento, 'keydown', { capture: true })
+      .pipe(takeUntilDestroyed())
+      .subscribe((evento) => {
+        const alvo = evento.target;
+        if (evento.key !== 'Escape' || !(alvo instanceof Element) || !alvo.closest('.p-tab')) return;
+        if (!this.dialogo.container()?.contains(alvo)) return;
+        evento.stopImmediatePropagation();
+        this.documento.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', cancelable: true }));
+      });
+  }
 
   aberta(): boolean {
     return !!this.dialogo.visible;
@@ -64,6 +82,22 @@ export class VoltarFechaDialogo extends VoltarFecha {
 export class VoltarFechaGaveta extends VoltarFecha {
   private readonly documento = inject(DOCUMENT);
   private readonly gaveta = inject(Drawer, { self: true });
+
+  constructor() {
+    super();
+    const gaveta = this.gaveta;
+    const esmaecer = gaveta.disableModality.bind(gaveta);
+    // O PrimeNG só tira o fundo no `animationend`. Animação desligada, de duração zero ou
+    // interrompida não avisa, e o fundo, já transparente, ficava segurando todo toque na tela
+    gaveta.disableModality = () => {
+      esmaecer();
+      const fundo = gaveta.mask as HTMLElement | null | undefined;
+      if (!fundo?.getAnimations) return;
+      void Promise.allSettled(fundo.getAnimations().map((animacao) => animacao.finished)).then(() => {
+        if (gaveta.mask === fundo && !gaveta.visible) gaveta.destroyModal();
+      });
+    };
+  }
 
   aberta(): boolean {
     return !!this.gaveta.visible;

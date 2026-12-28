@@ -2156,7 +2156,7 @@ export class DashboardMestreComponent {
       header: 'Descartar o motivo?',
       message: 'O que você escreveu ainda não foi salvo.',
       acceptButtonProps: { label: 'Descartar' },
-      rejectButtonProps: { label: 'Continuar escrevendo', severity: 'secondary', outlined: true },
+      rejectButtonProps: { label: 'Continuar editando', severity: 'secondary', outlined: true },
       accept: () => this.dialogoAberto.set(false),
     });
   }

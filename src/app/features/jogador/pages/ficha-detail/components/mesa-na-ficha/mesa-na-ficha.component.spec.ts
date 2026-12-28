@@ -33,6 +33,7 @@ class TelaFalsa {
   static aberta: TelaFalsa;
   @Input() jogoId = 0;
   @Input() fichaId = 0;
+  @Input() adiadas: ReadonlySet<string> = new Set();
   @Output() fechar = new EventEmitter<void>();
   @Output() rolar = new EventEmitter<Chamada | null>();
   constructor() {
@@ -183,6 +184,14 @@ describe('MesaNaFichaComponent', () => {
     expect(texto()).toContain('O Mestre chamou: Ofício');
     await tocar('Agora não');
     expect(texto()).toBe('Mesa online aberta›');
+  });
+
+  it('a tela da mesa sabe o que ficou para depois', async () => {
+    await mesa({ chamadas: [chamada('p1', 'Furtividade')] });
+    await tocar('Agora não');
+    el.querySelector<HTMLButtonElement>('.linha button')!.click();
+    await atualizar();
+    expect([...TelaFalsa.aberta.adiadas]).toEqual(['p1']);
   });
 
   it('a chamada que o servidor diz AGORA_NAO não volta à linha depois de recarregar', async () => {

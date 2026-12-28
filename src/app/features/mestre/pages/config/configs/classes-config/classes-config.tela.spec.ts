@@ -692,6 +692,7 @@ describe('Classe em abas', () => {
     t.comp.pedirFechar();
 
     expect(pergunta.mock.calls[0][0].message).toContain('Por nível');
+    expect(pergunta.mock.calls[0][0]).toMatchObject({ acceptLabel: 'Descartar', rejectLabel: 'Continuar editando' });
   });
 
   it('o nome da vantagem abre o detalhe dela', async () => {

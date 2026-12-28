@@ -131,7 +131,7 @@ export class RegrasInfluenciaDialogComponent {
       header: 'Descartar o que mudou?',
       message: 'O que você mudou e não salvou será perdido.',
       acceptLabel: 'Descartar',
-      rejectLabel: 'Continuar',
+      rejectLabel: 'Continuar editando',
       rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
       accept: () => this.fechou.emit(),
       reject: () => this.aberto.set(true),

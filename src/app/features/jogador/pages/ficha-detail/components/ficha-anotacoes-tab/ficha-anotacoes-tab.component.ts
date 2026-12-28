@@ -668,7 +668,7 @@ export class FichaAnotacoesTabComponent {
       this.fecharDialog();
       return;
     }
-    this.confirmar('Descartar anotação', 'Descartar o que você escreveu?', 'Descartar', () => this.fecharDialog(), 'Continuar escrevendo');
+    this.confirmar('Descartar anotação', 'Descartar o que você escreveu?', 'Descartar', () => this.fecharDialog(), 'Continuar editando');
   }
 
   /** Para a rota: sair com texto não salvo pergunta antes */
@@ -699,7 +699,7 @@ export class FichaAnotacoesTabComponent {
           this.fecharDialog();
           responder(true);
         },
-        enviando ? 'Esperar' : 'Continuar escrevendo',
+        enviando ? 'Esperar' : 'Continuar editando',
         () => responder(false),
       );
     });

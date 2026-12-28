@@ -60,7 +60,8 @@ import { TelaDaMesaComponent } from './tela-da-mesa.component';
     }
 
     @if (tela()) {
-      <app-tela-da-mesa [jogoId]="jogoId()" [fichaId]="fichaId()" (rolar)="rolar($event)" (fechar)="tela.set(false)" />
+      <app-tela-da-mesa [jogoId]="jogoId()" [fichaId]="fichaId()" [adiadas]="adiadas()" (rolar)="rolar($event)"
+        (fechar)="tela.set(false)" />
     }
     @if (janela(); as j) {
       <app-rolar-na-mesa [jogoId]="jogoId()" [fichaId]="fichaId()" [resumo]="resumo()" [chamada]="j.chamada"
@@ -84,7 +85,7 @@ export class MesaNaFichaComponent {
     { source: this.fichaId, computation: () => null });
   protected readonly recusa = signal<string | null>(null);
   /** O que o jogador deixou para depois: sai da linha, continua dentro da mesa */
-  private readonly adiadas = signal<ReadonlySet<string>>(new Set());
+  protected readonly adiadas = signal<ReadonlySet<string>>(new Set());
 
   protected readonly visivel = computed(() => {
     const estado = this.store.estado();
