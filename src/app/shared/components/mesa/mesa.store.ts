@@ -86,6 +86,11 @@ export class MesaStore {
     });
   }
 
+  /** A resposta de quem rolou: entra na lista sem esperar o aviso */
+  receber(jogada: Jogada): void {
+    this._jogadas.set(juntar(this._jogadas(), [jogada]));
+  }
+
   verMais(): void {
     const jogoId = this.jogoId;
     const ultima = this._jogadas().at(-1);

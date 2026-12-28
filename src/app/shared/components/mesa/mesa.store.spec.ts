@@ -150,6 +150,16 @@ describe('MesaStore', () => {
     expect(ids()).toEqual(['a']);
   });
 
+  it('(FE-217B) a jogada de quem rolou entra na lista na hora, sem repetir na releitura', () => {
+    store.ligar(1);
+    ultimo().next(aberta([jogada('a', 1)]));
+    store.receber(jogada('b', 2));
+    expect(ids()).toEqual(['b', 'a']);
+    avisos.next();
+    ultimo().next(aberta([jogada('b', 2), jogada('a', 1)]));
+    expect(ids()).toEqual(['b', 'a']);
+  });
+
   it('erro na leitura mostra o texto do servidor e mantém o que havia', () => {
     store.ligar(1);
     ultimo().next(aberta([jogada('a', 1)]));
