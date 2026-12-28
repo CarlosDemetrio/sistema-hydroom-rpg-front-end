@@ -41,7 +41,7 @@ describe('ChamarNaMesaComponent', () => {
     fixture.detectChanges();
   }
 
-  async function abrir(marcados: number[] = [2], querRolar: number[] = []) {
+  async function abrir(marcados: number[] = [2], querRolar: number[] = [], personagens: object[] = PERSONAGENS) {
     reler = vi.fn<() => void>();
     TestBed.configureTestingModule({
       providers: [
@@ -58,7 +58,7 @@ describe('ChamarNaMesaComponent', () => {
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(ChamarNaMesaComponent);
     por(fixture.componentInstance, 'jogoId', 1);
-    por(fixture.componentInstance, 'personagens', PERSONAGENS);
+    por(fixture.componentInstance, 'personagens', personagens);
     por(fixture.componentInstance, 'marcados', marcados);
     por(fixture.componentInstance, 'querRolar', querRolar);
     fechou = vi.fn<() => void>();
@@ -171,5 +171,18 @@ describe('ChamarNaMesaComponent', () => {
     await tocar('Chamar Bia');
     expect(http.expectOne(CHAMAR).request.body.chave).not.toBe(primeiro.request.body.chave);
     expect(fechou).not.toHaveBeenCalled();
+  });
+
+  it('(FE-226) conta banida não aparece, não vem marcada do Painel nem entra em Todos', async () => {
+    await abrir([2, 4], [], [...PERSONAGENS.filter((p) => p.id !== 4), { id: 4, nome: 'Rui', contaBanida: true }]);
+
+    expect(Array.from(el.querySelectorAll('[data-pessoa]')).map((p) => limpo(p.textContent))).toEqual(['Bia', 'Duda', 'Lia']);
+    expect(el.textContent).toContain('Chamar Duda');
+
+    const todos = el.querySelector<HTMLInputElement>('label.pessoa input')!;
+    todos.click();
+    await atualizar();
+    await lerResumos();
+    expect(el.textContent).toContain('Chamar 3');
   });
 });

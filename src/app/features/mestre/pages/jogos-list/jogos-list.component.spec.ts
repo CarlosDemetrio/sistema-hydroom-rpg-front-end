@@ -286,4 +286,14 @@ describe('JogosListComponent', () => {
     expect(screen.queryByRole('button', { name: 'Importar neste jogo' })).toBeNull();
     expect(api.importarConfig).not.toHaveBeenCalled();
   });
+
+  it('(FE-226) o menu tem as mesmas ações de dentro do jogo, e duplicar abre a cópia lá', async () => {
+    const { navigate } = await renderizar();
+    fireEvent.click(screen.getByRole('button', { name: 'Ações de Klayrah' }));
+    await screen.findByText('Editar');
+    expect([...document.querySelectorAll('.p-menu-item-label')].map((i) => i.textContent!.trim()))
+      .toEqual(['Editar', 'Duplicar jogo', 'Exportar configurações', 'Importar configurações', 'Excluir']);
+    fireEvent.click(screen.getByText('Duplicar jogo'));
+    expect(navigate).toHaveBeenCalledWith(['/mestre/jogos', 1], { queryParams: { duplicar: 1 } });
+  });
 });

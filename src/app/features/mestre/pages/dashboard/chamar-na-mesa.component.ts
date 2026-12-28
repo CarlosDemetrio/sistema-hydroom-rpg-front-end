@@ -26,6 +26,7 @@ export interface PersonagemDaMesa {
   nome: string;
   isNpc?: boolean;
   donoFichaId?: number | null;
+  contaBanida?: boolean;
 }
 
 const AJUSTE_MAXIMO = 99;
@@ -131,10 +132,10 @@ export class ChamarNaMesaComponent implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   protected readonly sinal = comSinal;
 
-  /** De jogador, sem NPC nem companheiro; quem pediu vem primeiro */
+  /** De jogador, sem NPC, companheiro nem conta banida (o servidor recusaria a chamada inteira); quem pediu vem primeiro */
   protected readonly lista = computed(() => {
     const pediu = (p: PersonagemDaMesa) => Number(this.querRolar().includes(p.id));
-    return this.personagens().filter((p) => !p.isNpc && p.donoFichaId == null).sort((a, b) => pediu(b) - pediu(a));
+    return this.personagens().filter((p) => !p.isNpc && p.donoFichaId == null && !p.contaBanida).sort((a, b) => pediu(b) - pediu(a));
   });
   protected readonly escolhidos = signal<ReadonlySet<number>>(new Set());
   private readonly naOrdem = computed(() => this.lista().filter((p) => this.escolhidos().has(p.id)));

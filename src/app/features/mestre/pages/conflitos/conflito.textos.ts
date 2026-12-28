@@ -12,7 +12,9 @@ export const rodadas = (n: number) => plural(n, 'rodada', 'rodadas');
 
 export function quemVenceu(c: ItemConflito): string {
   if (c.vencedor === 'EMPATE') return 'Empate';
-  return `${c.vencedor === 'A' ? c.nomeA : c.nomeB} venceram`;
+  const nome = c.vencedor === 'A' ? c.nomeA : c.nomeB;
+  // Sem grupo o lado se chama "Lado A": um só. Nome de grupo ("Goblins") continua no plural
+  return `${nome} ${/^Lado [AB]$/.test(nome) ? 'venceu' : 'venceram'}`;
 }
 
 /** O destaque da tela do resultado. Empate antes do limite só acontece com todos caídos. */

@@ -20,6 +20,9 @@ const lance = (desfecho: Desfecho, extra: Partial<Lance> = {}): Lance => ({
   danoNoAlvo: 9, danoEmQuem: 0, vidaDoAlvo: 15, vidaDeQuem: 24, ...extra,
 });
 
+import { ItemConflito } from '@core/models/conflito.model';
+import { quemVenceu } from './conflito.textos';
+
 describe('frases do relato', () => {
   const nomes = [['Grub', 'Mira'], ['Tomas']];
 
@@ -196,5 +199,13 @@ describe('ConflitoComponent', () => {
     jogoId.set(8);
     await t.assentar();
     expect(t.navegar).toHaveBeenCalledWith(['/mestre/conflitos']);
+  });
+});
+
+describe('quemVenceu (FE-226)', () => {
+  it('um lado sem nome de grupo venceu, no singular', () => {
+    const c = { vencedor: 'A', nomeA: 'Lado A', nomeB: 'Lado B' } as ItemConflito;
+    expect(quemVenceu(c)).toBe('Lado A venceu');
+    expect(quemVenceu({ ...c, vencedor: 'B', nomeB: 'Guardas' })).toBe('Guardas venceram');
   });
 });

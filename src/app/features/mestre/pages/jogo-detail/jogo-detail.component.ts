@@ -40,6 +40,8 @@ import { GavetaDaContaComponent } from '@shared/components/parcelas/gaveta-da-co
 import { BonusAbertoComponent } from '../../bonus-na-linha/bonus-aberto.component';
 import { BonusBotaoComponent } from '../../bonus-na-linha/bonus-botao.component';
 import { BonusNaLinhaService } from '../../bonus-na-linha/bonus-na-linha.service';
+import { ImportarConfiguracoesComponent } from '../jogos-list/importar-configuracoes.component';
+import { exportadorDeConfiguracoes } from '../jogos-list/exportar-configuracoes';
 import { servidorFora } from '../../../../interceptors/servidor-fora';
 
 type FiltroStatus = 'TODOS' | 'PENDENTE' | 'APROVADO' | 'REJEITADO' | 'BANIDO';
@@ -79,6 +81,7 @@ type Aba = (typeof ABAS)[number];
     EmptyStateComponent,
     LoadingSpinnerComponent,
     PageHeaderComponent,
+    ImportarConfiguracoesComponent,
   ],
   providers: [ConfirmationService, BonusNaLinhaService],
   styles: `
@@ -148,8 +151,8 @@ type Aba = (typeof ABAS)[number];
               <p class="font-semibold mt-0 mb-2">Próximos passos</p>
               <ol class="m-0 pl-3 line-height-3">
                 <li>Confira a configuração do jogo em "Configurar".</li>
-                <li>Peça aos jogadores para abrirem Jogos e tocarem em "Pedir para entrar".</li>
-                <li>Aprove os pedidos aqui.</li>
+                <li>Peça aos jogadores para abrirem Jogos e tocarem em "{{ botaoDeEntrada() }}".</li>
+                <li>{{ entraDireto() ? 'Quem entrar aparece aqui.' : 'Aprove os pedidos aqui.' }}</li>
               </ol>
             </div>
           </p-message>
@@ -257,8 +260,8 @@ type Aba = (typeof ABAS)[number];
               @if (filtroStatus() !== 'TODOS') {
                 Ninguém nesta situação.
               } @else if (participantesPendentes().length === 0) {
-                Ninguém pediu para entrar ainda. Peça aos jogadores para abrirem Jogos e tocarem em
-                "Pedir para entrar".
+                {{ entraDireto() ? 'Ninguém entrou ainda.' : 'Ninguém pediu para entrar ainda.' }}
+                Peça aos jogadores para abrirem Jogos e tocarem em "{{ botaoDeEntrada() }}".
               }
             </p>
           }
@@ -323,6 +326,10 @@ type Aba = (typeof ABAS)[number];
 
     <p-confirmDialog />
 
+    @if (importacaoUsada()) {
+      <app-importar-configuracoes [jogo]="importando()" (fechou)="importando.set(null)" />
+    }
+
     @if (bonus.jaAbriu()) {
       <app-gaveta-da-conta [comLigacao]="bonus.comLigacao()" [conta]="bonus.conta()" [dado]="bonus.dado()" [de]="bonus.de()" [daFicha]="bonus.daFicha()" [jogoId]="bonus.jogoId()" (fechar)="bonus.fecharConta()" />
     }
@@ -373,6 +380,7 @@ export class JogoDetailComponent implements OnInit {
   private destroyRef = inject(DestroyRef);
   private voltar = inject(VoltarFechaService);
   protected bonus = inject(BonusNaLinhaService);
+  private duplicarAoCarregar = false;
   /** Para onde ir quando o diálogo da cópia terminar de fechar */
   private depoisDaCopia: unknown[] | null = null;
 
@@ -446,12 +454,24 @@ export class JogoDetailComponent implements OnInit {
 
   semJogadorAprovado = computed(() => this.participantesAprovados().length === 0);
 
+  private readonly exportar = exportadorDeConfiguracoes();
+  protected readonly importando = signal<{ id: number; nome: string } | null>(null);
+  /** A janela só nasce no primeiro uso */
+  protected readonly importacaoUsada = signal(false);
+  /** "Aprovar quem entra" lido das regras; sem resposta, vale o que veio com o jogo */
+  private readonly regraDeEntrada = signal<boolean | undefined>(undefined);
+  protected readonly entraDireto = computed(
+    () => (this.regraDeEntrada() ?? this.jogo()?.entradaComAprovacao) === false);
+  protected readonly botaoDeEntrada = computed(() => (this.entraDireto() ? 'Entrar no jogo' : 'Pedir para entrar'));
+
   acoesDoJogo = computed<MenuItem[]>(() => [
     ...(this.isCurrentGame()
       ? []
       : [{ label: 'Usar como atual', icon: 'pi pi-compass', command: () => this.definirJogoAtual() }]),
     { label: 'Editar', icon: 'pi pi-pencil', command: () => this.editarJogo() },
     { label: 'Duplicar jogo', icon: 'pi pi-copy', command: () => this.abrirDuplicacao() },
+    { label: 'Exportar configurações', icon: 'pi pi-download', command: () => this.exportar(this.jogo()!) },
+    { label: 'Importar configurações', icon: 'pi pi-upload', command: () => this.abrirImportacao() },
     { separator: true },
     { label: 'Excluir', icon: 'pi pi-trash', command: () => this.confirmarExclusao() },
   ]);
@@ -493,6 +513,7 @@ export class JogoDetailComponent implements OnInit {
       takeUntilDestroyed(this.destroyRef),
     ).subscribe((novo) => {
       this.bonus.limpar();
+      this.regraDeEntrada.set(undefined);
       this.jogoId.set(novo);
       this.aba.set('participantes');
       this.filtroStatus.set('TODOS');
@@ -501,6 +522,8 @@ export class JogoDetailComponent implements OnInit {
     const id = this.route.snapshot.paramMap.get('id');
     const aba = this.route.snapshot.queryParamMap?.get('aba') as Aba | null;
     if (aba && ABAS.includes(aba)) this.aba.set(aba);
+    // "Duplicar jogo" de Meus jogos
+    this.duplicarAoCarregar = this.route.snapshot.queryParamMap?.get('duplicar') === '1';
     if (id) {
       this.jogoId.set(Number(id));
       this.carregar(false, true);
@@ -530,11 +553,40 @@ export class JogoDetailComponent implements OnInit {
         this.erroCarga.set(false);
         // Quem saiu da lista fecha, e a gaveta dele também
         this.bonus.manter(new Set(this.fichasDoJogo().map((f) => f.id)));
+        this.lerRegraDeEntrada(id);
+        this.duplicarSePedido();
       },
       error: (erro: { status?: number }) => {
         if (!silenciosa || erro.status === 403 || erro.status === 404) this.erroCarga.set(true);
       },
     });
+  }
+
+  private lerRegraDeEntrada(id: number): void {
+    if (this.souSoJogador()) return;
+    this.partesJogo.ler(id).pipe(
+      catchError(() => of(undefined)),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe((regras) => {
+      if (id === this.jogoId()) this.regraDeEntrada.set(regras?.entradaComAprovacao);
+    });
+  }
+
+  private duplicarSePedido(): void {
+    if (!this.duplicarAoCarregar || this.souSoJogador() || !this.jogo()) return;
+    this.duplicarAoCarregar = false;
+    // Limpa o endereço antes de abrir: a janela guarda a própria entrada no "voltar"
+    void Promise.resolve(this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { duplicar: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    })).then(() => this.abrirDuplicacao());
+  }
+
+  private abrirImportacao(): void {
+    this.importacaoUsada.set(true);
+    this.importando.set(this.jogo());
   }
 
   mudarAba(valor: string | number | undefined) {
