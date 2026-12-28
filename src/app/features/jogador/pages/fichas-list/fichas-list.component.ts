@@ -31,7 +31,7 @@ import { FichaBusinessService } from '@core/services/business/ficha-business.ser
 import { CurrentGameService } from '@core/services/current-game.service';
 import { AuthService } from '@services/auth.service';
 import { Ficha } from '@core/models';
-import { ehCompanheiro, miniaturaDoAvatar, npcTravado } from '@core/models/ficha.model';
+import { ehCompanheiro, miniaturaDoAvatar } from '@core/models/ficha.model';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { BaixarFichaVaziaComponent } from '@shared/components/baixar-ficha-vazia.component';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
@@ -133,20 +133,14 @@ const MINIMO_PARA_BUSCA = 6;
               <p-card styleClass="h-full">
                 <div class="flex align-items-start gap-2">
                   <app-emblema [nome]="ficha.nome" [foto]="foto(ficha)" [tamanho]="48" />
-                  @if (bloqueada(ficha)) {
-                    <div class="flex-1 min-w-0">
-                      <ng-container *ngTemplateOutlet="dados; context: { $implicit: ficha }" />
-                    </div>
-                  } @else {
-                    <button
-                      type="button"
-                      class="flex-1 min-w-0 p-0 border-none bg-transparent text-color text-left cursor-pointer"
-                      style="font: inherit; min-height: 44px"
-                      (click)="verFicha(ficha.id)"
-                    >
-                      <ng-container *ngTemplateOutlet="dados; context: { $implicit: ficha }" />
-                    </button>
-                  }
+                  <button
+                    type="button"
+                    class="flex-1 min-w-0 p-0 border-none bg-transparent text-color text-left cursor-pointer"
+                    style="font: inherit; min-height: 44px"
+                    (click)="verFicha(ficha.id)"
+                  >
+                    <ng-container *ngTemplateOutlet="dados; context: { $implicit: ficha }" />
+                  </button>
 
                   @if (!ficha.isNpc && canEdit(ficha)) {
                     <p-button
@@ -161,18 +155,16 @@ const MINIMO_PARA_BUSCA = 6;
                   }
                 </div>
 
-                @if (!bloqueada(ficha)) {
-                  @for (c of companheirosDe().get(ficha.id); track c.id) {
-                    <button
-                      type="button"
-                      class="w-full flex align-items-center gap-2 p-0 border-none border-top-1 surface-border bg-transparent text-color text-left cursor-pointer mt-2"
-                      style="font: inherit; min-height: 44px"
-                      (click)="verFicha(c.id)"
-                    >
-                      <span class="flex-1 min-w-0" style="overflow-wrap: anywhere">{{ c.nome }} · {{ c.tipoCompanheiro }}</span>
-                      <i class="pi pi-chevron-right text-color-secondary" aria-hidden="true"></i>
-                    </button>
-                  }
+                @for (c of companheirosDe().get(ficha.id); track c.id) {
+                  <button
+                    type="button"
+                    class="w-full flex align-items-center gap-2 p-0 border-none border-top-1 surface-border bg-transparent text-color text-left cursor-pointer mt-2"
+                    style="font: inherit; min-height: 44px"
+                    (click)="verFicha(c.id)"
+                  >
+                    <span class="flex-1 min-w-0" style="overflow-wrap: anywhere">{{ c.nome }} · {{ c.tipoCompanheiro }}</span>
+                    <i class="pi pi-chevron-right text-color-secondary" aria-hidden="true"></i>
+                  </button>
                 }
 
                 @if (ficha.status === 'RASCUNHO' && !ficha.isNpc) {
@@ -221,11 +213,6 @@ const MINIMO_PARA_BUSCA = 6;
       }
       @if (origem(ficha); as texto) {
         <span class="block text-sm text-color-secondary mt-2">{{ texto }}</span>
-      }
-      @if (bloqueada(ficha)) {
-        <span class="block text-sm text-color-secondary mt-2">
-          <i class="pi pi-lock mr-2" aria-hidden="true"></i><span>O Mestre ainda não liberou esta ficha</span>
-        </span>
       }
       @if (!ficha.isNpc && ficha.status !== 'RASCUNHO') {
         <span class="block text-sm text-color-secondary mt-2">{{ xp(ficha) }}</span>
@@ -373,8 +360,6 @@ export class FichasListComponent {
       });
   }
 
-  /** NPC que o Mestre mostra, mas cuja ficha não abre. */
-  protected readonly bloqueada = npcTravado;
   protected readonly foto = miniaturaDoAvatar;
 
   protected origem(ficha: Ficha): string {
