@@ -10,97 +10,36 @@ import { SelectButton } from 'primeng/selectbutton';
 import { timeout } from 'rxjs';
 
 import type { FichaResumo } from '@core/models/ficha.model';
-import type { Chamada, DadosLivres, Jogada, JogarRequest, TipoJogada, VisibilidadeJogada } from '@core/models/mesa.model';
+import type { Chamada, Jogada, JogarRequest, VisibilidadeJogada } from '@core/models/mesa.model';
 import { MesaApiService } from '@core/services/api/mesa-api.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { JanelaDaCarteiraComponent } from '@features/jogador/pages/ficha-detail/components/carteira/janela-da-carteira.component';
 import { novoId } from '@features/jogador/pages/ficha-detail/components/ficha-sessao-tab/fila-sessao.service';
 import { dadoDaFicha } from '@shared/components/parcelas/dado-da-ficha';
 import { comSinal } from '@shared/components/parcelas/parcelas.component';
+import { Alvo, EscolhaDoTeste, EscolherTesteComponent } from './escolher-teste.component';
 import { MesaStore } from './mesa.store';
 
 /** Quanto esperar o servidor antes de oferecer tentar de novo */
 const PRAZO_DO_ENVIO_MS = 15_000;
 const MESA_ENCERRADA = 'A mesa online está encerrada.';
-const FACES = [4, 6, 8, 10, 12, 20, 100, 1000];
-const MAXIMO_DE_DADOS = 30;
 const AJUSTE_MAXIMO = 99;
-const SOMA_MAXIMA = 999;
-
-/** O que vai ser rolado */
-interface Alvo {
-  tipo: TipoJogada;
-  configId?: number;
-  livre?: DadosLivres;
-  titulo?: string;
-}
-
-const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
 /** A janela de rolar na mesa online, de jogador e de Mestre: escolher e rolar. O dado cai fora dela, para todos. */
 @Component({
   selector: 'app-rolar-na-mesa',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, ButtonDirective, InputText, SelectButton, JanelaDaCarteiraComponent],
+  imports: [FormsModule, ButtonDirective, InputText, SelectButton, EscolherTesteComponent, JanelaDaCarteiraComponent],
   styles: `
     button, input { min-height: 44px; }
     input { font-size: 16px; }
-    .dados { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-    .lista { max-height: 40dvh; overflow-y: auto; }
   `,
   template: `
     <app-janela-da-carteira [titulo]="cabecalho()" [travada]="envio() === 'enviando'" (fechar)="sair()">
       @if (envio() === 'encerrada') {
         <p class="m-0" role="alert">O Mestre encerrou a mesa.</p>
       } @else if (!alvo()) {
-        <div class="flex flex-column gap-3">
-          @if (opcoes().length > 1) {
-            <p-selectbutton [fluid]="true" aria-label="O que rolar" [options]="opcoes()" optionLabel="rotulo" optionValue="valor"
-              [allowEmpty]="false" [ngModel]="tipo()" (ngModelChange)="tipo.set($event)" />
-          }
-          @if (tipo() === 'LIVRE') {
-            <div class="dados">
-              @for (faces of todasAsFaces; track faces) {
-                <button pButton type="button" severity="secondary" [outlined]="true" [attr.aria-label]="'Juntar um d' + faces"
-                  (click)="juntar(faces)">d{{ faces }}</button>
-              }
-            </div>
-            @if (grupos().length) {
-              <div class="flex flex-wrap gap-2">
-                @for (g of grupos(); track g.faces) {
-                  <button pButton type="button" severity="secondary" class="gap-2"
-                    [attr.aria-label]="'Tirar um d' + g.faces + ', tem ' + g.quantos" (click)="tirar(g.faces)">
-                    <span>{{ g.quantos }}d{{ g.faces }}</span><i class="pi pi-minus" aria-hidden="true"></i>
-                  </button>
-                }
-              </div>
-            }
-            <label class="flex flex-column gap-2">
-              <span class="font-semibold">Somar ao total</span>
-              <input pInputText type="number" class="w-full" aria-label="Somar ao total" [value]="soma()"
-                (input)="soma.set($any($event.target).value)" />
-            </label>
-            <label class="flex flex-column gap-2">
-              <span class="font-semibold">Para quê?</span>
-              <input pInputText type="text" class="w-full" aria-label="Para quê?" maxlength="40" placeholder="dano"
-                [value]="paraQue()" (input)="paraQue.set($any($event.target).value)" />
-            </label>
-          } @else {
-            <input pInputText type="search" inputmode="search" class="w-full"
-              [placeholder]="buscaRotulo()" [attr.aria-label]="buscaRotulo()"
-              [value]="busca()" (input)="busca.set($any($event.target).value)" />
-            <div class="lista flex flex-column gap-2">
-              @for (n of achados(); track n.configId) {
-                <button pButton type="button" severity="secondary" [outlined]="true" class="flex-shrink-0 justify-content-between gap-2"
-                  [attr.aria-label]="n.nome + ' ' + sinal(n.total)" (click)="escolher(n.configId)">
-                  <span class="text-left">{{ n.nome }}</span><b>{{ sinal(n.total) }}</b>
-                </button>
-              } @empty {
-                <p class="m-0 text-color-secondary">Nada com "{{ busca() }}"</p>
-              }
-            </div>
-          }
-        </div>
+        <app-escolher-teste [escolha]="escolha" (escolher)="escolher($event)" />
       } @else {
         <div class="flex flex-column gap-3">
           @if (formula(); as f) {
@@ -149,8 +88,8 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
         @if (envio() === 'encerrada') {
           <button pButton type="button" (click)="sair()">Fechar</button>
         } @else if (!alvo()) {
-          @if (tipo() === 'LIVRE') {
-            <button pButton type="button" [disabled]="!livrePronto()" (click)="continuar()">Continuar</button>
+          @if (escolha.tipo() === 'LIVRE') {
+            <button pButton type="button" [disabled]="!escolha.livrePronto()" (click)="continuar()">Continuar</button>
           }
         } @else {
           @if (!chamada()) {
@@ -181,6 +120,8 @@ export class RolarNaMesaComponent {
   readonly fichaId = input<number | null>(null);
   readonly chamada = input<Chamada | null>(null);
   readonly mestre = input(false);
+  /** "Digitar por Duda": abre já pedindo o resultado do dado físico */
+  readonly comecarNoFisico = input(false);
   readonly rolou = output<Jogada>();
   readonly fechar = output<void>();
 
@@ -190,37 +131,12 @@ export class RolarNaMesaComponent {
   private readonly store = inject(MesaStore);
 
   protected readonly sinal = comSinal;
-  protected readonly todasAsFaces = FACES;
   protected readonly visibilidades: { rotulo: string; valor: VisibilidadeJogada }[] = [
     { rotulo: 'Só eu', valor: 'ESCONDIDA' }, { rotulo: 'Só o total', valor: 'SO_TOTAL' }, { rotulo: 'Todos', valor: 'ABERTA' },
   ];
 
   // Passo 1: o que rolar
-  private readonly comTestes = computed(() => this.partes.dadoDosTestes(this.jogoId()) !== null);
-  private readonly aptidoes = computed(() => (this.comTestes() && this.partes.ligada('APTIDOES', this.jogoId())
-    ? (this.resumo()?.origens?.aptidoes ?? []).filter((n) => n.configId !== null) : []));
-  private readonly bonus = computed(() => (this.comTestes()
-    ? (this.resumo()?.origens?.bonus ?? []).filter((n) => n.configId !== null) : []));
-  protected readonly opcoes = computed(() => [
-    ...(this.aptidoes().length ? [{ rotulo: 'Aptidão', valor: 'APTIDAO' as TipoJogada }] : []),
-    ...(this.bonus().length ? [{ rotulo: 'Bônus', valor: 'BONUS' as TipoJogada }] : []),
-    { rotulo: 'Dados', valor: 'LIVRE' as TipoJogada },
-  ]);
-  protected readonly tipo = linkedSignal<TipoJogada>(() => this.opcoes()[0].valor);
-  protected readonly busca = linkedSignal({ source: this.tipo, computation: () => '' });
-  protected readonly buscaRotulo = computed(() => (this.tipo() === 'BONUS' ? 'Buscar bônus' : 'Buscar aptidão'));
-  protected readonly achados = computed(() => {
-    const termo = semAcento(this.busca().trim());
-    return (this.tipo() === 'BONUS' ? this.bonus() : this.aptidoes()).filter((n) => semAcento(n.nome).includes(termo));
-  });
-
-  protected readonly grupos = signal<DadosLivres['grupos']>([]);
-  protected readonly soma = signal('');
-  protected readonly paraQue = signal('');
-  protected readonly livrePronto = computed(() => {
-    const soma = Number(this.soma() || 0);
-    return this.grupos().length > 0 && Number.isInteger(soma) && Math.abs(soma) <= SOMA_MAXIMA;
-  });
+  protected readonly escolha = new EscolhaDoTeste(this.resumo, this.jogoId, this.partes);
 
   // Passo 2: rolar
   private readonly escolhido = signal<Alvo | null>(null);
@@ -247,7 +163,7 @@ export class RolarNaMesaComponent {
 
   protected readonly ajuste = linkedSignal(() => this.chamada()?.ajuste ?? 0);
   protected readonly visibilidade = signal<VisibilidadeJogada>('ESCONDIDA');
-  protected readonly fisico = signal(false);
+  protected readonly fisico = linkedSignal(() => this.comecarNoFisico());
   protected readonly valores = linkedSignal<Alvo | null, string[]>({ source: this.alvo, computation: () => [] });
   protected readonly podeSortear = computed(() => this.partes.ligada('ROLAR_DADOS', this.jogoId()));
   protected readonly comFisico = computed(() => this.fisico() || !this.podeSortear());
@@ -276,29 +192,12 @@ export class RolarNaMesaComponent {
   protected readonly recusa = signal<string | null>(null);
   private pedido: JogarRequest | null = null;
 
-  protected juntar(faces: number): void {
-    const grupos = this.grupos();
-    if (grupos.reduce((s, g) => s + g.quantos, 0) >= MAXIMO_DE_DADOS) return;
-    const quantos = (grupos.find((g) => g.faces === faces)?.quantos ?? 0) + 1;
-    this.grupos.set([...grupos.filter((g) => g.faces !== faces), { faces, quantos }].sort((a, b) => a.faces - b.faces));
-  }
-
-  protected tirar(faces: number): void {
-    this.grupos.update((grupos) => grupos
-      .map((g) => (g.faces === faces ? { faces, quantos: g.quantos - 1 } : g))
-      .filter((g) => g.quantos > 0));
-  }
-
-  protected escolher(configId: number | null): void {
-    this.escolhido.set({ tipo: this.tipo(), configId: configId! });
+  protected escolher(configId: number): void {
+    this.escolhido.set({ tipo: this.escolha.tipo(), configId });
   }
 
   protected continuar(): void {
-    this.escolhido.set({
-      tipo: 'LIVRE',
-      livre: { grupos: this.grupos(), soma: Number(this.soma() || 0) },
-      titulo: this.paraQue().trim() || undefined,
-    });
+    this.escolhido.set(this.escolha.livre());
   }
 
   protected voltar(): void {
