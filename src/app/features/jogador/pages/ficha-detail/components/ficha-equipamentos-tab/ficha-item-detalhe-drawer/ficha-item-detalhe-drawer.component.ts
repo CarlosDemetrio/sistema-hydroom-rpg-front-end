@@ -15,7 +15,7 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { ProgressBarModule } from 'primeng/progressbar';
 import { TagModule } from 'primeng/tag';
 import { MessageModule } from 'primeng/message';
-import { FichaItemViewModel, AlterarDurabilidadeRequest, ItemEfeitoProprio } from '@core/models/ficha-item.model';
+import { daParaEquipar, FichaItemViewModel, AlterarDurabilidadeRequest, ItemEfeitoProprio } from '@core/models/ficha-item.model';
 import { comSinal } from '@shared/components/parcelas/parcelas.component';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
@@ -271,7 +271,7 @@ import { EditarNoCadastroComponent } from '@shared/components/editar-no-cadastro
             </div>
           }
 
-          @if (i.motivos?.length) {
+          @if (i.motivos?.length && equipavel()) {
             <div [id]="'motivos-detalhe-' + i.id">
               @if (i.equipado) {
                 <p-message severity="warn" icon="pi pi-exclamation-triangle">
@@ -342,7 +342,7 @@ import { EditarNoCadastroComponent } from '@shared/components/editar-no-cadastro
             </div>
           }
 
-          @if (podeEditar() && i.estaQuebrado && !i.equipado) {
+          @if (podeEditar() && i.estaQuebrado && !i.equipado && equipavel()) {
             <span class="text-sm text-color-secondary">Item quebrado: não dá para equipar.</span>
           }
 
@@ -373,7 +373,7 @@ import { EditarNoCadastroComponent } from '@shared/components/editar-no-cadastro
                   <i pButtonIcon class="pi pi-arrow-down" aria-hidden="true"></i>
                   <span pButtonLabel>Tirar</span>
                 </button>
-              } @else {
+              } @else if (equipavel()) {
                 <button pButton type="button" [class.ml-auto]="rascunho() || i.quantidade <= 0"
                   [severity]="i.consumivel && !i.isCustomizado && !rascunho() ? 'secondary' : 'primary'"
                   [class.p-button-outlined]="!!i.consumivel && !i.isCustomizado && !rascunho()"
@@ -395,6 +395,7 @@ export class FichaItemDetalheDrawerComponent {
   item = input<FichaItemViewModel | null>(null);
   podeEditar = input.required<boolean>();
   isMestre = input.required<boolean>();
+  protected readonly equipavel = computed(() => !!this.item() && daParaEquipar(this.item()!));
   jogoId = input<number | null>(null);
   ocupado = input(false);
   rascunho = input(false);

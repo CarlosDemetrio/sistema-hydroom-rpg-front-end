@@ -952,7 +952,7 @@ describe('FichaDetailComponent', () => {
       const t = montar({ ficha: { isNpc: true, status: 'ATIVA', semLimiteDePontos: true }, mestreEm: [10],
         resumo: { pontosAtributoDisponiveis: -3, pontosAptidaoDisponiveis: -1, pontosVantagemDisponiveis: 6 } });
 
-      expect(t.tela['textoDosPontos']()).toBe('Você tem 6 pontos de vantagem para usar.');
+      expect(t.tela['textoDosPontos']()).toBe('O personagem tem 6 pontos de vantagem para usar.');
     });
 
     it('com a trava, o que passou aparece como em ficha de jogador', () => {
@@ -1142,5 +1142,10 @@ describe('FichaDetailComponent: cena (FE-193)', () => {
         queryParams: { ajustar: null, config: null }, queryParamsHandling: 'merge', replaceUrl: true,
       }));
     });
+  });
+
+  it('(FE-225) a faixa de pontos fala do personagem para o Mestre', () => {
+    const t = montar({ mestreEm: [10], resumo: { pontosVantagemDisponiveis: 2 } });
+    expect(t.tela['textoDosPontos']()).toBe('O personagem tem 2 pontos de vantagem para usar.');
   });
 });

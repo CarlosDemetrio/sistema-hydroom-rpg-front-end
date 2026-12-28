@@ -1249,7 +1249,7 @@ export class FichaDetailComponent implements OnInit {
       const ultima = partes.pop();
       return ultima ? `${verbo} ${partes.length ? `${partes.join(', ')} e ${ultima}` : ultima}` : '';
     };
-    const sobra = frase('Você tem', this.pontos().filter((p) => p.quantos > 0));
+    const sobra = frase(this.isMestre() ? 'O personagem tem' : 'Você tem', this.pontos().filter((p) => p.quantos > 0));
     const falta = frase('Retire', this.pontos().filter((p) => p.quantos < 0));
     return [sobra && `${sobra} para usar.`, falta && `${falta}.`].filter(Boolean).join(' ');
   });

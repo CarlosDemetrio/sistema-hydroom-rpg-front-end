@@ -480,11 +480,21 @@ export class FichaEquipamentosTabComponent implements OnInit {
     return item.podeEquipar !== false && !item.motivos?.length && !item.estaQuebrado && item.quantidade > 0;
   }
 
+  /** O servidor escreve o requisito para o dono; o Mestre lê sobre o personagem */
+  private paraQuemLe(item: FichaItemViewModel): FichaItemViewModel {
+    if (!this.isMestre() || !item.motivos?.length) return item;
+    return {
+      ...item,
+      motivos: item.motivos.map((m) =>
+        m.replace('Você está no', 'O personagem está no').replace('Você tem', 'O personagem tem')),
+    };
+  }
+
   /** Só os grupos com item */
   protected grupos = computed(() =>
     [
-      { titulo: 'Equipados', ajuda: true, itens: this.store.equipadosViewModel() },
-      { titulo: 'Na mochila', ajuda: false, itens: this.store.inventarioViewModel() },
+      { titulo: 'Equipados', ajuda: true, itens: this.store.equipadosViewModel().map((i) => this.paraQuemLe(i)) },
+      { titulo: 'Na mochila', ajuda: false, itens: this.store.inventarioViewModel().map((i) => this.paraQuemLe(i)) },
     ]
       .map((g) => ({ ...g, itens: this.soPossoUsar() ? g.itens.filter((i) => this.daParaUsar(i)) : g.itens }))
       .filter((g) => g.itens.length > 0),
@@ -498,7 +508,7 @@ export class FichaEquipamentosTabComponent implements OnInit {
 
   protected itemDetalhado = computed(() => {
     const item = this.store.itemDetalhado();
-    return item ? toViewModel(item) : null;
+    return item ? this.paraQuemLe(toViewModel(item)) : null;
   });
 
   /** Outra pessoa mexeu: relê sem mostrar carregamento. */
