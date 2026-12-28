@@ -110,6 +110,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
     <!-- DIALOG -->
     <p-dialog
+      #dialogo
       [visible]="drawerVisible()"
       (visibleChange)="onDrawerVisibleChange($event)"
       [header]="editMode() ? 'Editar Aptidão' : 'Nova Aptidão'"
@@ -207,7 +208,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
       <ng-template #footer>
         <app-rodape-dialogo item="aptidão" [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
-          (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
+          (criarOutro)="salvarECriarOutro()" (cancelar)="cancelar()" />
       </ng-template>
     </p-dialog>
 
@@ -290,6 +291,10 @@ export class AptidoesConfigComponent extends ConfigSimplesBase<
   protected override montarDados(): Record<string, unknown> {
     const dados = super.montarDados();
     return this.mudouExigencia() ? { ...dados, requisitos: paraEnvio(this.requisitos()) } : dados;
+  }
+
+  protected override foraDoFormulario(): unknown {
+    return [this.requisitos(), this.exigenciaComecada()];
   }
 
   override openDialog(item?: AptidaoConfig): void {

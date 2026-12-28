@@ -123,6 +123,7 @@ type ValorDoModelo = FormGroup<{ valorBase: FormControl<number | null>; porNivel
     </div>
 
     <p-dialog
+      #dialogo
       [visible]="drawerVisible()"
       (visibleChange)="onDrawerVisibleChange($event)"
       [header]="editMode() ? 'Editar modelo' : 'Novo modelo'"
@@ -206,7 +207,7 @@ type ValorDoModelo = FormGroup<{ valorBase: FormControl<number | null>; porNivel
       <ng-template #footer>
         <app-rodape-dialogo item="modelo" [editando]="editMode()" [salvando]="saving()"
           [bloqueio]="motivoDoBloqueio()" (salvar)="save()" (criarOutro)="salvarECriarOutro()"
-          (cancelar)="closeDrawer()" />
+          (cancelar)="cancelar()" />
       </ng-template>
     </p-dialog>
 

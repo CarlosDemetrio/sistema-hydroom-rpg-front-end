@@ -233,11 +233,11 @@ describe('NiveisConfigComponent', () => {
       expect(colunas).toContain('Renascer');
     });
 
-    it('deve ter 4 colunas definidas (nível mais 3 informações)', async () => {
+    it('deve ter 5 colunas definidas (nível mais 4 informações)', async () => {
       const { fixture } = await renderNiveis();
       const comp = fixture.componentInstance;
 
-      expect(comp.columns.length).toBe(4);
+      expect(comp.columns.length).toBe(5);
     });
   });
 

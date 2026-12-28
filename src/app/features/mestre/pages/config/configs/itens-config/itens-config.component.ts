@@ -1,11 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  signal,
-  WritableSignal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal, WritableSignal, ViewChild } from '@angular/core';
 import { AvisoNaoSalvoComponent } from '@shared/components/aviso-nao-salvo/aviso-nao-salvo.component';
 import { primeiraLinhaDaLista } from '@shared/paginacao/primeira-linha';
 import { buscaDoEndereco } from '@shared/components/base-config/busca-do-endereco';
@@ -18,7 +11,7 @@ import { Subscription, forkJoin, tap } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
 import { CheckboxModule } from 'primeng/checkbox';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { DialogModule } from 'primeng/dialog';
+import { Dialog, DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
@@ -104,6 +97,7 @@ interface SelectOption {
  */
 import { detalheAutomatico } from '@shared/components/detalhe/abertura-automatica';
 import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
+import { Descarte } from '@shared/components/config-dialogo/descarte';
 
 @Component({
   selector: 'app-itens-config',
@@ -499,6 +493,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
 
     <!-- Dialog de criação/edição -->
     <p-dialog
+      #dialogo
       [visible]="dialogVisible()"
       (visibleChange)="onDialogVisibleChange($event)"
       [header]="editMode() ? 'Editar Item' : 'Novo Item'"
@@ -1649,28 +1644,29 @@ export class ItensConfigComponent extends BaseConfigComponent<
   }
 
   protected onDialogVisibleChange(visible: boolean): void {
-    if (!visible) this.pedirParaFechar();
+    if (!visible && this.dialogVisible()) this.pedirParaFechar();
   }
 
-  /** Item novo só existe no diálogo: o que foi posto não se perde sem perguntar */
+  private readonly descarte = new Descarte(this.confirmationService, () => null);
+  @ViewChild('dialogo') private dialogo?: Dialog;
+
+  /**
+   * Na edição, efeitos e requisitos já vão sendo gravados: só o formulário se perde.
+   * No item novo eles só existem no diálogo.
+   */
   protected pedirParaFechar(): void {
-    const temOQuePerder = !this.editMode()
-      && (this.form.dirty || this.efeitos().length > 0 || this.requisitos().length > 0
-        || !!this.novoEfeitoTipo() || !!this.novoRequisitoTipo());
+    const temOQuePerder = this.form.dirty || (!this.editMode()
+      && (this.efeitos().length > 0 || this.requisitos().length > 0
+        || !!this.novoEfeitoTipo() || !!this.novoRequisitoTipo()));
     if (!temOQuePerder) {
       this.closeDialog();
       return;
     }
     // Enviando, "Descartar" enganaria: o item seria gravado do mesmo jeito
     if (this.salvando()) return;
-    this.confirmationService.confirm({
-      header: 'Descartar as alterações?',
-      message: 'O item ainda não foi salvo. Os dados, efeitos e requisitos postos serão perdidos.',
-      icon: 'pi pi-exclamation-triangle',
-      acceptButtonProps: { label: 'Descartar', severity: 'danger' },
-      rejectButtonProps: { label: 'Continuar editando', severity: 'secondary', outlined: true },
-      accept: () => this.closeDialog(),
-    });
+    this.descarte.perguntar(() => this.closeDialog());
+    // o p-dialog já se escondeu sozinho: mostra de novo enquanto pergunta
+    if (this.dialogo) this.dialogo.visible = true;
   }
 
   protected readonly salvando = signal(false);

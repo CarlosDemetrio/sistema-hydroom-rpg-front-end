@@ -208,3 +208,20 @@ describe('KitsConfigComponent', () => {
     expect(t.api.updateKit).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('Fechar o kit', () => {
+  it('sem mexer fecha direto; com peça tirada pergunta antes', async () => {
+    const t = await montar();
+    const pergunta = vi.spyOn(t.confirmacao, 'confirm');
+    await t.abrir(kit());
+    t.comp.cancelar();
+    expect(pergunta).not.toHaveBeenCalled();
+    expect(t.comp.drawerVisible()).toBe(false);
+
+    await t.abrir(kit());
+    t.comp.remover(kit().pecas[0].itemConfigId);
+    t.comp.cancelar();
+    expect(pergunta).toHaveBeenCalledTimes(1);
+    expect(t.comp.drawerVisible()).toBe(true);
+  });
+});

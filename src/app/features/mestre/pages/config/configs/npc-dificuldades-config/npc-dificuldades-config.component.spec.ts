@@ -207,3 +207,19 @@ describe('NpcDificuldadesConfigComponent', () => {
     expect(botao('Criar dificuldade')).toBeDefined();
   });
 });
+
+describe('Fechar a dificuldade de NPC', () => {
+  it('editando sem mexer fecha direto; com valor mudado pergunta antes', async () => {
+    const t = await montar({ itens: [elite()] });
+    const pergunta = vi.spyOn(t.confirmacao, 'confirm');
+    await t.abrir(elite());
+    t.comp.cancelar();
+    expect(pergunta).not.toHaveBeenCalled();
+
+    await t.abrir(elite());
+    t.comp.form.patchValue({ valores: { 1: 9 } });
+    t.comp.cancelar();
+    expect(pergunta).toHaveBeenCalledTimes(1);
+    expect(t.comp.drawerVisible()).toBe(true);
+  });
+});

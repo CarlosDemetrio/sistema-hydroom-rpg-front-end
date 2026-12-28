@@ -2,6 +2,7 @@ import { Directive, ElementRef, ViewChild, inject, signal } from '@angular/core'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, ValidatorFn, Validators } from '@angular/forms';
 import { ConfirmationService } from 'primeng/api';
+import { Dialog } from 'primeng/dialog';
 import { InputNumber } from 'primeng/inputnumber';
 import { Observable } from 'rxjs';
 
@@ -11,6 +12,7 @@ import { BaseConfigService } from '@core/services/business/config/base-config.se
 import { BaseConfigComponent } from '@shared/components/base-config/base-config.component';
 import { markFormGroupTouched } from '@shared/utils/form-helpers';
 import { uniqueNameValidator } from '@shared/validators/config-validators';
+import { Descarte } from './descarte';
 import { erroDoCampo } from './formulario-config';
 
 type ItemDeConfig = JogoScopedConfig & { nome?: string; ordemExibicao?: number };
@@ -31,6 +33,12 @@ export abstract class ConfigSimplesBase<
   drawerVisible = signal(false);
   saving = signal(false);
   searchQuery = signal('');
+
+  private readonly descarte = new Descarte(
+    this.confirmationService,
+    () => [this.form.getRawValue(), this.foraDoFormulario()],
+  );
+  @ViewChild('dialogo') private dialogo?: Dialog;
 
   /** Onde o cursor volta depois de "Salvar e criar outro" */
   @ViewChild('primeiroCampo') private primeiroCampo?: ElementRef<HTMLInputElement> | InputNumber;
@@ -71,6 +79,23 @@ export abstract class ConfigSimplesBase<
     this.aguardando = null;
     this.openDialog(item);
     this.drawerVisible.set(true);
+    this.guardarRetrato();
+  }
+
+  /** O que o diálogo guarda fora do `form` e também se perderia */
+  protected foraDoFormulario(): unknown {
+    return null;
+  }
+
+  /** Para quem preenche o diálogo depois de aberto, sem o Mestre ter feito nada */
+  protected guardarRetrato(): void {
+    this.descarte.guardar();
+  }
+
+  /** Fechar por Cancelar, X, Esc ou voltar: pergunta antes de perder o que foi preenchido */
+  protected cancelar(): void {
+    if (this.saving()) return this.closeDrawer();
+    this.descarte.fechar(() => this.closeDrawer(), this.dialogo);
   }
 
   closeDrawer(): void {
@@ -79,7 +104,7 @@ export abstract class ConfigSimplesBase<
   }
 
   onDrawerVisibleChange(visible: boolean): void {
-    if (!visible) this.closeDrawer();
+    if (!visible && this.drawerVisible()) this.cancelar();
   }
 
   override openDialog(item?: T): void {
@@ -225,6 +250,7 @@ export abstract class ConfigSimplesBase<
     this.items.update((lista) => [...lista, salvo]);
     this.openDialog();
     this.aoPrepararProximo(dados);
+    this.guardarRetrato();
     const campo = this.primeiroCampo;
     (campo instanceof InputNumber ? campo.input : campo)?.nativeElement.focus();
   }

@@ -1,7 +1,7 @@
 import { primeiraLinhaDaLista } from '@shared/paginacao/primeira-linha';
 import { buscaDoEndereco } from '@shared/components/base-config/busca-do-endereco';
 import { AvisoNaoSalvoComponent } from '@shared/components/aviso-nao-salvo/aviso-nao-salvo.component';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal, ViewChild } from '@angular/core';
 import { FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ConfirmationService } from 'primeng/api';
@@ -10,7 +10,7 @@ import { BadgeModule } from 'primeng/badge';
 import { ButtonModule } from 'primeng/button';
 import { CheckboxModule } from 'primeng/checkbox';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { DialogModule } from 'primeng/dialog';
+import { Dialog, DialogModule } from 'primeng/dialog';
 import { IconFieldModule } from 'primeng/iconfield';
 import { InputIconModule } from 'primeng/inputicon';
 import { InputNumberModule } from 'primeng/inputnumber';
@@ -42,6 +42,7 @@ import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/b
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { detalheAutomatico } from '@shared/components/detalhe/abertura-automatica';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { Descarte } from '@shared/components/config-dialogo/descarte';
 
 interface SelectOption<T> {
   label: string;
@@ -317,6 +318,7 @@ interface SelectOption<T> {
 
     <!-- Dialog de criação/edição -->
     <p-dialog
+      #dialogo
       [visible]="dialogVisible()"
       (visibleChange)="onDialogVisibleChange($event)"
       [header]="editMode() ? 'Editar Tipo de Item' : 'Novo Tipo de Item'"
@@ -391,6 +393,7 @@ interface SelectOption<T> {
             <label for="tipo-requerDuasMaos" class="font-semibold cursor-pointer">
               Requer Duas Mãos
             </label>
+            <app-ajuda chave="config.tipoItem.duasMaos" />
           </div>
 
           <!-- Ordem -->
@@ -429,7 +432,7 @@ interface SelectOption<T> {
         <div class="flex flex-column gap-2 w-full">
           <app-aviso-nao-salvo />
           <div class="flex justify-content-end gap-2">
-            <p-button label="Cancelar" severity="secondary" [outlined]="true" (onClick)="closeDialog()" />
+            <p-button label="Cancelar" severity="secondary" [outlined]="true" (onClick)="pedirFechar()" />
             <p-button
               [label]="editMode() ? 'Salvar Alterações' : 'Criar Tipo'"
               icon="pi pi-check"
@@ -585,14 +588,23 @@ export class TiposItemConfigComponent extends BaseConfigComponent<
       this.form.reset({ requerDuasMaos: false, ordemExibicao: this.proximaOrdem() });
     }
     this.dialogVisible.set(true);
+    this.descarte.guardar();
   }
 
   private proximaOrdem(): number {
     return Math.max(0, ...this.items().map((t) => t.ordemExibicao ?? 0)) + 1;
   }
 
+  private readonly descarte = new Descarte(this.confirmationService, () => this.form.getRawValue());
+  @ViewChild('dialogo') private dialogo?: Dialog;
+
+  /** Fechar por Cancelar, X, Esc ou voltar: pergunta antes de perder o que foi preenchido */
+  protected pedirFechar(): void {
+    this.descarte.fechar(() => this.closeDialog(), this.dialogo);
+  }
+
   protected onDialogVisibleChange(visible: boolean): void {
-    if (!visible) this.closeDialog();
+    if (!visible && this.dialogVisible()) this.pedirFechar();
   }
 
   protected onCategoriaChange(): void {

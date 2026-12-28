@@ -636,3 +636,8 @@ input:-webkit-autofill:focus {
 .p-accordioncontent[data-p-active='false'] {
   overflow: hidden;
 }
+
+/* O número da página saía com os 13,3 px do botão do navegador; o mínimo de leitura é 14 */
+.p-paginator .p-paginator-page {
+  font-size: 14px;
+}

@@ -130,6 +130,7 @@ const MAXIMO_DE_PECAS = 40;
     </div>
 
     <p-dialog
+      #dialogo
       [visible]="drawerVisible()"
       (visibleChange)="onDrawerVisibleChange($event)"
       [header]="editMode() ? 'Editar kit' : 'Novo kit'"
@@ -247,7 +248,7 @@ const MAXIMO_DE_PECAS = 40;
       <ng-template #footer>
         <app-rodape-dialogo item="kit" [editando]="editMode()" [salvando]="saving()"
           [bloqueio]="motivoDoBloqueio()" (salvar)="save()" (criarOutro)="salvarECriarOutro()"
-          (cancelar)="closeDrawer()" />
+          (cancelar)="cancelar()" />
       </ng-template>
     </p-dialog>
 
@@ -399,6 +400,10 @@ export class KitsConfigComponent extends ConfigSimplesBase<KitConfig, KitConfigS
       return nova;
     });
     this.form.markAsDirty();
+  }
+
+  protected override foraDoFormulario(): unknown {
+    return this.pecas();
   }
 
   override openDialog(item?: KitConfig): void {

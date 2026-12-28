@@ -93,6 +93,7 @@ import { POSICOES, nomeDaPosicao } from '@shared/components/corpo/posicoes';
 
 
     <p-dialog
+      #dialogo
       [visible]="drawerVisible()"
       (visibleChange)="onDrawerVisibleChange($event)"
       [header]="editMode() ? 'Editar Membro' : 'Novo Membro do Corpo'"
@@ -155,7 +156,7 @@ import { POSICOES, nomeDaPosicao } from '@shared/components/corpo/posicoes';
 
       <ng-template #footer>
         <app-rodape-dialogo item="membro" [editando]="editMode()" [salvando]="saving()" [bloqueio]="motivoDoBloqueio()" (salvar)="save()"
-          (criarOutro)="salvarECriarOutro()" (cancelar)="closeDrawer()" />
+          (criarOutro)="salvarECriarOutro()" (cancelar)="cancelar()" />
       </ng-template>
     </p-dialog>
 
