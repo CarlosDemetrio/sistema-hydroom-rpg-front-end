@@ -165,6 +165,17 @@ export interface FichaItemViewModel extends FichaItemResponse {
   isCustomizado: boolean;
 }
 
+const DE_VESTIR = ['ARMA', 'ARMADURA', 'ACESSORIO'];
+
+/**
+ * "Equipar" só faz sentido no que se veste ou dá algo enquanto está vestido.
+ * Sem categoria (item só desta ficha ou servidor antigo) continua equipável.
+ */
+export function daParaEquipar(i: FichaItemViewModel): boolean {
+  return i.equipado || !i.categoria || DE_VESTIR.includes(i.categoria)
+    || !!(i.efeitos?.length || i.efeitosProprios?.length || i.dados?.length);
+}
+
 // ---------------------------------------------------------------------------
 // Utilitarios de icone por categoria (usado no dialog de adicao)
 // ---------------------------------------------------------------------------

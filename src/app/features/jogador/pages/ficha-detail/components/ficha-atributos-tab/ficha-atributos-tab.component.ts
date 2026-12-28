@@ -9,12 +9,13 @@ import { parcelasDe } from '@shared/components/parcelas/parcelas';
 import { comSinal, ParcelasComponent } from '@shared/components/parcelas/parcelas.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { menos } from '@shared/sinal-de-menos';
+import { AcoesDoNumeroComponent } from '@shared/components/acoes-do-numero/acoes-do-numero.component';
 
 @Component({
   selector: 'app-ficha-atributos-tab',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [VOLTAR_FECHA, AjudaComponent, BarraSaldoComponent, DrawerModule, ParcelasComponent],
+  imports: [VOLTAR_FECHA, AcoesDoNumeroComponent, AjudaComponent, BarraSaldoComponent, DrawerModule, ParcelasComponent],
   template: `
     <div class="p-3 flex flex-column gap-2">
       <div class="flex align-items-center gap-1">
@@ -78,6 +79,7 @@ import { menos } from '@shared/sinal-de-menos';
     >
       @if (conta(); as c) {
         <app-parcelas [parcelas]="c.parcelas" [total]="c.total" [numero]="c.nome" [comLigacao]="comLigacao()" />
+        <app-acoes-do-numero [numero]="c.numero" />
       }
     </p-drawer>
   `,
@@ -154,6 +156,7 @@ export class FichaAtributosTabComponent {
       nome: atributo.atributoNome,
       total: atributo.total,
       parcelas: parcelasDe({ origens, total: atributo.total }),
+      numero: { alvo: 'ATRIBUTO', configId: atributo.atributoConfigId, nome: atributo.atributoNome } as const,
     };
   });
 

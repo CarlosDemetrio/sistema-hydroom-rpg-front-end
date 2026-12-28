@@ -152,4 +152,20 @@ describe('FichaItemCardComponent', () => {
     await renderCard(makeItem(), false);
     expect(botao('Equipar Espada Curta')!.disabled).toBe(true);
   });
+
+  describe('"Equipar" só no que se veste ou dá algo vestido (FE-225)', () => {
+    const acao = () => screen.queryByRole('button', { name: /^Equipar/ });
+
+    it.each([
+      ['mochila, sem efeito', { categoria: 'AVENTURA', efeitos: [], dados: [] }, false],
+      ['foco com efeito', { categoria: 'FERRAMENTA', efeitos: ['+1 em Magia'] }, true],
+      ['espada sem efeito escrito', { categoria: 'ARMA' }, true],
+      ['ferramenta com efeito só neste personagem', { categoria: 'FERRAMENTA', efeitosProprios: [{ id: 1 }] }, true],
+      ['ferramenta que dá dado', { categoria: 'FERRAMENTA', dados: [{ nome: null, dado: 'D6' }] }, true],
+      ['item de servidor antigo, sem categoria', {}, true],
+    ])('%s', async (_, extra, aparece) => {
+      await renderCard(makeItem(extra as Partial<FichaItemViewModel>));
+      expect(!!acao()).toBe(aparece);
+    });
+  });
 });

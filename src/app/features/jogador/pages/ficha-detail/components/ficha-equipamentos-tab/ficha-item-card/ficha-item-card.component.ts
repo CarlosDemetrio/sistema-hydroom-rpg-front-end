@@ -3,7 +3,7 @@ import { DecimalPipe } from '@angular/common';
 import { ButtonDirective, ButtonIcon, ButtonLabel } from 'primeng/button';
 import { MessageModule } from 'primeng/message';
 import { TagModule } from 'primeng/tag';
-import { FichaItemViewModel } from '@core/models/ficha-item.model';
+import { daParaEquipar, FichaItemViewModel } from '@core/models/ficha-item.model';
 import { IconeItemComponent } from '@shared/components/icone-item/icone-item.component';
 
 /** "Equipar" ou "Tirar" de um item ("Usar" no consumível); serve à linha do celular e à tabela do computador. */
@@ -51,7 +51,7 @@ import { IconeItemComponent } from '@shared/components/icone-item/icone-item.com
         <i pButtonIcon [class]="ocupado() ? 'pi pi-spin pi-spinner' : 'pi pi-minus-circle'" aria-hidden="true"></i>
         <span pButtonLabel>Usar</span>
       </button>
-    } @else {
+    } @else if (equipavel()) {
       <button
         pButton
         type="button"
@@ -99,6 +99,8 @@ export class FichaItemAcaoComponent {
   desequipar = output<number>();
   usar = output<number>();
 
+  protected readonly equipavel = computed(() => daParaEquipar(this.item()));
+
   /** Guardado que se gasta: em quantidade ou consumível. O consumível do catálogo já tem "Usar". */
   protected readonly gastaAVista = computed(() => {
     const i = this.item();
@@ -124,7 +126,7 @@ export class FichaItemAcaoComponent {
           }
         </ul>
       </p-message>
-    } @else if (item().podeEquipar === false && !item().equipado && (!item().consumivel || item().isCustomizado || rascunho())) {
+    } @else if (equipavel() && item().podeEquipar === false && !item().equipado && (!item().consumivel || item().isCustomizado || rascunho())) {
       <div [id]="idMotivos()" class="py-2 text-sm text-color-secondary">
         Para equipar:
         <ul class="m-0 pl-3">
@@ -138,6 +140,7 @@ export class FichaItemAcaoComponent {
 })
 export class FichaItemMotivosComponent {
   item = input.required<FichaItemViewModel>();
+  protected readonly equipavel = computed(() => daParaEquipar(this.item()));
   idMotivos = input('');
   rascunho = input(false);
 }

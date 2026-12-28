@@ -54,6 +54,12 @@ interface Formulario {
 const EM_BRANCO: Formulario = { alvo: null, alvoConfigId: null, valor: null, nome: '', categoria: 'OUTROS' };
 const GLORIA_EM_BRANCO: Formulario = { alvo: 'BONUS', alvoConfigId: null, valor: 1, nome: '', categoria: 'GLORIA' };
 
+/** O que já vem escolhido quando o Dar ajuste é aberto de fora */
+export interface PedidoDeAjuste {
+  alvo: AlvoAjuste;
+  alvoConfigId?: number | null;
+}
+
 /** Os alvos saem do resumo: só o que o jogo tem, sem parte desligada */
 export function alvosDoResumo({ origens, essenciaTotal, ameacaTotal }: FichaResumo): AlvosAjuste {
   const opcoes = (lista: OrigensDeUmNumero[] | undefined) =>
@@ -129,7 +135,7 @@ const doCicloAtual = (a: FichaAjuste, etapa: Renascimento) => etapa.ascensoes > 
           }
         </ng-template>
       </p-dialog>
-    } @else {
+    } @else if (!pedido()) {
     @if (mostrarGloria()) {
       <p-card class="block mb-3">
         <div class="flex align-items-center gap-2 mb-2">
@@ -208,7 +214,7 @@ const doCicloAtual = (a: FichaAjuste, etapa: Renascimento) => etapa.ascensoes > 
       <p-dialog
         [header]="titulo()"
         [visible]="aberto()"
-        (visibleChange)="$event || fechar()"
+        (visibleChange)="$event || dispensar()"
         [modal]="true"
         [draggable]="false"
         [resizable]="false"
@@ -280,7 +286,7 @@ const doCicloAtual = (a: FichaAjuste, etapa: Renascimento) => etapa.ascensoes > 
           }
         </div>
         <ng-template #footer>
-          <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="fechar()" />
+          <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="dispensar()" />
           <p-button [label]="modoGloria() ? 'Salvar Glória' : 'Salvar ajuste'" [loading]="salvando()" [disabled]="travado()"
             (onClick)="salvar()" />
         </ng-template>
@@ -315,6 +321,9 @@ export class FichaAjustesComponent {
   companheiro = input(false);
   /** Em vez dos cartões, o diálogo com os feitos do ciclo, aberto pelo alto da ficha */
   painelGloria = input(false);
+
+  /** Só o diálogo de Dar ajuste, já preenchido; fechá-lo emite `painelFechado` */
+  pedido = input<PedidoDeAjuste | null>(null);
 
   painelFechado = output<void>();
   ajustesAlterados = output<void>();
@@ -454,7 +463,18 @@ export class FichaAjustesComponent {
     effect(() => {
       this.fichaId();
       this.recarregar();
-      untracked(() => this.carregar());
+      // Aberto de fora não há lista à vista
+      untracked(() => this.pedido() || this.carregar());
+    });
+    // Depois do efeito que fecha o diálogo ao trocar de ficha
+    effect(() => {
+      this.fichaId();
+      const pedido = this.pedido();
+      if (!pedido) return;
+      untracked(() => {
+        this.abrir(null);
+        this.form.set({ ...EM_BRANCO, alvo: pedido.alvo, alvoConfigId: pedido.alvoConfigId ?? null });
+      });
     });
   }
 
@@ -497,6 +517,12 @@ export class FichaAjustesComponent {
     this.abertura++;
     this.aberto.set(false);
     this.salvando.set(false);
+  }
+
+  /** Fechado por quem usa: quem abriu de fora precisa saber */
+  protected dispensar(): void {
+    this.fechar();
+    if (this.pedido()) this.painelFechado.emit();
   }
 
   protected mudar(parte: Partial<Formulario>): void {
@@ -544,7 +570,7 @@ export class FichaAjustesComponent {
       : this.api.atualizarAjuste(this.fichaId(), id, dto, semAviso);
     pedido.subscribe({
       next: () => {
-        if (n === this.abertura) this.fechar();
+        if (n === this.abertura) this.dispensar();
         this.mudou();
       },
       error: (resposta: HttpErrorResponse) => {
@@ -587,7 +613,7 @@ export class FichaAjustesComponent {
   }
 
   private mudou(): void {
-    this.carregar();
+    if (!this.pedido()) this.carregar();
     this.ajustesAlterados.emit();
   }
 }

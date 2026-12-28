@@ -18,6 +18,15 @@ import type { Parcela } from '../components/parcelas/parcelas';
 import { AJUDA, AjudaChave, AjudaTexto, AjudaValores } from './ajuda.textos';
 import { GAVETA } from '../gaveta/gaveta';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { AcoesDoNumeroComponent, NumeroTocado } from '../components/acoes-do-numero/acoes-do-numero.component';
+
+const VIDA: NumeroTocado = { alvo: 'VIDA' };
+const ESSENCIA: NumeroTocado = { alvo: 'ESSENCIA' };
+/** Vida, essência e ameaça não têm gaveta: o detalhe delas é a ajuda */
+const NUMERO_DA_AJUDA: Partial<Record<AjudaChave, NumeroTocado>> = {
+  'ficha.vida': VIDA, 'sessao.vida': VIDA, 'ficha.essencia': ESSENCIA, 'sessao.essencia': ESSENCIA,
+  'ficha.ameaca': { alvo: 'AMEACA' },
+};
 
 const MARCADOR = /\{(\w+)(?:\|([^}]*))?\}/g;
 
@@ -46,7 +55,7 @@ let fecharAberta: (() => void) | null = null;
   selector: 'app-ajuda',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [VOLTAR_FECHA, ButtonModule, GAVETA, ParcelasComponent, PopoverModule],
+  imports: [VOLTAR_FECHA, ButtonModule, GAVETA, AcoesDoNumeroComponent, ParcelasComponent, PopoverModule],
   styles: `
     /* 44 px de toque sem aumentar a linha onde o "?" está */
     :host {
@@ -130,6 +139,9 @@ let fecharAberta: (() => void) | null = null;
             } @else if (exemplo(); as ex) {
               <p class="ajuda-exemplo">Ex.: {{ ex }}</p>
             }
+            @if (numero(); as n) {
+              <app-acoes-do-numero [numero]="n" />
+            }
           </div>
         </ng-template>
       </p-popover>
@@ -166,6 +178,9 @@ let fecharAberta: (() => void) | null = null;
             } @else if (exemplo(); as ex) {
               <p class="ajuda-exemplo">Ex.: {{ ex }}</p>
             }
+            @if (numero(); as n) {
+              <app-acoes-do-numero [numero]="n" />
+            }
           </div>
         </ng-template>
         <ng-template #footer>
@@ -176,6 +191,7 @@ let fecharAberta: (() => void) | null = null;
   `,
 })
 export class AjudaComponent implements OnDestroy {
+  protected readonly numero = computed(() => NUMERO_DA_AJUDA[this.chave()] ?? null);
   chave = input.required<AjudaChave>();
   /** Sobrepõe o título do arquivo */
   titulo = input<string>('');

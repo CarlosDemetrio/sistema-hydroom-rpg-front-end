@@ -458,7 +458,8 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
     @if (drawerVisible() && noDetalhe(); as d) {
       <app-detalhe-gaveta [sobreposta]="true" tipo="vantagem" [jogoId]="currentGameId()" [linhas]="d.linhas"
         [itens]="d.linhas" [indice]="d.aberto ? 0 : null" [podeEditar]="true"
-        (editar)="editarNoCadastro()" (fechou)="fecharNoDetalhe()" />
+        (editar)="editarNoCadastro()" [antesDeIr]="antesDeSairDoDetalhe"
+        (fechou)="fecharNoDetalhe()" />
     }
 
     <p-confirmDialog />
@@ -1129,6 +1130,12 @@ export class RacasConfigComponent extends BaseConfigComponent<
   protected fecharNoDetalhe(): void {
     this.noDetalhe.update((d) => d && { ...d, aberto: false });
   }
+
+  /** Pela ligação também se sai da tela: o que não foi gravado pergunta antes */
+  protected readonly antesDeSairDoDetalhe = (ir: () => void): void => {
+    this.fecharNoDetalhe();
+    this.pedirFechar(ir);
+  };
 
   /** O texto se corrige no cadastro dele */
   protected editarNoCadastro(): void {

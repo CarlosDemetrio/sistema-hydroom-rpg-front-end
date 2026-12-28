@@ -40,6 +40,7 @@ import { EscadaHabilidadeComponent } from '@shared/components/progressao/escada-
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 type Modo = 'lista' | 'criar';
+import { EditarNoCadastroComponent } from '@shared/components/editar-no-cadastro/editar-no-cadastro.component';
 
 /** O que o personagem sabe fazer: do cadastro do jogo ou só dele. Usar é na aba Sessão. */
 @Component({
@@ -47,6 +48,7 @@ type Modo = 'lista' | 'criar';
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    EditarNoCadastroComponent,
     VOLTAR_FECHA,
     FormsModule, AjudaComponent, ButtonModule, ConfirmDialogModule, DialogModule, EmptyStateComponent,
     InputNumberModule, InputTextModule, MenuModule, MessageModule, SelectModule, SelectButtonModule,
@@ -309,6 +311,7 @@ type Modo = 'lista' | 'criar';
           <p-skeleton height="6rem" />
         } @else if (degraus().length) {
           <app-escada-habilidade [degraus]="degraus()" [atualId]="degrauAtual()" [comEssencia]="comEssencia()" />
+          <app-editar-no-cadastro [jogoId]="jogoId()" tela="habilidades" [nome]="nomeDetalhado()" />
         } @else {
           <p class="m-0">Esta habilidade saiu da lista do jogo.</p>
         }
@@ -519,6 +522,9 @@ export class FichaHabilidadesComponent {
       },
     });
   }
+
+  protected readonly nomeDetalhado = computed(
+    () => this.todas()?.find((h) => h.id === this.detalheId())?.nome ?? null);
 
   protected detalhar(id: number): void {
     this.detalheId.set(id);

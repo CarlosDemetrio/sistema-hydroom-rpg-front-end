@@ -1037,6 +1037,17 @@ describe('Vantagens: busca depois da compra e de quem veio', () => {
     expect(t.texto()).not.toContain('Dado pelo Mestre');
   });
 
+  it('o que o servidor diz vale sobre as duas listas', async () => {
+    const t = await montar({
+      compradas: [comprada(1, 'Combate Ofensivo', { origem: 'SISTEMA', concedidaPor: 'CLASSE' })],
+      daRaca: [1],
+      daClasse: [1],
+    });
+    await t.clicar(/Minhas/);
+    expect(t.texto()).toContain('· da classe Guerreiro');
+    expect(t.texto()).not.toContain('da raça Atlas');
+  });
+
   it('lê uma vez, calado, e nada sem vantagem de SISTEMA', async () => {
     const sem = await montar({ compradas: [comprada(1, 'Combate Ofensivo', { origem: 'JOGADOR' })] });
     expect(sem.doadores.listRacaVantagensPreDefinidas).not.toHaveBeenCalled();
