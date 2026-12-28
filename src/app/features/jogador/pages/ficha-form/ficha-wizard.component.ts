@@ -396,6 +396,7 @@ const TOQUE_DUPLO_MS = 400;
       @if (naEdicao() && chave() !== 'revisao' && !erroFicha() && !carregandoFicha()) {
         <p-button
           acoes
+          class="salvar-no-topo"
           label="Salvar"
           icon="pi pi-check"
           severity="secondary"

@@ -555,6 +555,13 @@ app-indisponivel > div {
   top: calc(88px + env(safe-area-inset-top)) !important;
 }
 
+/* "Sair" e "Salvar" no topo do editar personagem: o aviso fica à esquerda deles */
+@media (min-width: 768px) {
+  body:has(.salvar-no-topo) .p-toast.p-toast-top-right {
+    right: 14rem !important;
+  }
+}
+
 /* No celular e no toque, o aviso fica abaixo do cabeçalho (66px) e do X do diálogo (80px) e
    acima do rodapé do diálogo. !important vence o top inline do PrimeNG.
    O mais novo aparece em cima, sempre inteiro. O que não cabe é cortado embaixo e aparece
@@ -567,6 +574,12 @@ app-indisponivel > div {
     flex-direction: column-reverse;
     justify-content: flex-end;
     overflow: hidden;
+    /* O aviso que mora embaixo estica até aqui: vazia, a área engolia o clique do mouse */
+    pointer-events: none;
+  }
+
+  .p-toast-message {
+    pointer-events: auto;
   }
 
   .p-toast > * {
