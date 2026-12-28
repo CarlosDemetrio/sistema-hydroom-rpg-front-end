@@ -132,6 +132,7 @@ const CHAVES_DO_AJUDA_MD = [
   'jogador.jogos',
   'jogo.avisos',
   'jogo.participantes',
+  'mesa.online',
   'mochila.carga',
   'mochila.durabilidade',
   'mochila.equipado',

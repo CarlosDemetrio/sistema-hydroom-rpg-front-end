@@ -745,6 +745,11 @@ export const AJUDA = {
     texto: 'O que o personagem tem em cada moeda. Toque em + ao ganhar e em − ao gastar. O saldo não fica negativo.',
     exemplo: 'com 10 de Prata, gastar 3 deixa 7.',
   },
+  'mesa.online': {
+    titulo: 'Mesa online',
+    texto: 'Para jogar à distância. O Mestre chama quem rola, e o resultado aparece para todos. Nada muda na ficha sozinho; a voz continua no Discord.',
+    exemplo: 'Cuidado: se o Mestre compartilhar a tela, os segredos do Painel aparecem.',
+  },
   'mochila.carga': {
     titulo: 'Carga',
     texto: 'É o peso que você leva contra o seu limite. O limite sai de {atributoCarga|o atributo de carga}, pela fórmula que o Mestre deu a ele.',
