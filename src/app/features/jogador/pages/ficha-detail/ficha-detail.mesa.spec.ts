@@ -2,6 +2,7 @@ import { NO_ERRORS_SCHEMA, signal } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { BehaviorSubject, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -122,6 +123,25 @@ describe('Ficha: a linha da mesa online', () => {
 
     expect(t.linha()).not.toBeNull();
     expect(vi.mocked(TestBed.inject(FichaBusinessService).loadFichaCompleta).mock.calls.length).toBe(carregamentos);
+  });
+
+  it('no celular, a faixa soma à altura das abas; mesa encerrada devolve; ao sair, some', async () => {
+    const t = montar();
+    const altura = () => document.documentElement.style.getPropertyValue('--barra-abas-altura');
+    await t.responderRegras({ partes: { MESA_ONLINE: true }, mesaAberta: true });
+    expect(altura()).toBe('calc(56px + env(safe-area-inset-bottom))');
+
+    t.fixture.debugElement.query(By.css('app-mesa-na-ficha')).triggerEventHandler('faixa', true);
+    await t.atualizar();
+    expect(altura()).toBe('calc(112px + env(safe-area-inset-bottom))');
+
+    const { PartesJogoService } = await import('@core/services/regras/partes-jogo.service');
+    TestBed.inject(PartesJogoService).aplicar(10, { partes: { MESA_ONLINE: true }, mesaAberta: false });
+    await t.atualizar();
+    expect(altura()).toBe('calc(56px + env(safe-area-inset-bottom))');
+
+    t.fixture.destroy();
+    expect(altura()).toBe('');
   });
 
   it.each([
