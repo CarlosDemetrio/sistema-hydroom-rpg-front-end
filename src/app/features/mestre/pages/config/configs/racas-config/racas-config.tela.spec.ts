@@ -6,7 +6,7 @@ import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { provideRouter } from '@angular/router';
-import { Subject, of } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { vi } from 'vitest';
 import { Select } from 'primeng/select';
 import { By } from '@angular/platform-browser';
@@ -15,7 +15,8 @@ import { ConfirmationService } from 'primeng/api';
 import { RacasConfigComponent } from './racas-config.component';
 import { digitar } from '@shared/altura/digitar.testing';
 import { DinheiroInicialComponent } from '../dinheiro-inicial/dinheiro-inicial.component';
-import { PontosNivelComponent } from '../classes-config/pontos-nivel/pontos-nivel.component';
+import { PorNivelComponent } from '../classes-config/por-nivel/por-nivel.component';
+import { ListaDeValoresComponent } from '../classes-config/sempre/lista-de-valores.component';
 import { BaseConfigTableComponent } from '@shared/components/base-config/base-config-table.component';
 import { ClasseEquipInicialComponent } from '../classes-config/classe-equipamento-inicial/classe-equip-inicial.component';
 import { RacaConfigService } from '@core/services/business/config';
@@ -29,6 +30,10 @@ import { registrarInputs, registrarOutputs } from '@shared/components/distribuid
 
 registrarInputs(CampoImagemComponent, ['cadastro', 'idDoCadastro', 'nome', 'imagem', 'entregarDepois']);
 registrarOutputs(CampoImagemComponent, ['mudou']);
+registrarInputs(PorNivelComponent, ['ganhos', 'tipos', 'opcoes', 'emTodoNivel', 'rodape', 'vazio', 'carregando', 'erro', 'gravando', 'recusa']);
+registrarOutputs(PorNivelComponent, ['por', 'mudar', 'tirar', 'abrir', 'criarNova', 'irParaSempre', 'tentarNovamente', 'mexeu']);
+registrarInputs(ListaDeValoresComponent, ['chave', 'linhas', 'opcoes', 'escolha', 'valor', 'rotulo', 'rotuloValor', 'botao', 'sufixo', 'vazio', 'semOpcoes', 'passo', 'casas', 'exemplo', 'aceitaZero']);
+registrarOutputs(ListaDeValoresComponent, ['escolhaMudou', 'valorMudou', 'adicionar', 'mudarValor', 'tirar', 'desistiu']);
 
 const raca = {
   id: 1, jogoId: 10, nome: 'Elfo', descricao: '', ordemExibicao: 1,
@@ -65,12 +70,15 @@ async function montar() {
     removeRacaClassePermitida: vi.fn().mockReturnValue(of(void 0)),
     getRaca: vi.fn().mockReturnValue(of(raca)),
     addRacaBonusAtributo: vi.fn().mockReturnValue(of({})),
+    updateRacaBonusAtributo: vi.fn().mockReturnValue(of({})),
+    createRacaVantagemPreDefinida: vi.fn().mockReturnValue(of({})),
+    deleteRacaVantagemPreDefinida: vi.fn().mockReturnValue(of(void 0)),
   };
 
   const result = await render(RacasConfigComponent, {
     configureTestBed: (tb) => {
       tb.overrideComponent(RacasConfigComponent, {
-        remove: { imports: [BaseConfigTableComponent, ClasseEquipInicialComponent, DinheiroInicialComponent, PontosNivelComponent] },
+        remove: { imports: [BaseConfigTableComponent, ClasseEquipInicialComponent, DinheiroInicialComponent] },
         add: { schemas: [NO_ERRORS_SCHEMA] },
       });
     },
@@ -91,7 +99,7 @@ async function montar() {
   };
   const abrir = async (aba: string) => {
     comp.openDrawer(comp.items()[0]);
-    if (aba !== 'dados') comp.alternarSecao(aba, true);
+    comp.aba.set(aba);
     await atualizar();
   };
   return { ...result, comp, api, service, confirmacao, abrir, atualizar };
@@ -105,15 +113,17 @@ describe('Tela de Raças', () => {
 
   it('o seletor de vantagem inicial marca o que é título', async () => {
     const t = await montar();
-    await t.abrir('vantagens');
+    await t.abrir('nivel');
     t.comp.todasVantagens.set([
       { id: 7, nome: 'o Teimoso', tipoVantagem: 'TITULO' },
       { id: 8, nome: 'Ataque', tipoVantagem: 'VANTAGEM' },
     ]);
     await t.atualizar();
+    t.comp.porNivelFilho.adicionar('VANTAGEM');
+    await t.atualizar();
     const seletor = t.fixture.debugElement
       .queryAll(By.directive(Select))
-      .find((d) => d.nativeElement.querySelector('#vantagem-id'))!;
+      .find((d) => d.nativeElement.querySelector('#ganho-escolha'))!;
     (seletor.componentInstance as Select).show();
     await t.atualizar();
 
@@ -123,7 +133,7 @@ describe('Tela de Raças', () => {
 
   it('(FE-70) faixa de altura em centímetros vira metros; o peso não muda', async () => {
     const { comp, abrir, atualizar } = await montar();
-    await abrir('aparencia');
+    await abrir('nome');
     const campo = (id: string) => document.querySelector<HTMLInputElement>(`#raca-${id}`)!;
 
     digitar(campo('alturaMin'), '172');
@@ -142,37 +152,34 @@ describe('Tela de Raças', () => {
   });
 
   it.each([
-    ['opcoes', 'config.ordemExibicao'],
-    ['bonus', 'config.raca.bonusAtributo'],
-    ['classes', 'config.raca.classesPermitidas'],
-    ['pontos', 'config.raca.pontos'],
-    ['vantagens', 'config.raca.vantagens'],
-  ] as const)('o "?" de %s abre o texto pelo toque', async (secao, chave) => {
+    ['nome', 'config.ordemExibicao'],
+    ['sempre', 'config.raca.bonusAtributo'],
+    ['sempre', 'config.raca.classesPermitidas'],
+    ['nivel', 'config.raca.pontos'],
+    ['nivel', 'config.raca.vantagens'],
+  ] as const)('o "?" da aba %s (%s) abre o texto pelo toque', async (aba, chave) => {
     const { abrir, atualizar } = await montar();
-    await abrir(secao);
+    await abrir(aba);
 
     expect(await tocarNaAjuda(chave, atualizar)).toContain(preencher(AJUDA[chave].texto, {}));
   });
 
-  it('seções vêm recolhidas, dizem o efeito de vazias e voltam assim ao reabrir', async () => {
+  it('abre em Por nível, sem habilidades, dizendo o efeito de estar vazia', async () => {
     const { abrir, comp, atualizar } = await montar();
     comp.items.set([{ ...raca, bonusAtributos: [], classesPermitidas: [] }]);
-    await abrir('dados');
+    await abrir('nivel');
 
-    expect(texto()).toContain('Classes permitidas (0): todas');
-    expect(texto()).toContain('Bônus em atributos (0): não altera atributos');
-    expect(document.querySelectorAll('.p-fieldset-collapsed').length).toBe(8);
+    expect(document.querySelectorAll('p-tab').length).toBe(4);
+    expect(texto()).toContain('Esta raça ainda não dá nada por nível.');
+    expect(texto()).toContain('A raça não altera atributos');
+    expect(texto()).toContain('a raça não limita as classes');
+    expect(comp.tiposDeGanho()).toEqual(['VANTAGEM', 'PONTOS']);
 
-    const legenda = [...document.querySelectorAll<HTMLElement>('.p-fieldset-legend button')].find((b) =>
-      b.textContent?.includes('Classes permitidas'),
-    )!;
-    legenda.click();
-    await atualizar();
-    expect(comp.aberta('classes')).toBe(true);
-
+    comp.aba.set('sempre');
     comp.closeDrawer();
-    comp.openDrawer();
-    expect(comp.aberta('classes')).toBe(false);
+    comp.openDrawer(comp.items()[0]);
+    await atualizar();
+    expect(comp.aba()).toBe('nivel');
   });
 
   it('resume a raça em uma linha', async () => {
@@ -217,7 +224,7 @@ describe('Tela de Raças', () => {
 
   it('não tem o campo Ativo', async () => {
     const { abrir, comp } = await montar();
-    await abrir('dados');
+    await abrir('nome');
 
     expect(screen.queryByLabelText('Ativo')).toBeNull();
     expect(comp.form.contains('ativo')).toBe(false);
@@ -225,14 +232,15 @@ describe('Tela de Raças', () => {
 
   it('penalidade é digitada com botões: o teclado do iOS não tem sinal de menos', async () => {
     const { abrir } = await montar();
-    await abrir('bonus');
+    await abrir('sempre');
+    fireEvent.click(screen.getByRole('button', { name: /Adicionar atributo/ }));
 
     expect(document.querySelector('.p-inputnumber-horizontal')).toBeTruthy();
   });
 
   it('diz o que falta cadastrar e leva até lá', async () => {
     const { abrir } = await montar();
-    await abrir('classes');
+    await abrir('sempre');
 
     expect(texto()).toContain('Este jogo ainda não tem classes');
     expect(screen.getByRole('link', { name: 'Cadastrar classes' }).getAttribute('href')).toBe(
@@ -245,25 +253,29 @@ describe('Tela de Raças', () => {
     ['removeRacaClasse', 'removeRacaClassePermitida', 40],
   ])('%s pergunta antes de remover', async (metodo, chamada, id) => {
     const { abrir, comp, api, confirmacao } = await montar();
-    await abrir('bonus');
+    await abrir('sempre');
     const pergunta = vi.spyOn(confirmacao, 'confirm').mockReturnValue(confirmacao);
     const remover = api[chamada as 'removeRacaBonusAtributo'];
 
     comp[metodo](id);
 
     expect(remover).not.toHaveBeenCalled();
+    if (metodo === 'removeRacaBonus') {
+      expect(pergunta.mock.calls[0][0].message).toContain('As fichas desta raça serão recalculadas');
+    }
     pergunta.mock.calls[0][0].accept!();
     expect(remover).toHaveBeenCalledWith(1, id);
   });
 
   it('valor de atributo apagado não pode ser adicionado', async () => {
     const { abrir, comp, api, atualizar } = await montar();
-    await abrir('bonus');
+    await abrir('sempre');
+    fireEvent.click(screen.getByRole('button', { name: /Adicionar atributo/ }));
     comp.selectedAtributoId.set(5);
     comp.bonusValor.set(null);
     await atualizar();
 
-    const painel = document.getElementById('atributo-bonus')!.closest('.grid')!;
+    const painel = document.getElementById('atributo-valor')!.closest('[data-formulario]')!;
     const botoes = painel.querySelectorAll<HTMLButtonElement>('p-button button');
     expect(botoes[botoes.length - 1].disabled).toBe(true);
     comp.addRacaBonus();
@@ -272,7 +284,7 @@ describe('Tela de Raças', () => {
 
   it('classe escolhida e não adicionada: avisa ao fechar e mantém o valor', async () => {
     const { comp, abrir, confirmacao } = await montar();
-    await abrir('classes');
+    await abrir('sempre');
     comp.selectedClasseId.set(7);
     const pergunta = vi.spyOn(confirmacao, 'confirm').mockReturnValue(confirmacao);
 
@@ -285,7 +297,7 @@ describe('Tela de Raças', () => {
 
   it('dinheiro inicial não salvo avisa ao fechar', async () => {
     const { comp, abrir, confirmacao } = await montar();
-    await abrir('equipamentos');
+    await abrir('comeca');
     comp.dinheiroInicial = { temPendencia: () => true };
     const pergunta = vi.spyOn(confirmacao, 'confirm').mockReturnValue(confirmacao);
 
@@ -297,11 +309,11 @@ describe('Tela de Raças', () => {
   });
 
   it.each([
-    [false, 'falta salvar: Dinheiro inicial. Toque em "Salvar dinheiro inicial" na seção.'],
-    [true, 'falta salvar: Dinheiro inicial, Aparência. Toque em "Salvar dinheiro inicial" e "Salvar aparência" na seção.'],
+    [false, 'falta salvar: Dinheiro inicial. Toque em "Salvar dinheiro inicial" na aba.'],
+    [true, 'falta salvar: Dinheiro inicial, Aparência. Toque em "Salvar dinheiro inicial" e "Salvar aparência" na aba.'],
   ])('salvar com dinheiro pendente diz o botão que grava (aparência junto: %s)', async (comAparencia, esperado) => {
     const { comp, service, abrir, atualizar, fixture } = await montar();
-    await abrir('equipamentos');
+    await abrir('comeca');
     const toast = fixture.componentRef.injector.get(ToastService) as unknown as { warning: ReturnType<typeof vi.fn> };
     service.updateItem.mockReturnValue(of(raca));
     comp.dinheiroInicial = { temPendencia: () => true };
@@ -373,7 +385,7 @@ describe('mínimo do nome, igual ao do servidor', () => {
 describe('Aparência da raça (FE-33)', () => {
   it('os limites concordam com o nome: peso é mínimo, altura é mínima', async () => {
     const { abrir } = await montar();
-    await abrir('aparencia');
+    await abrir('nome');
 
     const rotulos = [...document.querySelectorAll('label[for^="raca-"]')]
       .map((l) => l.textContent!.trim());
@@ -385,63 +397,95 @@ describe('Aparência da raça (FE-33)', () => {
     ]);
   });
 
-  describe('equipamentos iniciais', () => {
-    const legendas = () => [...document.querySelectorAll('.p-fieldset-legend')].map((l) => l.textContent!.trim());
+  describe('aba Começa com', () => {
     const filho = () =>
       document.querySelector('app-classe-equip-inicial') as unknown as { donoId: number; jogoId: number } | null;
 
-    it('só aparece com a raça já criada e conta o que ela entrega', async () => {
-      const { comp, api, abrir, atualizar } = await montar();
+    it('só aparece com a raça já criada, e entrega a raça ao componente do kit', async () => {
+      const { comp, abrir, atualizar } = await montar();
       comp.openDrawer();
       await atualizar();
-      expect(texto()).not.toContain('Equipamentos iniciais');
-      expect(api.listEquipamentosIniciais).not.toHaveBeenCalled();
-
-      await abrir('dados');
-      expect(api.listEquipamentosIniciais).toHaveBeenCalledWith('raca', 1);
-      expect(legendas()).toContain('Equipamentos iniciais (0): a raça não entrega itens');
-      expect(legendas().indexOf('Equipamentos iniciais (0): a raça não entrega itens'))
-        .toBe(legendas().findIndex((l) => l.startsWith('Vantagens iniciais')) + 1);
       expect(filho()).toBeNull();
-    });
 
-    it('aberta, entrega a raça ao componente do kit e a legenda acompanha', async () => {
-      const { comp, abrir, atualizar } = await montar();
-      await abrir('equipamentos');
-
+      await abrir('comeca');
       expect((filho() as unknown as Element).getAttribute('dono')).toBe('raca');
       expect(filho()).toMatchObject({ donoId: 1, jogoId: 10 });
-      comp.totalEquipamentos.set(2);
-      await atualizar();
-      expect(legendas().some((l) => l.startsWith('Equipamentos iniciais (2)'))).toBe(true);
     });
+  });
+});
 
-    it('trocar de raça zera a contagem, e a resposta atrasada não vale', async () => {
-      const { comp, api, atualizar } = await montar();
-      const primeira = new Subject<unknown[]>();
-      const segunda = new Subject<unknown[]>();
-      api.listEquipamentosIniciais.mockReturnValueOnce(primeira).mockReturnValueOnce(segunda);
+describe('Raça em abas', () => {
+  it('atributo muda por PUT, sem apagar', async () => {
+    const { comp, api, abrir } = await montar();
+    await abrir('sempre');
 
-      comp.openDrawer(comp.items()[0]);
-      comp.openDrawer({ ...raca, id: 2, nome: 'Anão' });
-      primeira.next([{}, {}, {}]);
-      await atualizar();
+    comp.mudarBonusAtributo({ id: 30, valor: 2 });
 
-      expect(comp.totalEquipamentos()).toBeNull();
-      expect(legendas()).toContain('Equipamentos iniciais');
-      segunda.next([{}]);
-      expect(comp.totalEquipamentos()).toBe(1);
-    });
+    expect(api.updateRacaBonusAtributo).toHaveBeenCalledWith(1, 30, 2);
+    expect(api.removeRacaBonusAtributo).not.toHaveBeenCalled();
+  });
 
-    it('raça recém-criada já pede a contagem', async () => {
-      const { comp, api, atualizar } = await montar();
-      comp.openDrawer();
-      comp.form.patchValue({ nome: 'Anão' });
-      comp.save();
-      await atualizar();
+  async function comVantagemNoNivel5() {
+    const t = await montar();
+    t.api.listRacaVantagensPreDefinidas.mockReturnValue(of([
+      { id: 40, racaId: 1, nivel: 5, vantagemConfigId: 8, vantagemConfigNome: 'Visão no Escuro' },
+    ]));
+    await t.abrir('nivel');
+    const ordem: string[] = [];
+    t.api.createRacaVantagemPreDefinida.mockImplementation(() => (ordem.push('pôr'), of({})));
+    t.api.deleteRacaVantagemPreDefinida.mockImplementation(() => (ordem.push('tirar'), of(void 0)));
+    const toast = t.fixture.componentRef.injector.get(ToastService) as unknown as { warning: ReturnType<typeof vi.fn> };
+    const mudarPara7 = () => t.comp.mudar({ ganho: { tipo: 'VANTAGEM', id: 40, nivel: 5 }, nivel: 7 });
+    return { ...t, ordem, toast, mudarPara7 };
+  }
 
-      expect(api.listEquipamentosIniciais).toHaveBeenCalledWith('raca', 2);
-    });
+  it('mudar o nível da vantagem da raça põe no novo antes de tirar do antigo', async () => {
+    const t = await comVantagemNoNivel5();
+
+    t.mudarPara7();
+
+    expect(t.ordem).toEqual(['pôr', 'tirar']);
+    expect(t.api.createRacaVantagemPreDefinida).toHaveBeenCalledWith(1, { nivel: 7, vantagemConfigId: 8 });
+    expect(t.api.deleteRacaVantagemPreDefinida).toHaveBeenCalledWith(1, 40);
+  });
+
+  it('raça: falhou ao tirar do nível antigo, avisa que ficou nos dois', async () => {
+    const t = await comVantagemNoNivel5();
+    t.api.deleteRacaVantagemPreDefinida.mockReturnValue(throwError(() => ({ status: 500 })));
+
+    t.mudarPara7();
+
+    expect(t.toast.warning).toHaveBeenCalledWith('Ficou nos dois níveis. Tire a do nível 5.', 'Atenção');
+  });
+
+  it('diz quantas e quais classes o jogador pode mesmo escolher', async () => {
+    const { comp, abrir, atualizar } = await montar();
+    await abrir('sempre');
+    comp.todasClasses.set([
+      { id: 7, nome: 'Mago' },
+      { id: 8, nome: 'Arqueiro' },
+      { id: 9, nome: 'Só de anão', racaIds: [99] },
+      { id: 10, nome: 'Rara', insolita: true },
+    ]);
+    comp.selectedRaca.set({ ...raca, classesPermitidas: [] });
+    comp.items.set([{ ...raca, classesPermitidas: [] }]);
+    await atualizar();
+
+    expect(document.querySelector('[data-classes-de-verdade]')!.textContent).toContain(
+      'Hoje o jogador desta raça pode escolher 2 de 4 classes: Mago, Arqueiro. Só o Mestre concede: Rara.');
+    expect(comp.racasComInfo()[0].resumo).toContain('2 classes');
+  });
+
+  it('descrição digitada e não salva pergunta ao fechar', async () => {
+    const { comp, abrir, confirmacao } = await montar();
+    await abrir('nome');
+    const pergunta = vi.spyOn(confirmacao, 'confirm').mockReturnValue(confirmacao);
+    fireEvent.input(document.getElementById('descricao')!, { target: { value: 'Outra' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
+
+    expect(pergunta.mock.calls[0][0].header).toBe('Descartar as alterações?');
+    expect(comp.drawerVisible()).toBe(true);
   });
 });
 

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ClassePersonagem } from '@core/models/config.models';
 import { HabilidadeConfig } from '@core/models/habilidade-config.model';
 import { detalheClasse } from './detalhe-classe';
+import { detalheRaca } from './detalhe-raca';
 import { contexto, secoes } from './detalhe.testing';
 
 const h = (id: number, nome: string, extra: Partial<HabilidadeConfig> = {}) =>
@@ -39,5 +40,21 @@ describe('detalheClasse: habilidades', () => {
     expect(habilidadesDe(detalheClasse(classe, contexto()))).toBeUndefined();
     const desligada = contexto({ dados: { habilidades }, ligada: (p: string) => p !== 'HABILIDADES' });
     expect(habilidadesDe(detalheClasse(classe, desligada))).toBeUndefined();
+  });
+});
+
+describe('detalheRaca: classes que pode ter', () => {
+  const raca = { id: 2, nome: 'Humano', descricao: '', classesPermitidas: [], bonusAtributos: [] } as never;
+  const classesDe = (classes: unknown[]) => secoes(detalheRaca(raca, contexto({ dados: { classes: classes as never } })))
+    .find(([t]) => t === 'Classes que pode ter')?.[1];
+
+  it('conta a regra da própria classe e a insólita', () => {
+    expect(classesDe([
+      { id: 1, nome: 'Guerreiro' }, { id: 3, nome: 'Só de anão', racaIds: [9] }, { id: 4, nome: 'Rara', insolita: true },
+    ])).toEqual(['Guerreiro']);
+  });
+
+  it('podendo ter todas, a seção some', () => {
+    expect(classesDe([{ id: 1, nome: 'Guerreiro' }])).toBeUndefined();
   });
 });

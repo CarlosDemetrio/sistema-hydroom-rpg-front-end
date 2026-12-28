@@ -1,9 +1,10 @@
 import { Component, ElementRef, ViewChild, computed, inject, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { AvisoNaoSalvoComponent } from '@shared/components/aviso-nao-salvo/aviso-nao-salvo.component';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { forkJoin, tap } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
@@ -14,8 +15,7 @@ import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
 import { SkeletonModule } from 'primeng/skeleton';
 import { SelectModule } from 'primeng/select';
-import { FieldsetModule } from 'primeng/fieldset';
-import { TagModule } from 'primeng/tag';
+import { TabsModule } from 'primeng/tabs';
 import { TextareaModule } from 'primeng/textarea';
 import { AutoCompleteModule } from 'primeng/autocomplete';
 import { RacaAparencia } from '@core/models/aparencia.model';
@@ -38,14 +38,17 @@ import {
 import { RacaConfigService } from '@core/services/business/config';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
-import { comSinal, Pendencia, legendaDaSecao, faltaNasSecoes, avisoAoFechar, resumir } from '../classes-config/resumo-config';
+import { Aba, comSinal, Pendencia, faltaNasAbas, avisoAoFechar, resumir } from '../classes-config/resumo-config';
 import { ClasseEquipInicialComponent } from '../classes-config/classe-equipamento-inicial/classe-equip-inicial.component';
 import { uniqueNameValidator } from '@shared/validators/config-validators';
-import { PontosNivelComponent, SalvarPontosDoNivel } from '../classes-config/pontos-nivel/pontos-nivel.component';
+import { Ganho, TipoDeGanho, ganhoDePontos } from '../classes-config/por-nivel/por-nivel';
+import { MudarGanho, OpcaoDeGanho, PontosDeGanho, PorGanho, PorNivelComponent } from '../classes-config/por-nivel/por-nivel.component';
+import { ListaDeValoresComponent, LinhaDeValor } from '../classes-config/sempre/lista-de-valores.component';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { classeServe } from '@core/calculo/classe-da-raca';
 import { DinheiroInicialComponent } from '../dinheiro-inicial/dinheiro-inicial.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { AlturaEmCmDirective } from '@shared/altura/altura-em-cm.directive';
-import { menos } from '@shared/sinal-de-menos';
 
 const SEM_APARENCIA: RacaAparencia = {
   alturaMin: null,
@@ -107,12 +110,13 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
     RouterLink,
     SelectModule,
     SkeletonModule,
-    FieldsetModule,
+    TabsModule,
+    NgTemplateOutlet,
+    ListaDeValoresComponent,
     AjudaComponent,
-    TagModule,
     TextareaModule,
     BaseConfigTableComponent,
-    PontosNivelComponent,
+    PorNivelComponent,
     AutoCompleteModule,
     CampoImagemComponent,
   ],
@@ -123,9 +127,16 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
       min-height: 44px;
     }
 
-    /* Título da seção também é alvo de toque */
-    :host ::ng-deep .p-fieldset-legend button {
+    /* O diálogo vai para o body: :host não o alcança */
+    ::ng-deep .abas-cadastro .p-tab {
       min-height: 44px;
+    }
+
+    /* As quatro abas cabem na largura do celular */
+    @media (max-width: 767.98px) {
+      ::ng-deep .abas-cadastro .p-tab {
+        padding-inline: 0.5rem;
+      }
     }
 
     :host ::ng-deep .p-inputnumber-horizontal .p-inputnumber-button {
@@ -206,193 +217,68 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
       [resizable]="false"
       [style]="{ width: '56rem', maxWidth: '95vw' }"
     >
-      <div class="flex flex-column gap-3">
+      <ng-template #dados>
         <form [formGroup]="form" (ngSubmit)="save()">
           <div class="flex flex-column gap-4">
-              <div class="flex flex-column gap-2">
-                <label for="nome" class="font-semibold">
-                  Nome <span class="text-red-500">*</span>
-                </label>
-                <input pInputText id="nome" formControlName="nome" placeholder="Ex: Humano"
-                  [invalid]="form.get('nome')?.invalid && form.get('nome')?.touched" />
-                @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
-                  <small class="text-red-500">
-                    @if (form.get('nome')?.errors?.['required']) { Campo obrigatório }
-                    @if (form.get('nome')?.errors?.['minlength']) { Mínimo de 2 caracteres }
-                    @if (form.get('nome')?.errors?.['uniqueName']) { Este nome já está em uso }
-                  </small>
-                }
-              </div>
+            <div class="flex flex-column gap-2">
+              <label for="nome" class="font-semibold">
+                Nome <span class="text-red-500">*</span>
+              </label>
+              <input pInputText id="nome" formControlName="nome" placeholder="Ex: Humano"
+                [invalid]="form.get('nome')?.invalid && form.get('nome')?.touched" />
+              @if (form.get('nome')?.invalid && form.get('nome')?.touched) {
+                <small class="text-red-500">
+                  @if (form.get('nome')?.errors?.['required']) { Campo obrigatório }
+                  @if (form.get('nome')?.errors?.['minlength']) { Mínimo de 2 caracteres }
+                  @if (form.get('nome')?.errors?.['uniqueName']) { Este nome já está em uso }
+                </small>
+              }
+            </div>
 
-              <div class="flex flex-column gap-2">
-                <label for="descricao" class="font-semibold">Descrição</label>
+            <div class="flex flex-column gap-2">
+              <label for="descricao" class="font-semibold">Descrição</label>
+              <!-- Só com a aba à vista: escondido, o campo mede a altura como zero -->
+              @if (!editMode() || aba() === 'nome') {
                 <textarea pTextarea id="descricao" formControlName="descricao" [rows]="4"
                   placeholder="Descreva a raça, sua origem e características..." [autoResize]="true"></textarea>
+              }
+            </div>
+
+            <div class="flex flex-column gap-2">
+              <div class="flex align-items-center gap-1">
+                <label for="ordemExibicao" class="font-semibold">Ordem de exibição</label>
+                <app-ajuda chave="config.ordemExibicao" />
               </div>
+              <p-inputnumber inputId="ordemExibicao" formControlName="ordemExibicao"
+                [maxFractionDigits]="0" [min]="1" />
+            </div>
           </div>
           <!-- Enter no teclado salva: os botões visíveis ficam no rodapé -->
           <button type="submit" hidden></button>
         </form>
+      </ng-template>
 
-        @if (editMode()) {
-            <!-- Fechar não destrói o conteúdo do diálogo: é este @if que solta o campo -->
-              @if (drawerVisible() && selectedRaca(); as raca) {
-              <app-campo-imagem cadastro="racas" [idDoCadastro]="raca.id" [nome]="nomeSalvo(raca)"
-                [imagem]="raca.imagem" (mudou)="aoMudarImagem(raca.id, $event)" [entregarDepois]="imagemChegou" />
-            }
-            <p-fieldset [toggleable]="true" [legend]="legendaBonus()" [collapsed]="!aberta('bonus')"
-              (collapsedChange)="alternarSecao('bonus', !$event)">
+      @if (!editMode()) {
+        <ng-container *ngTemplateOutlet="dados" />
+      } @else {
+        <!-- As abas ficam montadas: o que foi digitado numa não some na outra -->
+        <p-tabs class="abas-cadastro" [value]="aba()" (valueChange)="irParaAba($event)">
+          <p-tablist>
+            <p-tab value="nivel">Por nível</p-tab>
+            <p-tab value="sempre">Sempre</p-tab>
+            <p-tab value="comeca">Começa com</p-tab>
+            <p-tab value="nome">{{ tela.celular() ? 'Nome' : 'Nome e descrição' }}</p-tab>
+          </p-tablist>
+          <p-tabpanels>
+            <p-tabpanel value="nivel">
               <div class="flex flex-column gap-3">
-                <div class="flex align-items-center gap-1">
-                  <div class="text-xl font-semibold">Bônus e penalidades em atributos</div>
-                  <app-ajuda chave="config.raca.bonusAtributo" />
+                <small class="font-semibold">{{ jaFicaSalvo }}</small>
+                <div class="flex flex-wrap align-items-center gap-3">
+                  <span class="flex align-items-center gap-1">Pontos
+                    <app-ajuda chave="config.raca.pontos" [valores]="{ aptidao: comAptidoes() ? null : ' ' }" />
+                  </span>
+                  <span class="flex align-items-center gap-1">Vantagens <app-ajuda chave="config.raca.vantagens" /></span>
                 </div>
-                <small class="text-color-secondary">Valores positivos = bônus. Negativos = penalidade.</small>
-
-                @for (bonus of selectedRaca()?.bonusAtributos ?? []; track bonus.id) {
-                  <div class="flex justify-content-between align-items-center gap-2 p-3 surface-100 border-round">
-                        <div class="flex flex-wrap align-items-center gap-2">
-                          <span class="font-semibold">{{ bonus.atributoNome }}</span>
-                          <span class="valor-numerico--sm" [class.text-green-500]="bonus.bonus > 0"
-                            [class.text-red-500]="bonus.bonus < 0">
-                            {{ bonus.bonus > 0 ? '+' : '' }}{{ menos(bonus.bonus) }}
-                          </span>
-                          @if (bonus.bonus < 0) {
-                            <span class="text-xs text-red-500">(penalidade)</span>
-                          }
-                        </div>
-                        <p-button icon="pi pi-trash" [rounded]="true" [text]="true" severity="danger"
-                          [ariaLabel]="'Remover bônus de ' + bonus.atributoNome" (onClick)="removeRacaBonus(bonus.id)" />
-                      </div>
-                } @empty {
-                  <div class="text-center p-3 text-color-secondary surface-50 border-round">Nenhum bônus configurado. A raça não altera atributos.</div>
-                }
-
-                @if (todosAtributos().length === 0) {
-                  <p-message severity="warn">
-                    <span>
-                      Este jogo ainda não tem atributos.
-                      <a routerLink="/mestre/config/atributos" class="font-semibold">Cadastrar atributos</a>
-                    </span>
-                  </p-message>
-                } @else if (atributosDisponiveis().length === 0) {
-                  <small class="text-color-secondary">Todos os atributos do jogo já estão nesta raça.</small>
-                }
-
-                <div class="grid m-0">
-                  <div class="col-12 md:col-5 flex flex-column gap-1">
-                    <label for="atributo-id" class="text-sm font-semibold">Atributo</label>
-                    <p-select inputId="atributo-id" [options]="atributosDisponiveis()" [(ngModel)]="selectedAtributoId"
-                      optionLabel="nome" optionValue="id" placeholder="Selecione um atributo..."
-                      appendTo="body" class="w-full" emptyMessage="Nenhum atributo disponível" />
-                  </div>
-                  <div class="col-12 md:col-4 flex flex-column gap-1">
-                    <label for="atributo-bonus" class="text-sm font-semibold">Valor</label>
-                    <!-- Botões dos lados: o teclado do iOS não tem sinal de menos -->
-                    <p-inputnumber inputId="atributo-bonus" [(ngModel)]="bonusValor" [showButtons]="true"
-                      buttonLayout="horizontal" incrementButtonIcon="pi pi-plus" decrementButtonIcon="pi pi-minus"
-                      [min]="-99" [max]="99" styleClass="w-full" inputStyleClass="w-full text-center" />
-                  </div>
-                  <div class="col-12 md:col-3 flex align-items-end">
-                    <p-button icon="pi pi-plus" label="Adicionar" styleClass="w-full" class="w-full"
-                      [disabled]="!selectedAtributoId() || bonusValor() === null" (onClick)="addRacaBonus()" />
-                  </div>
-                </div>
-              </div>
-            </p-fieldset>
-            <p-fieldset [toggleable]="true" [legend]="legendaClasses()" [collapsed]="!aberta('classes')"
-              (collapsedChange)="alternarSecao('classes', !$event)">
-              <div class="flex flex-column gap-3">
-                <div class="flex align-items-center gap-1">
-                  <div class="text-xl font-semibold">Classes permitidas para esta raça</div>
-                  <app-ajuda chave="config.raca.classesPermitidas" />
-                </div>
-                <small class="text-color-secondary">Se vazio, todas as classes são permitidas.</small>
-
-                @for (cp of selectedRaca()?.classesPermitidas ?? []; track cp.id) {
-                  <div class="flex justify-content-between align-items-center gap-2 p-3 surface-100 border-round">
-                        <span class="font-semibold">{{ cp.classeNome }}</span>
-                        <p-button icon="pi pi-trash" [rounded]="true" [text]="true" severity="danger"
-                          [ariaLabel]="'Remover ' + cp.classeNome" (onClick)="removeRacaClasse(cp.id)" />
-                      </div>
-                } @empty {
-                  <div class="text-center p-3 text-color-secondary surface-50 border-round">Todas as classes são permitidas</div>
-                }
-
-                @if (todasClasses().length === 0) {
-                  <p-message severity="warn">
-                    <span>
-                      Este jogo ainda não tem classes.
-                      <a routerLink="/mestre/config/classes" class="font-semibold">Cadastrar classes</a>
-                    </span>
-                  </p-message>
-                } @else if (classesDisponiveis().length === 0) {
-                  <small class="text-color-secondary">Todas as classes do jogo já estão na lista.</small>
-                }
-
-                <div class="grid m-0">
-                  <div class="col-12 md:col-9 flex flex-column gap-1">
-                    <label for="classe-id" class="text-sm font-semibold">Classe</label>
-                    <p-select inputId="classe-id" [options]="classesDisponiveis()" [(ngModel)]="selectedClasseId"
-                      optionLabel="nome" optionValue="id" placeholder="Selecione uma classe..."
-                      appendTo="body" class="w-full" emptyMessage="Nenhuma classe disponível" />
-                  </div>
-                  <div class="col-12 md:col-3 flex align-items-end">
-                    <p-button icon="pi pi-plus" label="Adicionar" styleClass="w-full" class="w-full"
-                      [disabled]="!selectedClasseId()" (onClick)="addRacaClasse()" />
-                  </div>
-                </div>
-              </div>
-            </p-fieldset>
-            <p-fieldset [toggleable]="true" [legend]="legendaPontos()" [collapsed]="!aberta('pontos')"
-              (collapsedChange)="alternarSecao('pontos', !$event)">
-              <div class="flex align-items-center gap-1">
-                <div class="text-xl font-semibold">Pontos extras por nível</div>
-                <app-ajuda chave="config.raca.pontos"
-                  [valores]="{ aptidao: comAptidoes() ? null : ' ' }" />
-              </div>
-              <app-pontos-nivel [pontos]="pontosConfig()" [carregando]="loadingPontosConfig()" [erro]="erroPontos()"
-                (tentarNovamente)="loadPontosConfig(selectedRaca()!.id)" (salvar)="salvarPontos($event)"
-                (remover)="confirmDeletePontosConfig($event)" />
-            </p-fieldset>
-            <p-fieldset [toggleable]="true" [legend]="legendaVantagens()" [collapsed]="!aberta('vantagens')"
-              (collapsedChange)="alternarSecao('vantagens', !$event)">
-              <div class="flex flex-column gap-3">
-                <div class="flex align-items-center gap-1">
-                  <div class="text-xl font-semibold">Vantagens concedidas por nível</div>
-                  <app-ajuda chave="config.raca.vantagens" />
-                </div>
-                <small class="text-color-secondary">
-                  O personagem desta raça recebe cada vantagem sozinho ao chegar no nível.
-                </small>
-
-                @if (erroVantagens()) {
-                  <p-message severity="error">
-                    <div class="flex flex-wrap align-items-center gap-3">
-                      <span>Não foi possível carregar as vantagens pré-definidas.</span>
-                      <p-button label="Tentar novamente" icon="pi pi-refresh" size="small" severity="secondary"
-                        [outlined]="true" (onClick)="loadVantagensPreDefinidas(selectedRaca()!.id)" />
-                    </div>
-                  </p-message>
-                } @else {
-                  @if (loadingVantagens()) {
-                    <p-skeleton height="4rem" />
-                  } @else {
-                    @for (vp of vantagensPreDefinidas(); track vp.id) {
-                      <div class="flex justify-content-between align-items-center gap-2 p-3 surface-100 border-round">
-                        <div class="flex flex-wrap align-items-center gap-2">
-                          <p-tag severity="secondary" [value]="'Nível ' + vp.nivel" />
-                          <span class="font-semibold">{{ vp.vantagemConfigNome }}</span>
-                        </div>
-                        <p-button icon="pi pi-trash" [rounded]="true" [text]="true" severity="danger"
-                          [ariaLabel]="'Remover ' + vp.vantagemConfigNome" (onClick)="confirmDeleteVantagemPreDefinida(vp.id)" />
-                      </div>
-                    } @empty {
-                      <div class="text-center p-3 text-color-secondary surface-50 border-round">Nenhuma vantagem pré-definida</div>
-                    }
-                  }
-                }
-
                 @if (todasVantagens().length === 0) {
                   <p-message severity="warn">
                     <span>
@@ -401,51 +287,105 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                     </span>
                   </p-message>
                 }
-
-                <div class="grid m-0">
-                  <div class="col-12 md:col-3 flex flex-column gap-1">
-                    <label for="vantagem-nivel" class="text-sm font-semibold">Nível</label>
-                    <p-inputnumber inputId="vantagem-nivel" [(ngModel)]="vantagemFormNivel" [min]="1"
-                      styleClass="w-full" inputStyleClass="w-full" />
-                  </div>
-                  <div class="col-12 md:col-6 flex flex-column gap-1">
-                    <label for="vantagem-id" class="text-sm font-semibold">Vantagem</label>
-                    <p-select inputId="vantagem-id" [options]="todasVantagens()" [(ngModel)]="selectedVantagemId"
-                      optionLabel="nome" optionValue="id" placeholder="Selecione uma vantagem..."
-                      [filter]="true" filterBy="nome" appendTo="body" class="w-full"
-                      emptyMessage="Nenhuma vantagem cadastrada">
-                      <ng-template #item let-vantagem>
-                        <span class="flex-1 min-w-0 mr-2">{{ vantagem.nome }}</span>
-                        @if (vantagem.tipoVantagem === 'TITULO') {
-                          <p-tag severity="secondary" value="Título" />
-                        }
-                      </ng-template>
-                    </p-select>
-                  </div>
-                  <div class="col-12 md:col-3 flex align-items-end">
-                    <p-button icon="pi pi-plus" label="Adicionar" styleClass="w-full" class="w-full"
-                      [disabled]="!selectedVantagemId() || vantagemFormNivel() < 1" (onClick)="addVantagemPreDefinida()" />
-                  </div>
-                </div>
+                <app-por-nivel [ganhos]="ganhos()" [tipos]="tiposDeGanho()" [opcoes]="opcoesDeGanho()"
+                  vazio="Esta raça ainda não dá nada por nível."
+                  [carregando]="loadingPontosConfig() || loadingVantagens()" [erro]="erroDoNivel()"
+                  [gravando]="gravandoNivel()" (por)="por($event)" (mudar)="mudar($event)" (tirar)="tirar($event)"
+                  (abrir)="abrirNoDetalhe($event)" (tentarNovamente)="recarregarNivel()" />
               </div>
-            </p-fieldset>
-            <p-fieldset [toggleable]="true" [legend]="legendaEquipamentos()" [collapsed]="!aberta('equipamentos')"
-              (collapsedChange)="alternarSecao('equipamentos', !$event)">
-              @if (aberta('equipamentos') && selectedRaca(); as raca) {
-                <app-classe-equip-inicial dono="raca" [donoId]="raca.id" [jogoId]="raca.jogoId"
-                  (totalMudou)="totalEquipamentos.set($event)" />
-              }
-            </p-fieldset>
-            <p-fieldset [toggleable]="true" [legend]="legendaDinheiro()" [collapsed]="!aberta('dinheiro')"
-              (collapsedChange)="alternarSecao('dinheiro', !$event)">
-              <!-- Fica montado com a seção fechada: o que foi digitado não se perde -->
-              @if (selectedRaca(); as raca) {
-                <app-dinheiro-inicial dono="raca" [donoId]="raca.id" [jogoId]="raca.jogoId"
-                  (totalMudou)="totalMoedas.set($event)" />
-              }
-            </p-fieldset>
-            <p-fieldset [toggleable]="true" [legend]="legendaAparencia()" [collapsed]="!aberta('aparencia')"
-              (collapsedChange)="alternarSecao('aparencia', !$event)">
+            </p-tabpanel>
+
+            <p-tabpanel value="sempre">
+              <div class="flex flex-column gap-4">
+                <small class="font-semibold">{{ jaFicaSalvo }}</small>
+                <section class="flex flex-column gap-2">
+                  <div class="flex align-items-center gap-1">
+                    <h3 class="text-base font-semibold m-0">Atributos</h3>
+                    <app-ajuda chave="config.raca.bonusAtributo" />
+                  </div>
+                  <small class="text-color-secondary">Valores positivos = bônus. Negativos = penalidade.</small>
+                  @if (todosAtributos().length === 0) {
+                    <p-message severity="warn">
+                      <span>
+                        Este jogo ainda não tem atributos.
+                        <a routerLink="/mestre/config/atributos" class="font-semibold">Cadastrar atributos</a>
+                      </span>
+                    </p-message>
+                  }
+                  <app-lista-de-valores #listaAtributos chave="atributo" [linhas]="linhasDeAtributo()"
+                    [opcoes]="atributosDisponiveis()" [escolha]="selectedAtributoId()" [valor]="bonusValor()"
+                    rotulo="Atributo" rotuloValor="Valor" botao="Adicionar atributo"
+                    vazio="Nenhum bônus configurado. A raça não altera atributos."
+                    [semOpcoes]="todosAtributos().length ? 'Todos os atributos do jogo já estão nesta raça.' : ''"
+                    (escolhaMudou)="selectedAtributoId.set($event)" (valorMudou)="bonusValor.set($event!)"
+                    (adicionar)="addRacaBonus()" (mudarValor)="mudarBonusAtributo($event)" (tirar)="removeRacaBonus($event)"
+                    (desistiu)="selectedAtributoId.set(null); bonusValor.set(1)" />
+                </section>
+
+                <section class="flex flex-column gap-2">
+                  <div class="flex align-items-center gap-1">
+                    <h3 class="text-base font-semibold m-0">Classes permitidas</h3>
+                    <app-ajuda chave="config.raca.classesPermitidas" />
+                  </div>
+                  @if (classesDeVerdade(); as frase) {
+                    <small class="text-color-secondary" data-classes-de-verdade>{{ frase }}</small>
+                  }
+
+                  @for (cp of selectedRaca()?.classesPermitidas ?? []; track cp.id) {
+                    <div class="flex justify-content-between align-items-center gap-2 p-3 surface-100 border-round">
+                      <span class="font-semibold">{{ cp.classeNome }}</span>
+                      <p-button icon="pi pi-trash" [rounded]="true" [text]="true" severity="danger"
+                        [ariaLabel]="'Remover ' + cp.classeNome" (onClick)="removeRacaClasse(cp.id)" />
+                    </div>
+                  } @empty {
+                    <div class="text-center p-3 text-color-secondary surface-50 border-round">Sem lista própria: a raça não limita as classes.</div>
+                  }
+
+                  @if (todasClasses().length === 0) {
+                    <p-message severity="warn">
+                      <span>
+                        Este jogo ainda não tem classes.
+                        <a routerLink="/mestre/config/classes" class="font-semibold">Cadastrar classes</a>
+                      </span>
+                    </p-message>
+                  } @else if (classesDisponiveis().length === 0) {
+                    <small class="text-color-secondary">Todas as classes do jogo já estão na lista.</small>
+                  }
+
+                  <div class="grid m-0">
+                    <div class="col-12 md:col-9 flex flex-column gap-1 px-0 md:pr-2">
+                      <label for="classe-id" class="text-sm font-semibold">Classe</label>
+                      <p-select inputId="classe-id" [options]="classesDisponiveis()" [(ngModel)]="selectedClasseId"
+                        optionLabel="nome" optionValue="id" placeholder="Selecione uma classe..."
+                        appendTo="body" class="w-full" emptyMessage="Nenhuma classe disponível" />
+                    </div>
+                    <div class="col-12 md:col-3 flex align-items-end px-0">
+                      <p-button icon="pi pi-plus" label="Adicionar" styleClass="w-full" class="w-full"
+                        [disabled]="!selectedClasseId()" (onClick)="addRacaClasse()" />
+                    </div>
+                  </div>
+                </section>
+              </div>
+            </p-tabpanel>
+
+            <p-tabpanel value="comeca">
+              <div class="flex flex-column gap-4">
+                <small class="font-semibold">{{ jaFicaSalvo }}</small>
+                @if (drawerVisible() && selectedRaca(); as raca) {
+                  <app-classe-equip-inicial dono="raca" [donoId]="raca.id" [jogoId]="raca.jogoId" />
+                  <app-dinheiro-inicial dono="raca" [donoId]="raca.id" [jogoId]="raca.jogoId" />
+                }
+              </div>
+            </p-tabpanel>
+
+            <p-tabpanel value="nome">
+              <div class="flex flex-column gap-4">
+                <ng-container *ngTemplateOutlet="dados" />
+                <!-- Fechar não destrói o conteúdo do diálogo: é este @if que solta o campo -->
+                @if (drawerVisible() && selectedRaca(); as raca) {
+                  <app-campo-imagem cadastro="racas" [idDoCadastro]="raca.id" [nome]="nomeSalvo(raca)"
+                    [imagem]="raca.imagem" (mudou)="aoMudarImagem(raca.id, $event)" [entregarDepois]="imagemChegou" />
+                }
               <div class="flex flex-column gap-3 aparencia-raca">
                 <div class="flex align-items-center gap-1">
                   <div class="text-xl font-semibold">Aparência</div>
@@ -490,25 +430,11 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                     [loading]="salvandoAparencia()" [disabled]="!aparenciaMudou()" (onClick)="salvarAparencia()" />
                 </div>
               </div>
-            </p-fieldset>
-        } @else {
-          <small class="text-color-secondary">Depois de criar a raça, as outras seções são liberadas.</small>
-        }
-
-        <div [formGroup]="form">
-          <p-fieldset [toggleable]="true" legend="Mais opções (ordem de exibição)" [collapsed]="!aberta('opcoes')"
-            (collapsedChange)="alternarSecao('opcoes', !$event)">
-              <div class="flex flex-column gap-2">
-                <div class="flex align-items-center gap-1">
-                  <label for="ordemExibicao" class="font-semibold">Ordem de exibição</label>
-                  <app-ajuda chave="config.ordemExibicao" />
-                </div>
-                <p-inputnumber inputId="ordemExibicao" formControlName="ordemExibicao"
-                  [maxFractionDigits]="0" [min]="1" />
               </div>
-          </p-fieldset>
-        </div>
-      </div>
+            </p-tabpanel>
+          </p-tabpanels>
+        </p-tabs>
+      }
 
       <ng-template #footer>
         <div class="flex flex-column gap-2 w-full">
@@ -520,13 +446,21 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
             @if (!editMode()) {
               <p-button label="Salvar e criar outro" severity="secondary" styleClass="w-full"
                 [disabled]="loading()" (onClick)="save(true)" />
+              <p-button label="Criar Raça" icon="pi pi-check" styleClass="w-full" [loading]="loading()" (onClick)="save()" />
+            } @else if (aba() === 'nome') {
+              <p-button label="Salvar nome e descrição" icon="pi pi-check" styleClass="w-full" [loading]="loading()"
+                (onClick)="save()" />
             }
-            <p-button [label]="editMode() ? 'Salvar alterações' : 'Criar Raça'" icon="pi pi-check"
-              styleClass="w-full" [loading]="loading()" (onClick)="save()" />
           </div>
         </div>
       </ng-template>
     </p-dialog>
+
+    @if (noDetalhe(); as d) {
+      <app-detalhe-gaveta [sobreposta]="true" tipo="vantagem" [jogoId]="currentGameId()" [linhas]="d.linhas"
+        [itens]="d.linhas" [indice]="d.aberto ? 0 : null" [podeEditar]="true"
+        (editar)="editarNoCadastro()" (fechou)="fecharNoDetalhe()" />
+    }
 
     <p-confirmDialog />
   `,
@@ -535,7 +469,6 @@ export class RacasConfigComponent extends BaseConfigComponent<
   Raca,
   RacaConfigService
 > {
-  protected readonly menos = menos;
   protected service = inject(RacaConfigService);
   private confirmationService = inject(ConfirmationService);
   private configApi = inject(ConfigApiService);
@@ -547,11 +480,17 @@ export class RacasConfigComponent extends BaseConfigComponent<
   /** Muda a cada abrir e fechar: identifica o diálogo de onde saiu um envio */
   private abertura = 0;
   @ViewChild(DinheiroInicialComponent) private dinheiroInicial?: DinheiroInicialComponent;
-  @ViewChild(PontosNivelComponent) private pontosNivel?: PontosNivelComponent;
+  @ViewChild(PorNivelComponent) private porNivelFilho?: PorNivelComponent;
+  @ViewChild('listaAtributos') private listaAtributos?: ListaDeValoresComponent;
+  protected readonly tela = inject(TelaCelular);
+  private router = inject(Router);
   protected loading = signal(false);
   protected searchQuery = signal('');
-  /** Seções abertas do formulário: todas começam recolhidas */
-  private secoesAbertas = signal<ReadonlySet<string>>(new Set());
+  protected aba = signal<Aba>('nivel');
+  protected readonly jaFicaSalvo = 'O que você põe, muda ou tira aqui já fica salvo.';
+  /** Vantagem aberta pelo nome, na aba Por nível */
+  protected noDetalhe = signal<{ linhas: unknown[]; aberto: boolean } | null>(null);
+  protected gravandoNivel = signal(false);
   protected selectedRaca = signal<Raca | null>(null);
 
   // Sub-recursos — Bônus em Atributos e Classes Permitidas
@@ -571,12 +510,6 @@ export class RacasConfigComponent extends BaseConfigComponent<
   protected todasVantagens = signal<VantagemConfig[]>([]);
   protected erroPontos = signal(false);
   protected erroVantagens = signal(false);
-  protected selectedVantagemId = signal<number | null>(null);
-  protected vantagemFormNivel = signal(1);
-
-  // Sub-recurso — Equipamentos iniciais; null = ainda não se sabe
-  protected totalEquipamentos = signal<number | null>(null);
-  protected totalMoedas = signal<number | null>(null);
 
   // Sub-recurso — Aparência: o que está no formulário (o salvo é o da raça aberta)
   protected aparencia = signal<RacaAparencia>(SEM_APARENCIA);
@@ -588,14 +521,6 @@ export class RacasConfigComponent extends BaseConfigComponent<
   protected aparenciaMudou = computed(
     () => JSON.stringify(this.aparencia()) !== JSON.stringify(aparenciaDe(this.selectedRaca())),
   );
-
-  protected legendaAparencia = computed(() => {
-    const a = aparenciaDe(this.selectedRaca());
-    const total =
-      FAIXAS.filter((f) => f.campos.some((c) => a[c] !== null)).length +
-      CORES_DA_RACA.filter((c) => a[c.campo].length).length;
-    return legendaDaSecao('Aparência', total, 'livre');
-  });
 
   /** A altura é guardada em centímetros e digitada em metros */
   protected limite(campo: LimiteRaca): number | null {
@@ -678,43 +603,60 @@ export class RacasConfigComponent extends BaseConfigComponent<
             .sort((a, b) => b.bonus - a.bonus || (a.atributoNome ?? '').localeCompare(b.atributoNome ?? '', 'pt-BR'))
             .map((b) => `${comSinal(b.bonus)} ${b.atributoNome || '(excluído)'}`),
         ),
-        r.classesPermitidas?.length
-          ? `${r.classesPermitidas.length} ${r.classesPermitidas.length === 1 ? 'classe' : 'classes'}`
-          : 'todas as classes',
+        this.quantasClasses(r),
       ].filter(Boolean).join(' · '),
     }))
   );
 
-  protected legendaBonus = computed(() =>
-    legendaDaSecao('Bônus em atributos', this.selectedRaca()?.bonusAtributos?.length ?? 0, 'não altera atributos'),
-  );
-  protected legendaClasses = computed(() =>
-    legendaDaSecao('Classes permitidas', this.selectedRaca()?.classesPermitidas?.length ?? 0, 'todas'),
-  );
-  protected legendaPontos = computed(() =>
-    this.loadingPontosConfig() || this.erroPontos()
-      ? 'Pontos por nível'
-      : legendaDaSecao('Pontos por nível', this.pontosConfig().length, 'só os da tabela de níveis'),
-  );
-  protected legendaVantagens = computed(() =>
-    this.loadingVantagens() || this.erroVantagens()
-      ? 'Vantagens iniciais'
-      : legendaDaSecao('Vantagens iniciais', this.vantagensPreDefinidas().length, 'nenhuma de graça'),
-  );
+  /** As que a criação de personagem oferece a um jogador desta raça */
+  private oferecidas(raca: Raca): ClassePersonagem[] {
+    return this.todasClasses().filter((c) => !c.insolita && classeServe(c, raca));
+  }
 
-  protected legendaDinheiro = computed(() => {
-    const total = this.totalMoedas();
-    return total === null
-      ? 'Dinheiro inicial'
-      : legendaDaSecao('Dinheiro inicial', total, 'a raça não entrega dinheiro');
+  private quantasClasses(raca: Raca): string {
+    // Sem as classes carregadas, só se sabe o que a raça diz
+    const total = this.todasClasses().length
+      ? this.oferecidas(raca).length
+      : raca.classesPermitidas?.length ?? 0;
+    const todas = this.todasClasses().length ? total === this.todasClasses().length : !total;
+    return todas ? 'todas as classes' : `${total} ${total === 1 ? 'classe' : 'classes'}`;
+  }
+
+  protected classesDeVerdade = computed(() => {
+    const raca = this.selectedRaca();
+    if (!raca || !this.todasClasses().length) return '';
+    const servem = this.oferecidas(raca);
+    const soMestre = this.todasClasses().filter((c) => c.insolita && classeServe(c, raca));
+    return [
+      `Hoje o jogador desta raça pode escolher ${servem.length} de ${this.todasClasses().length} classes`
+        + (servem.length ? `: ${servem.map((c) => c.nome).join(', ')}.` : '.'),
+      soMestre.length ? `Só o Mestre concede: ${soMestre.map((c) => c.nome).join(', ')}.` : '',
+    ].filter(Boolean).join(' ');
   });
 
-  protected legendaEquipamentos = computed(() => {
-    const total = this.totalEquipamentos();
-    return total === null
-      ? 'Equipamentos iniciais'
-      : legendaDaSecao('Equipamentos iniciais', total, 'a raça não entrega itens');
-  });
+  protected ganhos = computed((): Ganho[] => [
+    ...[...this.vantagensPreDefinidas()]
+      .sort((a, b) => a.vantagemConfigNome.localeCompare(b.vantagemConfigNome))
+      .map((v) => ({ tipo: 'VANTAGEM' as const, id: v.id, nivel: v.nivel, nome: v.vantagemConfigNome, apoio: 'Vantagem' })),
+    ...this.pontosConfig().map(ganhoDePontos),
+  ]);
+
+  protected tiposDeGanho = computed((): TipoDeGanho[] => [
+    ...(!this.loadingVantagens() && !this.erroVantagens() ? ['VANTAGEM' as const] : []),
+    ...(!this.loadingPontosConfig() && !this.erroPontos() ? ['PONTOS' as const] : []),
+  ]);
+
+  protected opcoesDeGanho = computed((): Partial<Record<TipoDeGanho, OpcaoDeGanho[]>> => ({
+    VANTAGEM: this.todasVantagens().map((v) => ({ id: v.id, nome: v.nome, titulo: v.tipoVantagem === 'TITULO' })),
+  }));
+
+  protected erroDoNivel = computed(() => [
+    this.erroVantagens() ? 'Não foi possível carregar as vantagens pré-definidas.' : '',
+    this.erroPontos() ? 'Não foi possível carregar os pontos por nível.' : '',
+  ].filter(Boolean).join(' ') || null);
+
+  protected linhasDeAtributo = computed((): LinhaDeValor[] => (this.selectedRaca()?.bonusAtributos ?? [])
+    .map((b) => ({ id: b.id, nome: b.atributoNome, valor: b.bonus, apoio: b.bonus < 0 ? '(penalidade)' : null })));
 
   protected atributosDisponiveis = computed(() => {
     const ja = new Set((this.selectedRaca()?.bonusAtributos ?? []).map((b) => b.atributoId));
@@ -726,20 +668,22 @@ export class RacasConfigComponent extends BaseConfigComponent<
     return this.todasClasses().filter((c) => !ja.has(c.id));
   });
 
-  /** O que foi escolhido ou digitado numa seção e ainda não entrou */
+  /** O que foi escolhido ou digitado numa aba e ainda não entrou */
   private pendencias(): Pendencia[] {
-    if (!this.editMode()) return [];
+    const nome: Pendencia | false = !!this.form?.dirty
+      && { aba: 'nome', nome: 'Nome e descrição', botao: 'Salvar nome e descrição' };
+    if (!this.editMode()) return [nome].filter((p): p is Pendencia => !!p);
     const mudou = (valor: number | null, inicial: number) => valor != null && valor !== inicial;
-    return [
-      (this.selectedAtributoId() !== null || mudou(this.bonusValor(), 1)) &&
-        { secao: 'bonus', nome: 'Bônus em atributos' },
-      this.selectedClasseId() !== null && { secao: 'classes', nome: 'Classes permitidas' },
-      this.pontosNivel?.temPendencia() && { secao: 'pontos', nome: 'Pontos por nível' },
-      (this.selectedVantagemId() !== null || mudou(this.vantagemFormNivel(), 1)) &&
-        { secao: 'vantagens', nome: 'Vantagens iniciais' },
-      this.dinheiroInicial?.temPendencia() && { secao: 'dinheiro', nome: 'Dinheiro inicial' },
-      this.aparenciaMudou() && { secao: 'aparencia', nome: 'Aparência' },
-    ].filter((p): p is Pendencia => !!p);
+    const itens: (Pendencia | false | undefined)[] = [
+      (this.selectedAtributoId() !== null || mudou(this.bonusValor(), 1) || this.listaAtributos?.temPendencia()) &&
+        { aba: 'sempre', nome: 'Atributos' },
+      this.selectedClasseId() !== null && { aba: 'sempre', nome: 'Classes permitidas' },
+      this.porNivelFilho?.temPendencia() && { aba: 'nivel', nome: 'Por nível' },
+      this.dinheiroInicial?.temPendencia() && { aba: 'comeca', nome: 'Dinheiro inicial', botao: 'Salvar dinheiro inicial' },
+      nome,
+      this.aparenciaMudou() && { aba: 'nome', nome: 'Aparência', botao: 'Salvar aparência' },
+    ];
+    return itens.filter((p): p is Pendencia => !!p);
   }
 
   protected getEntityName(): string { return 'Raça'; }
@@ -793,27 +737,17 @@ export class RacasConfigComponent extends BaseConfigComponent<
     this.openDialog(item);
     this.selectedRaca.set(item ?? null);
     this.abertura++;
-    this.secoesAbertas.set(new Set());
+    this.aba.set('nivel');
     this.drawerVisible.set(true);
     this.limparSubRecursos();
     if (item?.id) {
       this.loadPontosConfig(item.id);
       this.loadVantagensPreDefinidas(item.id);
-      this.loadTotalEquipamentos(item.id);
     }
   }
 
-  protected aberta(secao: string): boolean {
-    return this.secoesAbertas().has(secao);
-  }
-
-  protected alternarSecao(secao: string, abrir: boolean): void {
-    this.secoesAbertas.update((atuais) => {
-      const novas = new Set(atuais);
-      if (abrir) novas.add(secao);
-      else novas.delete(secao);
-      return novas;
-    });
+  protected irParaAba(aba: string | number | undefined): void {
+    this.aba.set(aba as Aba);
   }
 
   closeDrawer(): void {
@@ -829,17 +763,15 @@ export class RacasConfigComponent extends BaseConfigComponent<
     this.loading.set(false);
     this.pontosConfig.set([]);
     this.vantagensPreDefinidas.set([]);
-    this.totalEquipamentos.set(null);
-    this.totalMoedas.set(null);
     this.erroPontos.set(false);
     this.erroVantagens.set(false);
     this.loadingPontosConfig.set(false);
     this.loadingVantagens.set(false);
+    this.gravandoNivel.set(false);
+    this.noDetalhe.set(null);
     this.selectedAtributoId.set(null);
     this.selectedClasseId.set(null);
-    this.selectedVantagemId.set(null);
     this.bonusValor.set(1);
-    this.vantagemFormNivel.set(1);
     this.aparencia.set(aparenciaDe(this.selectedRaca()));
     this.errosAparencia.set({});
     this.salvandoAparencia.set(false);
@@ -851,11 +783,15 @@ export class RacasConfigComponent extends BaseConfigComponent<
     this.pedirFechar();
   }
 
-  /** Fechar pelo usuário: nada escolhido e não adicionado some calado */
-  protected pedirFechar(): void {
+  /** Fechar pelo usuário: nada escolhido e não gravado some calado */
+  protected pedirFechar(depois?: () => void): void {
+    const fechar = () => {
+      this.closeDrawer();
+      depois?.();
+    };
     const pendentes = this.pendencias();
     if (!pendentes.length) {
-      this.closeDrawer();
+      fechar();
       return;
     }
     this.abrirPendentes(pendentes);
@@ -866,12 +802,12 @@ export class RacasConfigComponent extends BaseConfigComponent<
       rejectLabel: 'Voltar',
       acceptButtonProps: { severity: 'danger' },
       rejectButtonProps: { severity: 'secondary', outlined: true },
-      accept: () => this.closeDrawer(),
+      accept: fechar,
     });
   }
 
   private abrirPendentes(pendentes: Pendencia[]): void {
-    pendentes.forEach((p) => this.alternarSecao(p.secao, true));
+    this.aba.set(pendentes[0].aba);
   }
 
   /** Formulário limpo para o próximo cadastro, com a ordem seguinte */
@@ -937,11 +873,13 @@ export class RacasConfigComponent extends BaseConfigComponent<
           if (mesmoJogo) this.loadData();
           return;
         }
+        // O que foi gravado deixa de estar pendente; o que se digitou enquanto ia, não
+        if (JSON.stringify(this.form.value) === JSON.stringify(data)) this.form.markAsPristine();
         const pendentes = this.editMode() ? this.pendencias() : [];
         if (pendentes.length) {
           this.abrirPendentes(pendentes);
           this.toastService.warning(
-            `Os dados foram salvos, mas ${faltaNasSecoes(pendentes)}`,
+            `Os dados foram salvos, mas ${faltaNasAbas(pendentes)}`,
             'Atenção',
           );
         } else {
@@ -952,12 +890,11 @@ export class RacasConfigComponent extends BaseConfigComponent<
         } else if (!this.editMode()) {
           this.selectedRaca.set(raca);
           this.aparencia.set(aparenciaDe(raca));
-          this.alternarSecao('bonus', true);
+          this.aba.set('nivel');
           this.editMode.set(true);
           this.currentEditId.set(raca.id);
           this.loadPontosConfig(raca.id);
           this.loadVantagensPreDefinidas(raca.id);
-          this.loadTotalEquipamentos(raca.id);
         }
         this.loadData();
         this.loading.set(false);
@@ -991,7 +928,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
   removeRacaBonus(bonusId: number): void {
     const racaId = this.selectedRaca()?.id;
     if (!racaId) return;
-    this.confirmarRemocao('Remover este bônus da raça?', () => {
+    this.confirmarRemocao('Remover este bônus da raça? As fichas desta raça serão recalculadas.', () => {
       const aindaAqui = this.guardaDoEnvio();
       const nome = this.selectedRaca()!.nome;
       this.configApi.removeRacaBonusAtributo(racaId, bonusId)
@@ -1002,6 +939,19 @@ export class RacasConfigComponent extends BaseConfigComponent<
             this.avisarSecao('Bônus removido da raça', nome, aindaAqui);
           },
         });
+    });
+  }
+
+  protected mudarBonusAtributo({ id, valor }: { id: number; valor: number }): void {
+    const raca = this.selectedRaca();
+    if (!raca) return;
+    const aindaAqui = this.guardaDoEnvio();
+    this.configApi.updateRacaBonusAtributo(raca.id, id, valor).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.refreshSelectedRaca(raca.id);
+        this.avisarSecao('Bônus da raça mudado', raca.nome, aindaAqui);
+      },
+      error: () => undefined, // o interceptor já mostra a mensagem do back
     });
   }
 
@@ -1130,7 +1080,46 @@ export class RacasConfigComponent extends BaseConfigComponent<
       });
   }
 
-  protected salvarPontos({ id, dto }: SalvarPontosDoNivel): void {
+  // ─── Aba Por nível ─────────────────────────────────────────────────────────
+
+  protected por(pedido: PorGanho): void {
+    if (pedido.tipo === 'PONTOS') this.salvarPontos({ id: null, dto: pedido.pontos });
+    else if (pedido.tipo === 'VANTAGEM') this.addVantagemPreDefinida(pedido.id, pedido.nivel);
+  }
+
+  protected mudar({ ganho, nivel, pontos }: MudarGanho): void {
+    if (ganho.tipo === 'PONTOS') this.salvarPontos({ id: ganho.id, dto: pontos! });
+    else this.mudarNivelDaVantagem(ganho.id, nivel!);
+  }
+
+  protected tirar(ganho: Ganho): void {
+    if (ganho.tipo === 'PONTOS') this.confirmDeletePontosConfig(ganho.id);
+    else this.confirmDeleteVantagemPreDefinida(ganho.id);
+  }
+
+  protected recarregarNivel(): void {
+    const racaId = this.selectedRaca()!.id;
+    if (this.erroPontos()) this.loadPontosConfig(racaId);
+    if (this.erroVantagens()) this.loadVantagensPreDefinidas(racaId);
+  }
+
+  protected abrirNoDetalhe(ganho: Ganho): void {
+    const id = this.vantagensPreDefinidas().find((v) => v.id === ganho.id)?.vantagemConfigId;
+    const registro = this.todasVantagens().find((v) => v.id === id);
+    if (registro) this.noDetalhe.set({ linhas: [registro], aberto: true });
+  }
+
+  protected fecharNoDetalhe(): void {
+    this.noDetalhe.update((d) => d && { ...d, aberto: false });
+  }
+
+  /** O texto se corrige no cadastro dele */
+  protected editarNoCadastro(): void {
+    this.fecharNoDetalhe();
+    this.pedirFechar(() => void this.router.navigate(['/mestre/config', 'vantagens']));
+  }
+
+  protected salvarPontos({ id, dto }: { id: number | null; dto: PontosDeGanho }): void {
     const racaId = this.selectedRaca()?.id;
     if (!racaId) return;
     const pedido$ = id
@@ -1138,12 +1127,20 @@ export class RacasConfigComponent extends BaseConfigComponent<
       : this.configApi.createRacaPontosConfig(racaId, dto);
     const aindaAqui = this.guardaDoEnvio();
     const nome = this.selectedRaca()!.nome;
+    this.gravandoNivel.set(true);
     pedido$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: () => {
+        if (aindaAqui()) {
+          this.gravandoNivel.set(false);
+          this.porNivelFilho?.fechar();
+        }
         this.avisarSecao(id ? 'Pontos atualizados com sucesso.' : 'Nível adicionado com sucesso.', nome, aindaAqui);
         if (this.selectedRaca()?.id === racaId) this.loadPontosConfig(racaId);
       },
-      error: () => undefined, // o interceptor já mostra a mensagem do back
+      // o interceptor já mostra a mensagem do back
+      error: () => {
+        if (aindaAqui()) this.gravandoNivel.set(false);
+      },
     });
   }
 
@@ -1178,18 +1175,6 @@ export class RacasConfigComponent extends BaseConfigComponent<
 
   // ─── Vantagens Pré-definidas ─────────────────────────────────────────────────
 
-  private loadTotalEquipamentos(racaId: number): void {
-    const aindaAqui = this.guardaDoEnvio();
-    this.configApi.listEquipamentosIniciais('raca', racaId)
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: (lista) => {
-          if (aindaAqui()) this.totalEquipamentos.set(lista.length);
-        },
-        error: () => undefined, // a seção mostra o erro ao ser aberta
-      });
-  }
-
   protected loadVantagensPreDefinidas(racaId: number): void {
     const aindaAqui = this.guardaDoEnvio();
     this.loadingVantagens.set(true);
@@ -1211,27 +1196,65 @@ export class RacasConfigComponent extends BaseConfigComponent<
       });
   }
 
-  protected addVantagemPreDefinida(): void {
+  protected addVantagemPreDefinida(vantagemId: number, nivel: number): void {
     const racaId = this.selectedRaca()?.id;
-    const vantagemId = this.selectedVantagemId();
-    if (!racaId || !vantagemId || this.vantagemFormNivel() < 1) return;
+    if (!racaId || !vantagemId || nivel < 1) return;
 
     const aindaAqui = this.guardaDoEnvio();
     const nome = this.selectedRaca()!.nome;
-    this.configApi.createRacaVantagemPreDefinida(racaId, {
-      nivel: this.vantagemFormNivel(),
-      vantagemConfigId: vantagemId,
-    }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => {
-        this.avisarSecao('Vantagem adicionada com sucesso.', nome, aindaAqui);
-        if (aindaAqui()) {
-          this.selectedVantagemId.set(null);
-          this.vantagemFormNivel.set(1);
-        }
-        if (this.selectedRaca()?.id === racaId) this.loadVantagensPreDefinidas(racaId);
-      },
-      error: () => undefined, // o interceptor já mostra a mensagem do back
-    });
+    this.gravandoNivel.set(true);
+    this.configApi.createRacaVantagemPreDefinida(racaId, { nivel, vantagemConfigId: vantagemId })
+      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: () => {
+          this.avisarSecao('Vantagem adicionada com sucesso.', nome, aindaAqui);
+          if (aindaAqui()) {
+            this.gravandoNivel.set(false);
+            this.porNivelFilho?.fechar();
+          }
+          if (this.selectedRaca()?.id === racaId) this.loadVantagensPreDefinidas(racaId);
+        },
+        // o interceptor já mostra a mensagem do back
+        error: () => {
+          if (aindaAqui()) this.gravandoNivel.set(false);
+        },
+      });
+  }
+
+  /** Não há PUT: põe no nível novo e só depois tira do antigo */
+  private mudarNivelDaVantagem(predefinidaId: number, nivel: number): void {
+    const raca = this.selectedRaca();
+    const antiga = this.vantagensPreDefinidas().find((v) => v.id === predefinidaId);
+    if (!raca || !antiga) return;
+    const aindaAqui = this.guardaDoEnvio();
+    const reler = () => {
+      if (aindaAqui()) {
+        this.gravandoNivel.set(false);
+        this.porNivelFilho?.fechar();
+      }
+      if (this.selectedRaca()?.id === raca.id) this.loadVantagensPreDefinidas(raca.id);
+    };
+    this.gravandoNivel.set(true);
+    this.configApi.createRacaVantagemPreDefinida(raca.id, { nivel, vantagemConfigId: antiga.vantagemConfigId })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.configApi.deleteRacaVantagemPreDefinida(raca.id, predefinidaId)
+            .pipe(takeUntilDestroyed(this.destroyRef))
+            .subscribe({
+              next: () => {
+                reler();
+                this.avisarSecao('Nível da vantagem mudado', raca.nome, aindaAqui);
+              },
+              error: () => {
+                reler();
+                this.toastService.warning(`Ficou nos dois níveis. Tire a do nível ${antiga.nivel}.`, 'Atenção');
+              },
+            });
+        },
+        error: () => {
+          if (aindaAqui()) this.gravandoNivel.set(false);
+        },
+      });
   }
 
   protected confirmDeleteVantagemPreDefinida(predefinidaId: number): void {
