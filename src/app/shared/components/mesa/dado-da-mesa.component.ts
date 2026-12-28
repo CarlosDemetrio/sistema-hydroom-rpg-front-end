@@ -65,11 +65,12 @@ export const BAIXAR_DESENHO = new InjectionToken<() => Promise<unknown>>('Baixar
     .palco-do-centro { position: absolute; inset: 12px 12px 116px; }
     .palco-do-centro.vazio { visibility: hidden; }
 
+    /* por dentro do bordado, que fica a 3,5% do pé e de 4% a 8% dos lados do pano */
     .resultado {
       position: absolute;
-      left: 8px;
-      right: 8px;
-      bottom: 18px;
+      left: 8%;
+      right: 8%;
+      bottom: calc(3.5% + 12px);
       font-size: 14px;
       line-height: 1.3;
       overflow-wrap: anywhere;
@@ -113,7 +114,7 @@ export const BAIXAR_DESENHO = new InjectionToken<() => Promise<unknown>>('Baixar
 
     @container (min-width: 560px) {
       .palco-do-centro { bottom: 150px; }
-      .resultado { bottom: 32px; font-size: 16px; }
+      .resultado { bottom: calc(3.5% + 16px); font-size: 16px; }
       .resultado.no-meio { bottom: 0; }
       .quem { font-size: 17px; }
       .total { font-size: 42px; }
