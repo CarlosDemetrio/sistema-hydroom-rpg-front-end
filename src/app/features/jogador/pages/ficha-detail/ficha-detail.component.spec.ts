@@ -49,6 +49,7 @@ interface Opcoes {
   erro?: number;
   /** A ficha e o resumo ainda não responderam */
   pendente?: boolean;
+  query?: Record<string, string>;
 }
 
 function montar(o: Opcoes = {}) {
@@ -110,7 +111,7 @@ function montar(o: Opcoes = {}) {
       { provide: Router, useValue: router },
       {
         provide: ActivatedRoute,
-        useValue: { paramMap: params, snapshot: { queryParamMap: convertToParamMap({ ...(o.aba && { aba: o.aba }), ...(o.parte && { parte: o.parte }) }) } },
+        useValue: { paramMap: params, snapshot: { queryParamMap: convertToParamMap({ ...(o.aba && { aba: o.aba }), ...(o.parte && { parte: o.parte }), ...o.query }) } },
       },
     ],
   });
@@ -1096,5 +1097,50 @@ describe('FichaDetailComponent: cena (FE-193)', () => {
     TestBed.tick();
     daCena()[0].flush({ npcs: [{ fichaId: 1 }], grupos: [] });
     expect(t.tela['emCena']()).toBe(true);
+  });
+
+  describe('do número à edição (FE-225)', () => {
+    const origens = { atributos: [], aptidoes: [], bonus: [] };
+    const mestre = { mestreEm: [10], resumo: { origens, essenciaTotal: 3, ameacaTotal: 1 } };
+    const bonus = { alvo: 'BONUS', configId: 4, nome: 'Ataque' };
+
+    it('o Mestre abre o Dar ajuste já escolhido e vai para a regra no item', () => {
+      const t = montar(mestre);
+      const acoes = t.tela['acoesDoNumero'](bonus);
+      acoes.ajustar();
+      expect(t.tela['pedidoDeAjuste']()).toEqual({ fichaId: 1, alvo: 'BONUS', alvoConfigId: 4 });
+      acoes.regra();
+      expect(t.router.navigate).toHaveBeenLastCalledWith(['/mestre/config', 'bonus'], { queryParams: { busca: 'Ataque' } });
+      t.tela['acoesDoNumero']({ alvo: 'ATRIBUTO', configId: 2, nome: 'Vigor' }).regra();
+      expect(t.router.navigate).toHaveBeenLastCalledWith(['/mestre/config', 'atributos'], { queryParams: { busca: 'Vigor' } });
+    });
+
+    it.each(['VIDA', 'ESSENCIA', 'AMEACA'])('a regra de %s está em Regras', (alvo) => {
+      const t = montar(mestre);
+      t.tela['acoesDoNumero']({ alvo }).regra();
+      expect(t.router.navigate).toHaveBeenLastCalledWith(['/mestre/config', 'regras'], {});
+    });
+
+    it('o jogador não ganha nada, nem com o endereço na mão', () => {
+      const t = montar({ modoJogador: true, query: { ajustar: 'VIDA' } });
+      expect(t.tela['acoesDoNumero']({ alvo: 'VIDA' })).toBeNull();
+      expect(t.tela['ajusteAberto']()).toBeNull();
+    });
+
+    it('personagem encerrado só tem a regra', () => {
+      const t = montar({ ...mestre, ficha: { status: 'MORTA' }, query: { ajustar: 'VIDA' } });
+      expect(t.tela['acoesDoNumero']({ alvo: 'VIDA' }).ajustar).toBeNull();
+      expect(t.tela['ajusteAberto']()).toBeNull();
+    });
+
+    it('?ajustar=VIDA abre o Dar ajuste, e fechar limpa o endereço', () => {
+      const t = montar({ ...mestre, query: { ajustar: 'VIDA' } });
+      expect(t.tela['ajusteAberto']()).toMatchObject({ alvo: 'VIDA', alvoConfigId: null });
+      t.tela['aoFecharAjuste']();
+      expect(t.tela['ajusteAberto']()).toBeNull();
+      expect(t.router.navigate).toHaveBeenLastCalledWith([], expect.objectContaining({
+        queryParams: { ajustar: null, config: null }, queryParamsHandling: 'merge', replaceUrl: true,
+      }));
+    });
   });
 });

@@ -58,6 +58,7 @@ import { ItensSemCatalogo } from './itens-sem-catalogo.service';
 import { FichaCondicao, ateQuando, comSinal as sinal } from '@core/models/condicao.model';
 import { Observable } from 'rxjs';
 import { menos } from '@shared/sinal-de-menos';
+import { numeroDoBonus } from '@shared/components/acoes-do-numero/acoes-do-numero.component';
 
 const CICLO_MS = 30_000;
 
@@ -1148,8 +1149,9 @@ export class FichaSessaoTabComponent {
     if (!tocado) return null;
     const bonus = this.origensDosBonus().get(tocado.nome);
     if (bonus) {
-      return contaDoNumero({ ...bonus, total: tocado.valor }, () =>
+      const conta = contaDoNumero({ ...bonus, total: tocado.valor }, () =>
         regraDoBonus(this.injector.get(RegrasJogoService), this.fila()?.ficha()?.jogoId, bonus.configId, this.resumo()));
+      return { ...conta, numero: numeroDoBonus(bonus) };
     }
     // Sem origem no servidor só há o que mostrar com o dado
     return this.faces() ? { nome: tocado.nome, total: tocado.valor, parcelas: null } : null;

@@ -10,6 +10,7 @@ import {
   ElementRef,
   inject,
   Injector,
+  forwardRef,
   linkedSignal,
   OnInit,
   signal,
@@ -21,6 +22,8 @@ import { FichaHabilidadeService } from '@core/services/api/ficha-habilidade.serv
 import { MesaNaFichaComponent } from './components/mesa-na-ficha/mesa-na-ficha.component';
 import { MinhaInfluenciaComponent } from './components/minha-influencia.component';
 import { ActivatedRoute, Router } from '@angular/router';
+import { ACOES_DO_NUMERO, NumeroTocado } from '@shared/components/acoes-do-numero/acoes-do-numero.component';
+import { VoltarFechaService } from '@shared/voltar-fecha/voltar-fecha.service';
 import { FormsModule } from '@angular/forms';
 import { NgTemplateOutlet, Location } from '@angular/common';
 import { ButtonModule } from 'primeng/button';
@@ -77,7 +80,9 @@ import { FichaAnotacoesTabComponent } from './components/ficha-anotacoes-tab/fic
 import { FichaAptidoesTabComponent } from './components/ficha-aptidoes-tab/ficha-aptidoes-tab.component';
 import { linhasAMais, PontosNpcComponent } from '@shared/components/pontos-npc/pontos-npc.component';
 import { FichaAtributosTabComponent } from './components/ficha-atributos-tab/ficha-atributos-tab.component';
-import { alvosDoResumo, FichaAjustesComponent } from './components/ficha-ajustes/ficha-ajustes.component';
+import {
+  alvosDoResumo, FichaAjustesComponent, PedidoDeAjuste,
+} from './components/ficha-ajustes/ficha-ajustes.component';
 import { FichaEquipamentosTabComponent } from './components/ficha-equipamentos-tab/ficha-equipamentos-tab.component';
 import { FichaHabilidadesComponent } from './components/ficha-habilidades/ficha-habilidades.component';
 import { FichaGaleriaTabComponent } from './components/ficha-galeria-tab/ficha-galeria-tab.component';
@@ -126,11 +131,13 @@ const SECOES_DO_DIARIO = [
   { id: 'mural', rotulo: 'Mural' },
 ];
 
+const ALVOS_DE_AJUSTE = ['ATRIBUTO', 'APTIDAO', 'BONUS', 'VIDA', 'ESSENCIA', 'AMEACA'] as const;
+
 @Component({
   selector: 'app-ficha-detail',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [ConfirmationService],
+  providers: [ConfirmationService, { provide: ACOES_DO_NUMERO, useExisting: forwardRef(() => FichaDetailComponent) }],
   host: { '(document:keydown.escape)': 'aoApertarEscape()' },
   imports: [
     VOLTAR_FECHA,
@@ -264,6 +271,12 @@ const SECOES_DO_DIARIO = [
           [encerrada]="ficha()!.status === 'MORTA' || ficha()!.status === 'ABANDONADA'"
           [gloria]="resumo()!.gloria ?? null" [etapa]="resumo()!.renascimento ?? null" [recarregar]="estadoMudou()"
           (ajustesAlterados)="aoMudarEstado()" (painelFechado)="gloriaDe.set(null)" />
+      }
+
+      @if (ajusteAberto(); as pedido) {
+        <app-ficha-ajustes [pedido]="pedido" [fichaId]="pedido.fichaId" [isMestre]="true" [alvos]="alvosAjuste()!"
+          [gloria]="resumo()!.gloria ?? null" [etapa]="resumo()!.renascimento ?? null" [companheiro]="companheiro()"
+          (ajustesAlterados)="aoAjustarPeloDetalhe()" (painelFechado)="aoFecharAjuste()" />
       }
 
       <div class="corpo" [class.corpo--com-painel]="mostrarPainelNpc()">
@@ -907,6 +920,7 @@ const SECOES_DO_DIARIO = [
 export class FichaDetailComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private router = inject(Router);
+  private readonly voltarFecha = inject(VoltarFechaService);
   private fichaBusinessService = inject(FichaBusinessService);
   private fichasApiService = inject(FichasApiService);
   private configLoader = inject(ConfigLoaderService);
@@ -1406,6 +1420,7 @@ export class FichaDetailComponent implements OnInit {
       const pedida = primeira ? this.route.snapshot.queryParamMap.get('aba') : null;
       const parte = primeira ? this.route.snapshot.queryParamMap.get('parte') : null;
       this.parte.set(PARTES.find((p) => p.id === parte)?.id ?? 'numeros');
+      const primeiraDaRota = primeira;
       // Quem veio de "Já renasceu antes" para dar o XP do ciclo atual
       const conceder = primeira && !!this.route.snapshot.queryParamMap.get('conceder');
       if (primeira) {
@@ -1424,6 +1439,8 @@ export class FichaDetailComponent implements OnInit {
       }
       this.fichaId.set(id);
       this.limpar();
+      this.pedidoDeAjuste.set(null);
+      if (primeiraDaRota) this.lerPedidoDoEndereco(id);
       this.carregarFicha(id, pedida);
       if (conceder) this.dialogXpVisivel.set(true);
     });
@@ -1827,6 +1844,52 @@ export class FichaDetailComponent implements OnInit {
     this.trocarParte('personagem');
     afterNextRender(() => this.blocoDeHabilidades()?.nativeElement.scrollIntoView({ block: 'start' }),
       { injector: this.injetorDaTela });
+  }
+
+  /** Dar ajuste aberto pelo detalhe de um número ou por `?ajustar=` (o Painel do Mestre) */
+  protected readonly pedidoDeAjuste = signal<(PedidoDeAjuste & { fichaId: number }) | null>(null);
+  /** O pedido só vale para o Mestre, na ficha em que foi feito e com o personagem em jogo */
+  protected readonly ajusteAberto = computed(() => {
+    const pedido = this.pedidoDeAjuste();
+    return pedido && pedido.fichaId === this.ficha()?.id && this.isMestre() && !this.encerrada() && this.resumo()
+      ? pedido : null;
+  });
+  private readonly encerrada = computed(() => ['MORTA', 'ABANDONADA'].includes(this.ficha()?.status ?? ''));
+  private ajusteVeioDoEndereco = false;
+
+  acoesDoNumero({ alvo, configId, nome }: NumeroTocado) {
+    const ficha = this.ficha();
+    if (!ficha || !this.isMestre()) return null;
+    const tela = alvo === 'BONUS' ? 'bonus' : alvo === 'ATRIBUTO' ? 'atributos' : 'regras';
+    return {
+      ajustar: this.encerrada() ? null
+        : () => this.pedidoDeAjuste.set({ fichaId: ficha.id, alvo, alvoConfigId: configId ?? null }),
+      regra: this.comLigacao()
+        ? () => void this.router.navigate(['/mestre/config', tela], tela === 'regras' ? {} : { queryParams: { busca: nome } })
+        : null,
+    };
+  }
+
+  protected aoAjustarPeloDetalhe(): void {
+    this.estadoMudou.update((n) => n + 1);
+    this.aoMudarNumeros();
+  }
+
+  protected aoFecharAjuste(): void {
+    this.pedidoDeAjuste.set(null);
+    if (!this.ajusteVeioDoEndereco) return;
+    this.ajusteVeioDoEndereco = false;
+    // Recarregar a página não pode reabrir o diálogo
+    this.voltarFecha.depois(() => void this.router.navigate([], {
+      relativeTo: this.route, queryParams: { ajustar: null, config: null }, queryParamsHandling: 'merge', replaceUrl: true,
+    }));
+  }
+
+  private lerPedidoDoEndereco(id: number): void {
+    const query = this.route.snapshot.queryParamMap;
+    const alvo = ALVOS_DE_AJUSTE.find((a) => a === query.get('ajustar'));
+    this.ajusteVeioDoEndereco = !!alvo;
+    if (alvo) this.pedidoDeAjuste.set({ fichaId: id, alvo, alvoConfigId: Number(query.get('config')) || null });
   }
 
   protected aoMudarEstado(): void {

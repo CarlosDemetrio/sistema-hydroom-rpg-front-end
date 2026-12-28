@@ -696,4 +696,54 @@ describe('FichaAjustesComponent: feitos pelo alto da ficha (FE-199)', () => {
     expect(t.texto()).toContain('Não foi possível carregar os feitos.');
     expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeTruthy();
   });
+
+  describe('aberto já preenchido, vindo de fora (FE-225)', () => {
+    async function abrirPedido(pedido: object) {
+      const view = await render(FichaAjustesComponent, {
+        detectChangesOnRender: false,
+        providers: [provideNoopAnimations(), provideHttpClient(), provideHttpClientTesting()],
+      });
+      const comp = view.fixture.componentInstance as any;
+      setSignalInput(comp, 'fichaId', 7);
+      setSignalInput(comp, 'isMestre', true);
+      setSignalInput(comp, 'alvos', ALVOS);
+      setSignalInput(comp, 'pedido', pedido);
+      const fechado = vi.fn();
+      const alterados = vi.fn();
+      comp.painelFechado.subscribe(fechado);
+      comp.ajustesAlterados.subscribe(alterados);
+      const atualizar = async () => {
+        view.fixture.detectChanges();
+        await view.fixture.whenStable();
+        view.fixture.detectChanges();
+      };
+      await atualizar();
+      return { comp, fechado, alterados, atualizar, http: TestBed.inject(HttpTestingController) };
+    }
+
+    it('só o diálogo, com a Vida escolhida, e salvar avisa e fecha', async () => {
+      const t = await abrirPedido({ alvo: 'VIDA' });
+      expect(screen.getByRole('dialog').textContent).toContain('Dar ajuste');
+      expect(screen.queryByText('Ajustes do Mestre')).toBeNull();
+      expect(t.comp.form().alvo).toBe('VIDA');
+      t.http.expectNone(URL);
+
+      t.comp.mudar({ valor: 3, nome: 'Bênção' });
+      t.comp.salvar();
+      const pedido = t.http.expectOne(URL);
+      expect(pedido.request.body).toMatchObject({ alvo: 'VIDA', alvoConfigId: null, valor: 3 });
+      pedido.flush({});
+      await t.atualizar();
+      expect(t.alterados).toHaveBeenCalled();
+      expect(t.fechado).toHaveBeenCalled();
+      t.http.expectNone(URL);
+    });
+
+    it('leva o atributo escolhido, e Cancelar fecha', async () => {
+      const t = await abrirPedido({ alvo: 'ATRIBUTO', alvoConfigId: 3 });
+      expect(t.comp.form()).toMatchObject({ alvo: 'ATRIBUTO', alvoConfigId: 3 });
+      fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+      expect(t.fechado).toHaveBeenCalled();
+    });
+  });
 });
