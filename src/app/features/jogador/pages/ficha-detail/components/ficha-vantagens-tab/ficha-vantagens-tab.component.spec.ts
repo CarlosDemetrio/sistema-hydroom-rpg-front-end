@@ -658,6 +658,29 @@ describe('FichaVantagensTabComponent: de quem veio', () => {
     await t.clicar(/Combate Ofensivo/);
     expect(document.body.textContent).toContain(texto);
   });
+
+  it('o que o servidor diz vale sobre as duas listas', async () => {
+    const t = await montar({
+      compradas: [minha(1, 'Combate Ofensivo', { origem: 'SISTEMA', concedidaPor: 'CLASSE' })],
+      daRaca: [1],
+      daClasse: [1],
+    });
+    await t.clicar(/Combate Ofensivo/);
+    expect(document.body.textContent).toContain('Da classe Guerreiro');
+    expect(document.body.textContent).not.toContain('Da raça Atlas');
+  });
+
+  it('insólita que veio da raça não diz que o Mestre deu', async () => {
+    const t = await montar({
+      compradas: [minha(9, 'Visão no escuro', { tipoVantagem: 'INSOLITUS', custoPago: 0, origem: 'SISTEMA' })],
+      configs: [config(9, 'Visão no escuro', { tipoVantagem: 'INSOLITUS' })],
+      daRaca: [9],
+      disponiveis: [],
+    });
+    expect(screen.getByText('Da raça Atlas')).toBeTruthy();
+    await t.clicar(/Visão no escuro/);
+    expect(document.body.textContent).not.toContain('Dado pelo Mestre');
+  });
 });
 
 describe('FichaVantagensTabComponent: criação livre', () => {

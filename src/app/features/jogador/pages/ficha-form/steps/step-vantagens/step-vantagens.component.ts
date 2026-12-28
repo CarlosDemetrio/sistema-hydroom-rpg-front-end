@@ -1075,14 +1075,14 @@ export class StepVantagensComponent implements OnInit {
 
   protected origem(item: Item): string | null {
     // A origem de verdade primeiro: raça e classe também dão insólitas
-    if (item.minha?.origem === 'SISTEMA') return quemDeu(item.id, this.doadores()) ?? ORIGENS['SISTEMA'];
+    if (item.minha?.origem === 'SISTEMA') return quemDeu(item.id, this.doadores(), item.minha.concedidaPor) ?? ORIGENS['SISTEMA'];
     if (item.config.tipoVantagem === 'INSOLITUS') return 'Dado pelo Mestre';
     return ORIGENS[item.minha?.origem ?? ''] ?? null;
   }
 
   /** No cartão da desvantagem, a mesma frase com maiúscula */
   protected deQuem(item: Item): string {
-    const de = quemDeu(item.id, this.doadores()) ?? ORIGENS['SISTEMA'];
+    const de = quemDeu(item.id, this.doadores(), item.minha?.concedidaPor) ?? ORIGENS['SISTEMA'];
     return de.charAt(0).toUpperCase() + de.slice(1);
   }
 

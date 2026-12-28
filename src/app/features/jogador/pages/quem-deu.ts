@@ -1,7 +1,7 @@
 import { HttpContext } from '@angular/common/http';
 import { Observable, catchError, forkJoin, map, of } from 'rxjs';
 
-import { Ficha } from '@core/models/ficha.model';
+import { Ficha, FichaVantagemResponse } from '@core/models/ficha.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { SKIP_ERROR_INTERCEPTOR } from '@core/tokens/skip-error.token';
 
@@ -17,8 +17,15 @@ export interface Doadores {
 }
 
 /** "da raça Atlas", "da classe Guerreiro" ou as duas; nulo quando não dá para dizer */
-export function quemDeu(vantagemConfigId: number, doadores: Doadores | null): string | null {
+export function quemDeu(
+  vantagemConfigId: number,
+  doadores: Doadores | null,
+  concedidaPor?: FichaVantagemResponse['concedidaPor'],
+): string | null {
   const { raca, classe } = doadores ?? {};
+  // Servidor novo diz qual das duas; o antigo não manda nada
+  if (concedidaPor === 'RACA' && raca) return `da raça ${raca.nome}`;
+  if (concedidaPor === 'CLASSE' && classe) return `da classe ${classe.nome}`;
   const de = [
     raca?.vantagens.has(vantagemConfigId) ? `da raça ${raca.nome}` : '',
     classe?.vantagens.has(vantagemConfigId) ? `da classe ${classe.nome}` : '',

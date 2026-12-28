@@ -953,7 +953,7 @@ export class FichaVantagensTabComponent {
   /** Segunda linha do item: nível, quanto gastou e para quem é */
   protected apoio(linha: Linha): string {
     const dados = linha.insolitus
-      ? ['Dado pelo Mestre']
+      ? [this.origem(linha)!]
       : [`Nível ${linha.minha.nivelAtual} de ${linha.minha.nivelMaximo}`];
     if (!linha.insolitus && !linha.desvantagem) dados.push(this.gasto(linha));
     if (linha.desvantagem && linha.minha.pontosDevolvidos) dados.push(`Devolveu ${pontos(linha.minha.pontosDevolvidos)}`);
@@ -1014,10 +1014,11 @@ export class FichaVantagensTabComponent {
   }
 
   protected origem(linha: Linha): string | null {
-    if (linha.insolitus) return 'Dado pelo Mestre';
+    // Raça e classe também dão insólitas: só é do Mestre o que não veio do sistema
+    if (linha.insolitus && linha.minha.origem !== 'SISTEMA') return 'Dado pelo Mestre';
     if (linha.desvantagem && linha.minha.origem === 'JOGADOR') return 'Escolhida na criação';
     if (linha.minha.origem === 'SISTEMA') {
-      const de = quemDeu(linha.minha.vantagemConfigId, this.doadores());
+      const de = quemDeu(linha.minha.vantagemConfigId, this.doadores(), linha.minha.concedidaPor);
       if (de) return `D${de.slice(1)}`;
     }
     return ORIGENS[linha.minha.origem ?? ''] ?? null;

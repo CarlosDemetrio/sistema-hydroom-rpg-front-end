@@ -382,6 +382,8 @@ export interface FichaVantagemResponse {
   tipoVantagem?: 'VANTAGEM' | 'INSOLITUS' | 'DESVANTAGEM' | 'TITULO';
   /** Quem deu: JOGADOR, MESTRE ou SISTEMA (raça ou classe) */
   origem?: string | null;
+  /** De onde veio de verdade, calculado na leitura; ausente no servidor antigo, nulo sem como dizer */
+  concedidaPor?: 'RACA' | 'CLASSE' | 'MESTRE' | 'COMPRADA' | null;
   /** Só desvantagem: total devolvido no nível atual */
   pontosDevolvidos?: number;
   /** Vazia quando a vantagem não dá dado */
