@@ -717,3 +717,53 @@ describe('FichaItemAdicionarDialogComponent: efeito especial no catálogo', () =
     expect(textoDe(opcao('Faca'))).not.toContain('Efeito especial');
   });
 });
+
+describe('(FE-189) item que só o Mestre entrega', () => {
+  beforeEach(() => {
+    window.matchMedia ??= (() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as any;
+    const anel = { ...item(1, 'Anel negro'), soOMestreEntrega: true };
+    api = {
+      listItens: vi.fn(() => of({ content: [anel, item(2, 'Corda')], totalElements: 2 })),
+      listRaridadesItem: vi.fn(() => of(raridades)),
+      listKits: vi.fn(() => of([{ id: 9, nome: 'Kit sombrio', jogadorPodeAbrir: false, pesoTotal: 1, valorTotal: null,
+        pecas: [{ itemConfigId: 1, nome: 'Anel negro', quantidade: 1 }] }])),
+      listMoedas: vi.fn(() => of([])),
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: ConfigApiService, useValue: api },
+        { provide: FonteDetalheService, useValue: fonte },
+        { provide: FichaBusinessService, useValue: { irParaConfiguracaoDoJogo: vi.fn() } },
+      ],
+    });
+  });
+
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+  });
+
+  it('para o jogador vem trancado, com a frase', async () => {
+    await montar(false);
+    expect(opcao('Anel negro').getAttribute('aria-disabled')).toBe('true');
+    expect(textoDe(opcao('Anel negro'))).toContain('Só o Mestre entrega este item.');
+    expect(opcao('Corda').getAttribute('aria-disabled')).not.toBe('true');
+    expect(textoDe(opcao('Corda'))).not.toContain('Só o Mestre');
+  });
+
+  it('para o Mestre é livre', async () => {
+    await montar(true);
+    expect(opcao('Anel negro').getAttribute('aria-disabled')).not.toBe('true');
+    expect(textoDe(opcao('Anel negro'))).not.toContain('Só o Mestre');
+  });
+
+  it('o kit com a peça diz o motivo ao jogador', async () => {
+    const t = await montar(false);
+    (t.fixture.componentInstance as any).trocarAba('KITS');
+    await t.atualizar();
+    (t.fixture.componentInstance as any).abrirKit(9);
+    await t.atualizar();
+    expect(textoDe(conteudo())).toContain('Só o Mestre entrega este item: Anel negro.');
+  });
+});
