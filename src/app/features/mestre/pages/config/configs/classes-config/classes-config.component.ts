@@ -223,7 +223,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                   <p-message severity="warn">
                     <span>
                       Este jogo ainda não tem vantagens.
-                      <a routerLink="/mestre/config/vantagens" class="text-primary font-semibold">Cadastrar vantagens</a>
+                      <a routerLink="/mestre/config/vantagens" class="font-semibold" style="color: var(--p-primary-color)">Cadastrar vantagens</a>
                     </span>
                   </p-message>
                 }
@@ -253,7 +253,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                     <p-message severity="warn">
                       <span>
                         Este jogo ainda não tem bônus.
-                        <a routerLink="/mestre/config/bonus" class="text-primary font-semibold">Cadastrar bônus</a>
+                        <a routerLink="/mestre/config/bonus" class="font-semibold" style="color: var(--p-primary-color)">Cadastrar bônus</a>
                       </span>
                     </p-message>
                   }
@@ -278,7 +278,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                       <p-message severity="warn">
                         <span>
                           Este jogo ainda não tem aptidões.
-                          <a routerLink="/mestre/config/aptidoes" class="text-primary font-semibold">Cadastrar aptidões</a>
+                          <a routerLink="/mestre/config/aptidoes" class="font-semibold" style="color: var(--p-primary-color)">Cadastrar aptidões</a>
                         </span>
                       </p-message>
                     }

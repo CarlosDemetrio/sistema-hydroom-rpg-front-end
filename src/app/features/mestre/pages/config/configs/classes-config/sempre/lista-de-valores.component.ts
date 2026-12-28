@@ -140,8 +140,8 @@ export class ListaDeValoresComponent {
   constructor() {
     passosNoVoltar(() => (this.adicionando() ? 1 : 0), () => this.voltar());
     // Só o que esta lista mostra: gravar na outra relê o registro inteiro e não pode fechar nada aqui.
-    // Recusado, o conteúdo não muda e o digitado fica.
-    const conteudo = computed(() => JSON.stringify(this.linhas().map((l) => [l.id, l.valor])));
+    // A ordem não conta: o servidor não devolve sempre a mesma. Recusado, o conteúdo não muda e o digitado fica.
+    const conteudo = computed(() => this.linhas().map((l) => `${l.id}:${l.valor}`).sort().join());
     effect(() => {
       conteudo();
       untracked(() => {

@@ -772,11 +772,29 @@ describe('Classe em abas', () => {
       expect(lista.mudando()).toEqual({ id: 10, valor: 3 });
     });
 
+    it('a mesma lista em outra ordem não fecha o "Mudar valor": o servidor não devolve ordem fixa', async () => {
+      const t = await cheia();
+      const lista = t.fixture.debugElement.query(By.directive(ListaDeValoresComponent)).componentInstance;
+      const primeiro = classe.bonusConfig![0];
+      const segundo = { ...primeiro, id: 99, bonusNome: 'Outro', valorPorNivel: 2 };
+      t.comp.selectedClasse.set({ ...classe, bonusConfig: [primeiro, segundo] });
+      await t.atualizar();
+      lista.digitar(primeiro.id, 3);
+
+      t.comp.selectedClasse.set({ ...classe, bonusConfig: [segundo, primeiro] });
+      await t.atualizar();
+
+      expect(lista.mudando()).toEqual({ id: primeiro.id, valor: 3 });
+    });
+
     it('a ligação para Níveis pergunta antes de perder o que foi digitado', async () => {
       const t = await cheia();
       const navegar = vi.spyOn(t.fixture.componentRef.injector.get(Router), 'navigate').mockResolvedValue(true);
       const pergunta = vi.spyOn(t.confirmacao, 'confirm').mockReturnValue(t.confirmacao);
       fireEvent.input(document.getElementById('nome')!, { target: { value: 'Capitão' } });
+
+      // .text-primary do app pinta com a cor do texto comum: o link leva a cor primária do tema
+      expect(screen.getByRole('link', { name: 'Níveis' }).style.color).toBe('var(--p-primary-color)');
 
       fireEvent.click(screen.getByRole('link', { name: 'Níveis' }));
 

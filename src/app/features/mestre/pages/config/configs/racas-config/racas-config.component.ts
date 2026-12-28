@@ -277,7 +277,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                   <p-message severity="warn">
                     <span>
                       Este jogo ainda não tem vantagens.
-                      <a routerLink="/mestre/config/vantagens" class="text-primary font-semibold">Cadastrar vantagens</a>
+                      <a routerLink="/mestre/config/vantagens" class="font-semibold" style="color: var(--p-primary-color)">Cadastrar vantagens</a>
                     </span>
                   </p-message>
                 }
@@ -305,7 +305,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                     <p-message severity="warn">
                       <span>
                         Este jogo ainda não tem atributos.
-                        <a routerLink="/mestre/config/atributos" class="text-primary font-semibold">Cadastrar atributos</a>
+                        <a routerLink="/mestre/config/atributos" class="font-semibold" style="color: var(--p-primary-color)">Cadastrar atributos</a>
                       </span>
                     </p-message>
                   }
@@ -344,7 +344,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
                     <p-message severity="warn">
                       <span>
                         Este jogo ainda não tem classes.
-                        <a routerLink="/mestre/config/classes" class="text-primary font-semibold">Cadastrar classes</a>
+                        <a routerLink="/mestre/config/classes" class="font-semibold" style="color: var(--p-primary-color)">Cadastrar classes</a>
                       </span>
                     </p-message>
                   } @else if (classesDisponiveis().length === 0) {

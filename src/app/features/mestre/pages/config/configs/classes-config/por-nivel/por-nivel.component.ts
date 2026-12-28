@@ -47,7 +47,9 @@ const COLUNAS: Record<TipoDeGanho, string> = { HABILIDADE: 'Habilidades', VANTAG
   styles: `
     :host ::ng-deep .p-inputnumber-input { min-height: 44px; }
     :host ::ng-deep .p-button, :host ::ng-deep .p-togglebutton { min-height: 44px; }
-    li, td { overflow-wrap: anywhere; }
+    li { overflow-wrap: anywhere; }
+    /* Na tabela, "anywhere" encolhe a coluna até partir a palavra no meio */
+    td { overflow-wrap: break-word; }
     .nome { background: none; border: 0; padding: 0; min-height: 44px; text-align: left; cursor: pointer;
       color: var(--p-primary-color); font: inherit; font-weight: 600; text-decoration: underline; }
   `,
@@ -224,9 +226,9 @@ const COLUNAS: Record<TipoDeGanho, string> = { HABILIDADE: 'Habilidades', VANTAG
         <small class="text-color-secondary">
           Os pontos que todo personagem ganha por nível ficam em
           <!-- Quem navega é a tela: ela pergunta antes de perder o digitado -->
-          <a class="text-primary font-semibold" href="/mestre/config/niveis"
+          <a class="font-semibold" style="color: var(--p-primary-color)" href="/mestre/config/niveis"
             (click)="$event.preventDefault(); irPara.emit('niveis')">Níveis</a> e em
-          <a class="text-primary font-semibold" href="/mestre/config/pontos-vantagem"
+          <a class="font-semibold" style="color: var(--p-primary-color)" href="/mestre/config/pontos-vantagem"
             (click)="$event.preventDefault(); irPara.emit('pontos-vantagem')">Pontos de vantagem</a>.
         </small>
       </div>
