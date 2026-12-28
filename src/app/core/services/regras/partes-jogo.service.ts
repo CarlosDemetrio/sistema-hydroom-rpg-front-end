@@ -23,6 +23,8 @@ export type EvolucaoCompanheiro = 'NIVEL_DO_DONO' | 'XP_PROPRIO';
 
 export interface RegrasDoJogo {
   usaDanoPorMembro?: boolean;
+  /** Vida que toda ficha já tem; servidor antigo não manda e nulo é 15 */
+  vidaInicial?: number | null;
   danoMembroAfetaVidaTotal?: boolean;
   /** O dano que passa do membro continua na vida; servidor antigo não manda (= falso) */
   danoExcedenteContinua?: boolean;

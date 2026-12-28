@@ -88,6 +88,8 @@ export interface Lance {
   danoEmQuem: number;
   vidaDoAlvo: number;
   vidaDeQuem: number;
+  /** A diferença dos bônus passou do limite; ausente em luta antiga */
+  limitada?: boolean;
 }
 
 export interface RelatoConflito {
@@ -109,6 +111,8 @@ export interface ConfigConflito {
   preparoMagia: number;
   /** Faces do dado; 0 desliga a magia de grande porte */
   dadoMagia: number;
+  /** Teto da diferença entre ataque e defesa; 0 desliga. Servidor antigo não manda */
+  limiteDiferenca?: number;
 }
 
 export type CampoConfigConflito =

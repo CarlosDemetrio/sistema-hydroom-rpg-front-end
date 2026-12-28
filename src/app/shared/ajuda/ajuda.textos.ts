@@ -141,7 +141,7 @@ export const AJUDA = {
   },
   'config.npcDificuldade.tabela': {
     titulo: 'Tabela por nível e etapa',
-    texto: 'Quantos pontos tem um personagem de cada nível e etapa. A dificuldade usa uma porcentagem disso.',
+    texto: 'Quantos pontos tem um personagem de cada nível e etapa. A dificuldade usa uma porcentagem disso, menos da parte do renascimento, que já vem inteira no número.',
     exemplo: 'Nível 20 tem 60 pontos. O Chefe, com 200%, recebe 120.',
   },
   'config.ordemExibicao': {
@@ -434,6 +434,11 @@ export const AJUDA = {
     texto: 'Ligado, cada jogador passa o que é seu para personagem ou companheiro do jogo, sem aprovação. Desligado, só o Mestre passa.',
     exemplo: 'ligado, quem tem 10 flechas passa 3 para o arqueiro.',
   },
+  'config.regras.vidaInicial': {
+    titulo: 'Vida inicial',
+    texto: 'Vida que todo personagem, NPC e companheiro já tem, antes do atributo, do nível e do resto.',
+    exemplo: 'Com 15, quem tem atributo 1 no nível 1 fica com 17.',
+  },
   'config.regras.atributoVida': {
     titulo: 'Atributo da vida',
     texto: 'O total dele entra na vida de cada personagem. Também entra na essência, na média com o atributo da essência.',
@@ -456,7 +461,7 @@ export const AJUDA = {
   },
   'config.regras.escada': {
     titulo: 'Renascimento e ascensão',
-    texto: 'Cada renascimento troca o dado de prospecção por um maior. Depois do último vêm as ascensões, que só avançam com a Glória do ciclo. Quem já pôs na tabela de níveis os pontos de vantagem do renascimento recebe em dobro.',
+    texto: 'Cada renascimento troca o dado de prospecção por um maior. Depois do último vêm as ascensões, que só avançam com a Glória do ciclo. Cada etapa também soma ameaça, o renascimento deixa o NPC mais forte, e quem já pôs na tabela de níveis os pontos de vantagem dele recebe em dobro.',
     exemplo: '2º renascimento: até 6 prospecções de d6 por sessão.',
   },
   'config.regras.modoCusto': {
@@ -511,7 +516,7 @@ export const AJUDA = {
   },
   'conflito.regras': {
     titulo: 'Regras da luta',
-    texto: 'Cada um age na ordem da iniciativa; acerta quem tem o ataque maior que a defesa, e o dano é o dado da arma mais metade da diferença entre as duas somas, sem a fração, menos a redução de quem defende, no mínimo 1. Com 20 o dano sai em dobro; com 1, quem tirou toma três vezes o dado da arma do outro mais metade da diferença. Quem ataca melhor com magia prepara por 1 rodada e, se conseguir soltar, acerta todos do outro lado, mas pode perder a magia se sofrer dano antes, por isso guerreiros na frente ajudam; a essência cheia dá até 3 por luta.',
+    texto: 'Cada um age na ordem da iniciativa; acerta quem tem o ataque maior que a defesa (a diferença entre os dois, sem os dados, para no limite que o Mestre puser), e o dano é o dado da arma mais metade da diferença entre as duas somas, sem a fração, menos a redução de quem defende, no mínimo 1. Com 20 o dano sai em dobro; com 1, quem tirou toma três vezes o dado da arma do outro mais metade da diferença. Quem ataca melhor com magia prepara por 1 rodada e, se conseguir soltar, acerta todos do outro lado, mas pode perder a magia se sofrer dano antes, por isso guerreiros na frente ajudam; a essência cheia dá até 3 por luta.',
     exemplo: '21 contra 12, diferença 9: entram 4 no dano. Um mago de nível 17 solta 9D10 em cada inimigo.',
   },
   'painel.encerrarSessao': {
@@ -662,8 +667,8 @@ export const AJUDA = {
   },
   'ficha.vida': {
     titulo: 'De onde vem a vida',
-    texto: 'Soma {atributoVida|o atributo de vida}, o nível, vantagens, itens, renascimentos e outros.',
-    exemplo: '18 + 5 + 10 = 33.',
+    texto: 'Soma a vida inicial, {atributoVida|o atributo de vida}, o nível, vantagens, itens, renascimentos e outros.',
+    exemplo: '15 + 18 + 5 + 10 = 48.',
   },
   'ficha.essencia': {
     titulo: 'Essência',
@@ -672,8 +677,8 @@ export const AJUDA = {
   },
   'ficha.ameaca': {
     titulo: 'Ameaça',
-    texto: 'Mostra o quanto o personagem representa de perigo. Soma nível, itens, títulos, renascimentos e outros.',
-    exemplo: '10 + 3 + 2 + 1 = 16.',
+    texto: 'Mostra o quanto o personagem representa de perigo. Soma nível, itens, títulos, renascimentos, ascensões e outros. O Mestre define quanto vale cada renascimento e cada ascensão.',
+    exemplo: 'Nível 15, 5 renascimentos de 5 e 4 ascensões de 2: 48.',
   },
   'ficha.pontos': {
     titulo: 'Pontos a distribuir',

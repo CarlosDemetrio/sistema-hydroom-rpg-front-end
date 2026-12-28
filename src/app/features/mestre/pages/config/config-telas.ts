@@ -31,7 +31,7 @@ export const GRUPOS_CONFIG: { nome: string; itens: ItemConfig[] }[] = [
   {
     nome: 'Jogo',
     itens: [
-      { rota: 'regras', palavras: ['peso', 'carga', 'essência', 'desligar', 'ligar', 'custo das vantagens', 'durabilidade', 'desgaste', 'renascimento', 'ascensão', 'sessão', 'glória'], label: 'Regras do jogo', descricao: 'O que vale neste jogo', icon: 'pi pi-sliders-h' },
+      { rota: 'regras', palavras: ['peso', 'carga', 'essência', 'desligar', 'ligar', 'custo das vantagens', 'durabilidade', 'desgaste', 'renascimento', 'ascensão', 'sessão', 'glória', 'vida inicial', 'ameaça', 'luta', 'conflito', 'diferença'], label: 'Regras do jogo', descricao: 'O que vale neste jogo', icon: 'pi pi-sliders-h' },
     ],
   },
   {
@@ -60,13 +60,13 @@ export const GRUPOS_CONFIG: { nome: string; itens: ItemConfig[] }[] = [
   {
     nome: 'Na mesa',
     itens: [
-      { rota: 'bonus', palavras: ['fórmula', 'defesa', 'esquiva'], label: 'Bônus', descricao: 'Valores calculados por fórmula', icon: 'pi pi-plus-circle', contar: (api, id) => tamanho(api.listBonus(id, undefined, semAviso)) },
+      { rota: 'bonus', palavras: ['fórmula', 'defesa', 'esquiva', 'bloqueio', 'reflexo'], label: 'Bônus', descricao: 'Valores calculados por fórmula', icon: 'pi pi-plus-circle', contar: (api, id) => tamanho(api.listBonus(id, undefined, semAviso)) },
       { rota: 'habilidades', parte: 'HABILIDADES', label: 'Habilidades', descricao: 'Ataques, técnicas e manobras', icon: 'pi pi-bolt', contar: (api, id) => tamanho(api.listHabilidades(id, semAviso)) },
       { rota: 'badalares', parte: 'BADALARES', label: 'Badalares', descricao: 'Fundamentos para montar habilidades', icon: 'pi pi-clone', contar: (api, id) => tamanho(api.listBadalares(id, semAviso)) },
       { rota: 'condicoes', palavras: ['veneno'], parte: 'CONDICOES', label: 'Condições', descricao: 'Caído, envenenado etc.', icon: 'pi pi-exclamation-circle', contar: (api, id) => tamanho(api.listCondicoes(id, semAviso)) },
       { rota: 'membros-corpo', parte: 'DANO_MEMBRO', label: 'Membros do corpo', descricao: 'Cabeça, Braços, Pernas etc.', icon: 'pi pi-android', contar: (api, id) => tamanho(api.listMembrosCorpo(id, undefined, semAviso)) },
       { rota: 'prospeccao', palavras: ['dados'], parte: 'PROSPECCAO', label: 'Prospecção', descricao: 'Sistema de dados', icon: 'pi pi-box', contar: (api, id) => tamanho(api.listDadosProspeccao(id, semAviso)) },
-      { rota: 'npc-dificuldades', palavras: ['tabela', 'nível', 'ascensão', 'chefe'], label: 'Dificuldades de NPC', descricao: 'Força do NPC por nível e etapa', icon: 'pi pi-gauge', contar: (api, id) => tamanho(api.listNpcDificuldades(id, semAviso)) },
+      { rota: 'npc-dificuldades', palavras: ['tabela', 'nível', 'ascensão', 'chefe', 'glória', 'renascimento'], label: 'Dificuldades de NPC', descricao: 'Força do NPC por nível e etapa', icon: 'pi pi-gauge', contar: (api, id) => tamanho(api.listNpcDificuldades(id, semAviso)) },
     ],
   },
   {

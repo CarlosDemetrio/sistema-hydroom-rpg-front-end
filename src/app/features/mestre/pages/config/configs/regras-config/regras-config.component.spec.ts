@@ -228,12 +228,13 @@ describe('RegrasConfigComponent', () => {
 
     async function abrirPapeis(papeis: object = PAPEIS, salvar = vi.fn((_id: number, m: object) => of({ ...TUDO, ...papeis, ...m }))) {
       const partes = { ler: vi.fn(() => of({ ...TUDO, ...papeis })), salvar, efeito: vi.fn() };
+      const toast = { error: vi.fn() };
       const { fixture } = await render(RegrasConfigComponent, {
         providers: [
           { provide: PartesJogoService, useValue: partes },
           { provide: ConfigApiService, useValue: { listAtributos: () => of(ATRIBUTOS) } },
           { provide: CurrentGameService, useValue: { currentGameId: signal(7) } },
-          { provide: ToastService, useValue: { error: vi.fn() } },
+          { provide: ToastService, useValue: toast },
         ],
       });
       const assentar = async () => {
@@ -250,8 +251,58 @@ describe('RegrasConfigComponent', () => {
         fireEvent.click(screen.getByRole('option', { name: atributo, hidden: true }));
         await assentar();
       };
-      return { partes, assentar, seletor, escolher, texto: () => document.body.textContent ?? '' };
+      return { partes, toast, assentar, seletor, escolher, texto: () => document.body.textContent ?? '' };
     }
+
+    describe('vida inicial', () => {
+      const campo = () => screen.queryByRole('spinbutton', { name: 'Vida inicial' }) as HTMLInputElement | null;
+      const escrever = async (t: { assentar: () => Promise<void> }, valor: string) => {
+        fireEvent.change(campo()!, { target: { value: valor } });
+        await t.assentar();
+      };
+      const confirmar = async (t: { assentar: () => Promise<void> }) => {
+        fireEvent.click(await screen.findByRole('button', { name: 'Trocar a vida' }));
+        await t.assentar();
+      };
+
+      it('servidor sem o campo não mostra', async () => {
+        await abrirPapeis();
+        expect(campo()).toBeNull();
+      });
+
+      it('avisa que as fichas são recalculadas e só então grava', async () => {
+        const t = await abrirPapeis({ ...PAPEIS, vidaInicial: 15 });
+        expect(campo()!.value).toBe('15');
+        await escrever(t, '20');
+        expect(await screen.findByText('A vida de todas as fichas deste jogo é recalculada.')).toBeTruthy();
+        expect(t.partes.salvar).not.toHaveBeenCalled();
+        await confirmar(t);
+        expect(t.partes.salvar).toHaveBeenCalledExactlyOnceWith(7, { vidaInicial: 20 });
+      });
+
+      it('recusa 1000 e não grava o campo vazio, que volta ao anterior', async () => {
+        const t = await abrirPapeis({ ...PAPEIS, vidaInicial: 15 });
+        await escrever(t, '1000');
+        expect(t.texto()).toContain('Escolha um número de 0 a 999.');
+        await escrever(t, '');
+        expect(campo()!.value).toBe('15');
+        expect(t.partes.salvar).not.toHaveBeenCalled();
+      });
+
+      it('volta ao anterior se o servidor falhar ou se o Mestre desistir', async () => {
+        const salvar = vi.fn(() => throwError(() => ({ error: { message: 'A vida inicial vai de 0 a 999.' } })));
+        const t = await abrirPapeis({ ...PAPEIS, vidaInicial: 15 }, salvar as never);
+        await escrever(t, '20');
+        await confirmar(t);
+        expect(campo()!.value).toBe('15');
+        expect(t.toast.error).toHaveBeenCalledWith('A vida inicial vai de 0 a 999.');
+        await escrever(t, '30');
+        fireEvent.click(await screen.findByRole('button', { name: 'Manter como está' }));
+        await t.assentar();
+        expect(campo()!.value).toBe('15');
+        expect(salvar).toHaveBeenCalledTimes(1);
+      });
+    });
 
     it('os três vêm preenchidos com o atributo em vigor', async () => {
       const { seletor, texto } = await abrirPapeis();

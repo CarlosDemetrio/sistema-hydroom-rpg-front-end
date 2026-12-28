@@ -5,6 +5,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
+  ameacaDasEtapas,
   ameacaTotal,
   aptidaoTotal,
   atributoTotal,
@@ -46,6 +47,7 @@ const calculos: Record<string, (e: any) => number | null> = {
   membro: (e) => vidaDoMembro(e.vidaTotal, e.porcentagem, e.bonus),
   essencia: essenciaTotal,
   ameaca: ameacaTotal,
+  ameacaEtapas: ameacaDasEtapas,
   atributo: atributoTotal,
   aptidao: aptidaoTotal,
   bonusTotal: bonusTotal,

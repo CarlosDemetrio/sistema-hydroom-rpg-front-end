@@ -17,6 +17,8 @@ import {
   saldoDePontos,
   SnapshotFicha,
   valorDaFormula,
+  ameacaDasEtapas,
+  vidaTotal as vidaComInicial,
 } from './calculo-ficha';
 
 const VIG = 1;
@@ -346,5 +348,18 @@ describe('ajuste do Mestre', () => {
     expect(cortada(-20, -20).essencia!.total).toBe(0);
     expect(cortada(-14, -11).vida.vidaTotal).toBe(1);
     expect(cortada(-14, -11).essencia!.total).toBe(1);
+  });
+});
+
+describe('vida inicial e ameaça das etapas', () => {
+  const parcelas = { vig: -8, nivel: 1, vt: 0, itens: 0, renascimentos: 0, outros: 0 };
+
+  it('a vida inicial entra na soma antes do corte em zero; sem o campo, a conta antiga', () => {
+    expect(vidaComInicial({ ...parcelas, inicial: 15 })).toBe(8);
+    expect(vidaComInicial(parcelas)).toBe(0);
+  });
+
+  it('cada renascimento e cada ascensão somam o valor do jogo', () => {
+    expect(ameacaDasEtapas({ renascimentos: 5, ascensoes: 4, porRenascimento: 5, porAscensao: 2 })).toBe(33);
   });
 });

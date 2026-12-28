@@ -147,8 +147,12 @@ export function vidaTotal(p: {
   renascimentos: number;
   outros: number;
   ajuste?: number | null;
+  inicial?: number | null;
 }): number {
-  return Math.max(0, p.vig + p.nivel + p.vt + p.itens + p.renascimentos + p.outros + (p.ajuste ?? 0));
+  return Math.max(
+    0,
+    p.vig + p.nivel + p.vt + p.itens + p.renascimentos + p.outros + (p.ajuste ?? 0) + (p.inicial ?? 0),
+  );
 }
 
 /** A porcentagem entra como inteiro: 100 * 0.29 em ponto flutuante daria 28. */
@@ -178,6 +182,15 @@ export function essenciaTotal(p: {
       p.outros +
       (p.ajuste ?? 0),
   );
+}
+
+export function ameacaDasEtapas(p: {
+  renascimentos: number;
+  ascensoes: number;
+  porRenascimento: number;
+  porAscensao: number;
+}): number {
+  return p.renascimentos * p.porRenascimento + p.ascensoes * p.porAscensao;
 }
 
 export function ameacaTotal(p: {

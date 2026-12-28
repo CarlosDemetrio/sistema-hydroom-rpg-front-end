@@ -1150,15 +1150,21 @@ export class NpcsComponent implements OnInit {
     return `Valores de ${v.nome} no nível ${v.nivel}${etapa}. Você pode mudar.`;
   });
 
-  /** Ameaça é o nível mais renascimentos e ascensões; a vida soma a isso o atributo dela, com a raça */
+  /**
+   * A vida é a inicial, o nível, um por etapa e o atributo dela, com a raça. A ameaça vem do servidor;
+   * sem ela (servidor antigo), é o nível mais um por etapa.
+   */
   protected resumoDoNpc = computed(() => {
     const v = this.valoresDaTabela();
     if (!v) return null;
     this.valores();
     const { renascimentos, ascensoes } = this.etapaEscolhida();
-    const ameaca = this.nivelEscolhido() + renascimentos + ascensoes;
+    const comEtapas = this.nivelEscolhido() + renascimentos + ascensoes;
+    const ameaca = v.resposta.ameaca ?? comEtapas;
     const atributo = this.atributos().find((a) => a.id === v.resposta.atributoVidaId);
-    const vida = atributo ? ameaca + this.valorDe(atributo) + (this.bonusDaRaca().get(atributo.id) ?? 0) : null;
+    const vida = atributo
+      ? comEtapas + (v.resposta.vidaInicial ?? 0) + this.valorDe(atributo) + (this.bonusDaRaca().get(atributo.id) ?? 0)
+      : null;
     return [
       vida !== null && `Vida ${menos(vida)}`,
       this.partes.ligada('AMEACA', this.currentGameId()) && `Ameaça ${ameaca}`,

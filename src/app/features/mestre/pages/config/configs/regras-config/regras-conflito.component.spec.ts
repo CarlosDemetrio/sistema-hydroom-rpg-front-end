@@ -99,4 +99,41 @@ describe('RegrasConflitoComponent', () => {
     expect(api.salvarRegras).toHaveBeenCalledWith(7, PADRAO_DA_LUTA);
     expect(t.texto()).toContain('Escolha de 1 a 5 defesas.');
   });
+
+  const limitar = () => screen.queryByRole('switch', { name: 'Limitar a diferença entre ataque e defesa' });
+
+  it('desligar o limite manda 0 e religar manda o último número', async () => {
+    const t = await montar();
+    expect((screen.getByRole('spinbutton', { name: 'Diferença máxima' }) as HTMLInputElement).value).toBe('10');
+    fireEvent.click(limitar()!);
+    await t.assentar();
+    expect(screen.queryByRole('spinbutton', { name: 'Diferença máxima' })).toBeNull();
+    await t.clicar('Salvar');
+    expect(api.salvarRegras).toHaveBeenLastCalledWith(7, { ...PADRAO_DA_LUTA, limiteDiferenca: 0 });
+    fireEvent.click(limitar()!);
+    await t.assentar();
+    await t.clicar('Salvar');
+    expect(api.salvarRegras).toHaveBeenLastCalledWith(7, { ...PADRAO_DA_LUTA, limiteDiferenca: 10 });
+  });
+
+  it('gravado desligado, ligar manda 10', async () => {
+    api.regras.mockReturnValue(of({ config: { ...PADRAO_DA_LUTA, limiteDiferenca: 0 }, faltando: [] }));
+    const t = await montar();
+    fireEvent.click(limitar()!);
+    await t.assentar();
+    await t.clicar('Salvar');
+    expect(api.salvarRegras).toHaveBeenCalledWith(7, { ...PADRAO_DA_LUTA, limiteDiferenca: 10 });
+  });
+
+  it('servidor sem o limite não mostra o interruptor, nem depois de voltar ao padrão', async () => {
+    const antigo = { ...PADRAO_DA_LUTA };
+    delete antigo.limiteDiferenca;
+    api.regras.mockReturnValue(of({ config: antigo, faltando: [] }));
+    const t = await montar();
+    expect(limitar()).toBeNull();
+    await t.clicar('Voltar ao padrão');
+    expect(limitar()).toBeNull();
+    await t.clicar('Salvar');
+    expect(api.salvarRegras).toHaveBeenCalledWith(7, antigo);
+  });
 });

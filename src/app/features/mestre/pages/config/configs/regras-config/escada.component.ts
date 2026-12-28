@@ -23,7 +23,8 @@ import { ExigirRenascimentoComponent } from './exigir-renascimento.component';
 type Lista = 'renascimento' | 'ascensao';
 type Parcial = Partial<Escada>;
 type CampoNumerico = 'gloriaPorCiclo' | 'gloriaParaAscender'
-  | 'renascerDadoBase' | 'renascerPontosVantagem' | 'renascerPontosOutros' | 'renascerXpAMais';
+  | 'renascerDadoBase' | 'renascerPontosVantagem' | 'renascerPontosOutros' | 'renascerXpAMais'
+  | 'ameacaPorRenascimento' | 'ameacaPorAscensao' | 'npcAtributosPorRenascimento' | 'npcBonusPorRenascimento';
 
 const AO_RENASCER = [
   { campo: 'renascerDadoBase', padrao: 6, maximo: 100, rotulo: 'Dado da base', zero: 'Não ganha.', ajuda: 'Faces do dado rolado na mesa para cada atributo; o resultado soma na base.' },
@@ -31,7 +32,13 @@ const AO_RENASCER = [
   { campo: 'renascerPontosOutros', padrao: 20, maximo: 999, rotulo: 'Pontos para Outros', zero: 'Não ganha.', ajuda: 'O Mestre distribui entre atributos e bônus.' },
   { campo: 'renascerXpAMais', padrao: 0, maximo: 999, rotulo: 'XP a mais por renascimento (%)', zero: 'Desligado: a XP é a da tabela.',
     ajuda: 'Cada renascimento soma este tanto ao XP de cada nível: com 10, cinco renascimentos pedem 50% a mais. Ascensão não soma, e ninguém perde nível.' },
+  { campo: 'ameacaPorRenascimento', padrao: 5, maximo: 99, rotulo: 'Ameaça por renascimento', zero: 'Não soma.', ajuda: 'Soma na ameaça do personagem.' },
+  { campo: 'npcAtributosPorRenascimento', padrao: 25, maximo: 999, rotulo: 'Atributos do NPC por renascimento', zero: 'Não ganha.', ajuda: 'Na tabela de NPC. A dificuldade não multiplica esta parte.' },
+  { campo: 'npcBonusPorRenascimento', padrao: 20, maximo: 999, rotulo: 'Bônus do NPC por renascimento', zero: 'Não ganha.', ajuda: 'Metade no ataque e metade na melhor defesa.' },
 ] as const;
+
+/** Fica fora de "Ao renascer", sob as ascensões */
+const AMEACA_DA_ASCENSAO = { campo: 'ameacaPorAscensao', padrao: 2, maximo: 99 } as const;
 
 const ESPERA = 600;
 const MAX_ETAPAS = 20;
@@ -211,6 +218,17 @@ const paraPedido = ({ padrao: _, renascimento, ascensao, ...campos }: Parcial): 
             <p-button [label]="t.tirar" severity="secondary" [text]="true" (onClick)="tirarUltima(lista)" />
           }
         </div>
+        @if (lista === 'ascensao' && etapas.length && escada()!.ameacaPorAscensao !== undefined) {
+          <div class="flex align-items-center gap-2">
+            <label for="escada-ameacaPorAscensao" class="flex-1 min-w-0">Ameaça por ascensão</label>
+            <p-inputnumber #ameaca (onBlur)="aoSair(ameaca, $event.target, 'ameacaPorAscensao')"
+              inputId="escada-ameacaPorAscensao" styleClass="numero" [showButtons]="true" buttonLayout="horizontal"
+              incrementButtonIcon="pi pi-plus" decrementButtonIcon="pi pi-minus" [min]="0" [max]="99"
+              [useGrouping]="false" inputmode="numeric" [ngModel]="escada()!.ameacaPorAscensao ?? 2"
+              (ngModelChange)="numero('ameacaPorAscensao', $event)"
+              (onInput)="numero('ameacaPorAscensao', $event.value)" />
+          </div>
+        }
       </section>
     </ng-template>
 
@@ -328,7 +346,7 @@ export class EscadaComponent implements OnDestroy {
   }
 
   protected numero(campo: CampoNumerico, valor: unknown): void {
-    const n = this.inteiro(valor, AO_RENASCER.find((o) => o.campo === campo)?.maximo ?? 999);
+    const n = this.inteiro(valor, [...AO_RENASCER, AMEACA_DA_ASCENSAO].find((o) => o.campo === campo)?.maximo ?? 999);
     if (n !== null && this.escada()![campo] !== n) this.mudar({ [campo]: n });
   }
 
@@ -356,9 +374,11 @@ export class EscadaComponent implements OnDestroy {
   }
 
   protected pedirPadrao(): void {
+    const regras = this.escada()!.ameacaPorRenascimento === undefined
+      ? 'de prospecção e Glória' : 'de prospecção, Glória, ameaça e NPC';
     this.confirmacao.confirm({
       header: 'Voltar ao padrão',
-      message: 'As etapas voltam a d4, d6, d8, d10 e d12, e as regras de prospecção e Glória, ao padrão.',
+      message: `As etapas voltam a d4, d6, d8, d10 e d12, e as regras ${regras}, ao padrão.`,
       acceptButtonProps: { label: 'Voltar ao padrão' },
       rejectButtonProps: { label: 'Cancelar', severity: 'secondary', outlined: true },
       accept: () => {

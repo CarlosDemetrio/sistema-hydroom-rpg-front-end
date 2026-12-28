@@ -52,6 +52,9 @@ describe('frases do relato', () => {
     expect(dados(lance('PERDE_MAGIA', { d20Ataque: 10, ataque: 14, defesa: 15, alvo: -1 })))
       .toBe('d20 10 + 4 = 14, precisava de 15');
     expect(dados(lance('SOLTA_MAGIA'))).toBe('');
+    expect(dados(lance('DEFENDEU', { limitada: true })))
+      .toBe('d20 14 + 7 = 21 contra d20 9 + 3 = 12 · diferença limitada');
+    expect(dados(lance('ACERTOU', { limitada: false }))).toBe('d20 14 + 7 = 21 contra d20 9 + 3 = 12');
     expect(dados(lance('COMECA_MAGIA', { alvo: -1 }))).toBe('');
   });
 });

@@ -56,6 +56,9 @@ export interface ValoresNpc {
   atributos: { atributoConfigId: number; valor: number }[];
   gloria: { bonusConfigId: number; valor: number }[];
   pontos?: PontosDaFicha | null;
+  /** Servidor antigo não manda os dois */
+  vidaInicial?: number;
+  ameaca?: number;
 }
 
 export function nomeDaEtapa(renascimentos: number, ascensoes: number): string {

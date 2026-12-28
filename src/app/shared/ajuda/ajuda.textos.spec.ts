@@ -78,6 +78,7 @@ const CHAVES_DO_AJUDA_MD = [
   'config.regras.modoCusto',
   'config.regras.renascidoCumpreNivelDoItem',
   'config.regras.tela',
+  'config.regras.vidaInicial',
   'config.sigla',
   'config.tipoAptidao.tela',
   'config.tipoItem.duasMaos',

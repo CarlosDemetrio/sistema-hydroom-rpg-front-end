@@ -355,3 +355,46 @@ describe('EscadaComponent: XP a mais por renascimento', () => {
     expect(t.texto()).not.toContain('XP a mais por renascimento');
   });
 });
+
+describe('EscadaComponent, ameaça e NPC', () => {
+  beforeAll(prepararAjuda);
+  afterEach(() => {
+    vi.useRealTimers();
+    TestBed.resetTestingModule();
+  });
+
+  const NOVOS = {
+    renascerDadoBase: null, renascerPontosVantagem: null, renascerPontosOutros: null,
+    ameacaPorRenascimento: null, ameacaPorAscensao: null,
+    npcAtributosPorRenascimento: null, npcBonusPorRenascimento: null,
+  };
+  const ROTULOS = [
+    'Ameaça por renascimento', 'Atributos do NPC por renascimento',
+    'Bônus do NPC por renascimento', 'Ameaça por ascensão',
+  ];
+  const campo = (nome: string) => screen.queryByRole('spinbutton', { name: nome }) as HTMLInputElement | null;
+
+  it('mostra os quatro já com o padrão', async () => {
+    await montarEscada(escada(NOVOS));
+    expect(ROTULOS.map((r) => campo(r)?.value)).toEqual(['5', '25', '20', '2']);
+  });
+
+  it('servidor antigo não mostra nenhum', async () => {
+    await montarEscada(escada({ renascerDadoBase: 6 }));
+    expect(ROTULOS.map(campo)).toEqual([null, null, null, null]);
+  });
+
+  it('sem ascensão, some a ameaça por ascensão', async () => {
+    await montarEscada(escada({ ...NOVOS, ascensao: [] }));
+    expect(campo('Ameaça por ascensão')).toBeNull();
+    expect(campo('Ameaça por renascimento')).not.toBeNull();
+  });
+
+  it('grava o número e não passa de 99 na ameaça por ascensão', async () => {
+    const t = await montarEscada(escada(NOVOS));
+    await t.mudar(() => t.c.numero('ameacaPorAscensao', 100));
+    t.http.expectNone(URL);
+    await t.mudar(() => t.c.numero('ameacaPorAscensao', 3));
+    expect(t.enviado().request.body).toEqual({ ameacaPorAscensao: 3 });
+  });
+});

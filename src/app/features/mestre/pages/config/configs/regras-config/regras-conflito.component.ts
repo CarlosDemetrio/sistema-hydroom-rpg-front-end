@@ -21,6 +21,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 export const PADRAO_DA_LUTA: ConfigConflito = {
   iniciativa: 'INI', ataqueFisico: 'BBA', ataqueMagico: 'BBM', defesas: ['BLO', 'REF'], reducaoFisica: 'VIG',
   reducaoMagica: 'SAB', superSucesso: true, erroFatal: true, rodadas: 100, preparoMagia: 1, dadoMagia: 10,
+  limiteDiferenca: 10,
 };
 
 /** "Não usar" nas listas: o select do PrimeNG não distingue nulo de sem escolha */
@@ -83,6 +84,25 @@ const CAMPOS: { chave: CampoUnico; nome: string; opcional: boolean; comAtributo:
                 <label [for]="'luta-' + o.campo" class="flex-1 cursor-pointer">{{ o.nome }}</label>
                 <p-toggleswitch [inputId]="'luta-' + o.campo" [ngModel]="c[o.campo]"
                   (ngModelChange)="mudar(o.campo === 'superSucesso' ? { superSucesso: $event } : { erroFatal: $event })" />
+              </div>
+            }
+            @if (c.limiteDiferenca !== undefined) {
+              <div class="flex flex-column gap-2">
+                <div class="flex align-items-center gap-3" style="min-height: 44px">
+                  <label for="luta-limitar" class="flex-1 cursor-pointer">Limitar a diferença entre ataque e defesa</label>
+                  <p-toggleswitch inputId="luta-limitar" [ngModel]="c.limiteDiferenca > 0" (ngModelChange)="limitar($event)" />
+                </div>
+                @if (c.limiteDiferenca > 0) {
+                  <div class="flex align-items-center gap-2">
+                    <label for="luta-limiteDiferenca" class="flex-1 min-w-0">Diferença máxima</label>
+                    <p-inputnumber inputId="luta-limiteDiferenca" [showButtons]="true" buttonLayout="horizontal"
+                      incrementButtonIcon="pi pi-plus" decrementButtonIcon="pi pi-minus" [min]="1" [max]="100"
+                      [useGrouping]="false" inputmode="numeric" inputStyleClass="w-4rem text-center"
+                      [ngModel]="c.limiteDiferenca" (onInput)="numero('limiteDiferenca', $event.value)"
+                      (ngModelChange)="numero('limiteDiferenca', $event)" />
+                  </div>
+                  <small class="text-color-secondary">Passou disso, vale isso. O dado soma depois.</small>
+                }
               </div>
             }
             @for (n of numeros; track n.campo) {
@@ -189,8 +209,20 @@ export class RegrasConflitoComponent {
     this.mudar({ [campo]: sigla === NAO_USAR ? null : sigla });
   }
 
-  protected numero(campo: 'rodadas' | 'preparoMagia', valor: unknown): void {
-    if (typeof valor === 'number') this.mudar({ [campo]: valor });
+  /** O número que volta quando o limite é religado */
+  private ultimoLimite = PADRAO_DA_LUTA.limiteDiferenca!;
+
+  protected limitar(ligar: boolean): void {
+    const atual = this.rascunho()?.limiteDiferenca;
+    if (atual) this.ultimoLimite = atual;
+    this.mudar({ limiteDiferenca: ligar ? this.ultimoLimite : 0 });
+  }
+
+  protected numero(campo: 'rodadas' | 'preparoMagia' | 'limiteDiferenca', valor: unknown): void {
+    // O limite só vai a 0 pelo interruptor
+    if (typeof valor === 'number' && (campo !== 'limiteDiferenca' || (valor >= 1 && valor <= 100))) {
+      this.mudar({ [campo]: valor });
+    }
   }
 
   protected mudar(parte: Partial<ConfigConflito>): void {
@@ -201,7 +233,10 @@ export class RegrasConflitoComponent {
   }
 
   protected voltarAoPadrao(): void {
-    this.mudar(structuredClone(PADRAO_DA_LUTA));
+    const padrao = structuredClone(PADRAO_DA_LUTA);
+    // Servidor antigo não conhece o limite: não nasce um interruptor do nada
+    if (this.rascunho()?.limiteDiferenca === undefined) delete padrao.limiteDiferenca;
+    this.mudar(padrao);
   }
 
   protected salvar(): void {

@@ -59,7 +59,9 @@ function soma(d20: number, total: number): string {
 export function dados(l: Lance): string {
   if (l.desfecho === 'PERDE_MAGIA') return `${soma(l.d20Ataque, l.ataque)}, precisava de ${l.defesa}`;
   if (l.desfecho.endsWith('_MAGIA')) return '';
-  return `${soma(l.d20Ataque, l.ataque)} contra ${soma(l.d20Defesa, l.defesa)}`;
+  const conta = `${soma(l.d20Ataque, l.ataque)} contra ${soma(l.d20Defesa, l.defesa)}`;
+  // Sem o aviso, um ataque muito maior que "defendeu" parece erro
+  return l.limitada ? `${conta} · diferença limitada` : conta;
 }
 
 /** Os dois lados de uma luta, para lutar de novo com os mesmos NPCs */

@@ -30,6 +30,11 @@ export interface Escada {
   renascerPontosOutros?: number | null;
   /** Por cento a mais de XP por renascimento; vazio ou zero não muda nada. Servidor antigo não manda */
   renascerXpAMais?: number | null;
+  /** Os quatro: servidor antigo não manda; nulo é o padrão (5, 2, 25 e 20) */
+  ameacaPorRenascimento?: number | null;
+  ameacaPorAscensao?: number | null;
+  npcAtributosPorRenascimento?: number | null;
+  npcBonusPorRenascimento?: number | null;
 }
 
 export interface EtapaPedida {
@@ -50,6 +55,10 @@ export interface MudancaEscada {
   renascerPontosVantagem?: number | null;
   renascerPontosOutros?: number | null;
   renascerXpAMais?: number | null;
+  ameacaPorRenascimento?: number | null;
+  ameacaPorAscensao?: number | null;
+  npcAtributosPorRenascimento?: number | null;
+  npcBonusPorRenascimento?: number | null;
   voltarAoPadrao?: boolean;
 }
 

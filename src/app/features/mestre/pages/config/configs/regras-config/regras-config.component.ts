@@ -35,6 +35,8 @@ type Lido = { r: RegrasDoJogo; atributos: AtributoConfig[] | null };
 const AFETA = 'AFETA';
 const EXCEDE = 'EXCEDE';
 const RECUPERA = 'RECUPERA';
+/** O que o servidor usa enquanto o Mestre não mexer */
+const VIDA_INICIAL = 15;
 
 /** "desligado", no gênero e número do nome de cada parte */
 const DESLIGADA: Record<Parte, string> = {
@@ -69,7 +71,7 @@ const PAPEIS = [
 
 type Papel = (typeof PAPEIS)[number];
 type Papeis = Record<Papel['chave'], number | null>;
-type Chave = Parte | typeof AFETA | typeof EXCEDE | typeof RECUPERA | 'CUSTO' | 'DADO' | 'ENTRADA' | 'PASSAM' | 'ENTREGA' | 'EVOLUCAO' | 'LIMITE' | 'RENASCIDO' | Papel['chave'];
+type Chave = Parte | typeof AFETA | typeof EXCEDE | typeof RECUPERA | 'CUSTO' | 'DADO' | 'ENTRADA' | 'PASSAM' | 'ENTREGA' | 'EVOLUCAO' | 'LIMITE' | 'RENASCIDO' | 'VIDA_INICIAL' | Papel['chave'];
 
 /** A mesma fórmula fixa nos dois modos, para comparar */
 const comQuatro = (modo: ModoCusto) =>
@@ -273,6 +275,21 @@ const comQuatro = (modo: ModoCusto) =>
           <section class="mb-4">
             <h2 class="text-2xl font-semibold m-0 mb-2">Cálculos da ficha</h2>
             <div class="flex flex-column gap-3">
+              @if (vidaInicial() !== null) {
+                <div class="flex flex-column gap-2">
+                  <div class="flex align-items-center gap-1">
+                    <label for="vida-inicial" class="font-semibold">Vida inicial</label>
+                    <app-ajuda chave="config.regras.vidaInicial" />
+                  </div>
+                  <input pInputText id="vida-inicial" type="number" inputmode="numeric" min="0" max="999" step="1"
+                    class="w-8rem" style="min-height: 44px" [attr.aria-invalid]="vidaInvalida()"
+                    [value]="vidaInicial()" (change)="trocarVidaInicial($event)"
+                    [disabled]="gravando().has('VIDA_INICIAL') || !!perguntando()" />
+                  @if (vidaInvalida()) {
+                    <small class="p-error" role="alert">Escolha um número de 0 a 999.</small>
+                  }
+                </div>
+              }
               @for (papel of opcoesDePapel(); track papel.chave) {
                 <div class="flex flex-column gap-2">
                   <div class="flex align-items-center gap-1">
@@ -379,6 +396,9 @@ export class RegrasConfigComponent {
   protected readonly opcoesDePapel = computed(() =>
     PAPEIS.filter((p) => (p.chave !== 'atributoCargaId' || this.valores().PESO_CARGA !== false)
       && (p.chave !== 'atributoEssenciaId' || this.valores().ESSENCIA !== false)));
+  /** Nulo com servidor sem o campo: não aparece */
+  protected readonly vidaInicial = signal<number | null>(null);
+  protected readonly vidaInvalida = signal(false);
   /** Nulo com servidor sem os papéis: a seção não aparece */
   protected readonly papeis = signal<Papeis | null>(null);
   protected readonly atributos = signal<AtributoConfig[]>([]);
@@ -462,6 +482,7 @@ export class RegrasConfigComponent {
     this.entrega.set(r.entregaHabilidade ?? null);
     this.evolucao.set(r.evolucaoCompanheiro ?? null);
     this.limite.set(r.limiteCompanheiros ?? null);
+    this.vidaInicial.set(r.vidaInicial === undefined ? null : (r.vidaInicial ?? VIDA_INICIAL));
     this.carregando.set(false);
   }
 
@@ -635,6 +656,50 @@ export class RegrasConfigComponent {
         campo.value = String(antes ?? '');
         this.terminar('LIMITE');
         this.toast.error(e.error?.message ?? 'Não foi possível gravar. Confira a conexão.');
+      },
+    });
+  }
+
+  /** Recalcula as fichas: pergunta antes. Vazio volta o número; fora de 0 a 999 não sai da tela */
+  protected trocarVidaInicial(evento: Event): void {
+    const campo = evento.target as HTMLInputElement;
+    const antes = this.vidaInicial()!;
+    const voltar = () => (campo.value = String(antes));
+    if (campo.value === '' && !campo.validity.badInput) {
+      this.vidaInvalida.set(false);
+      voltar();
+      return;
+    }
+    const numero = Number(campo.value);
+    const invalido = campo.validity.badInput || !(Number.isInteger(numero) && numero >= 0 && numero <= 999);
+    this.vidaInvalida.set(invalido);
+    if (invalido || numero === antes || this.perguntando()) return;
+    this.perguntando.set('VIDA_INICIAL');
+    this.confirmacao.confirm({
+      header: 'Trocar a vida inicial?',
+      message: 'A vida de todas as fichas deste jogo é recalculada.',
+      acceptLabel: 'Trocar a vida',
+      rejectLabel: 'Manter como está',
+      rejectButtonProps: { severity: 'secondary', outlined: true },
+      closable: false,
+      closeOnEscape: false,
+      accept: () => {
+        this.perguntando.set(null);
+        this.vidaInicial.set(numero);
+        this.gravando.update((g) => new Set(g).add('VIDA_INICIAL'));
+        this.partes.salvar(this.jogoId, { vidaInicial: numero }).subscribe({
+          next: (r) => this.terminar('VIDA_INICIAL', r),
+          error: (e: { error?: { message?: string } }) => {
+            this.vidaInicial.set(antes);
+            voltar();
+            this.terminar('VIDA_INICIAL');
+            this.toast.error(e.error?.message ?? 'Não foi possível gravar. Confira a conexão.');
+          },
+        });
+      },
+      reject: () => {
+        this.perguntando.set(null);
+        voltar();
       },
     });
   }

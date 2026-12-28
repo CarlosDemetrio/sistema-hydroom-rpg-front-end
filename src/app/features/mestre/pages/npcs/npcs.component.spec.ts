@@ -1644,6 +1644,15 @@ describe('NpcsComponent: valores pela tabela (FE-179)', () => {
     expect(t.perguntar).not.toHaveBeenCalled();
   });
 
+  it('usa a ameaça e a vida inicial do servidor (nível 15, 5º renascimento e 4ª ascensão)', async () => {
+    const t = await abrir({ tabelaApi: { valores: vi.fn(() => of(resposta({ ameaca: 48, vidaInicial: 15 }))) } });
+
+    t.escolher(15, '5:4');
+
+    // 15 de vida inicial + 15 de nível + 9 etapas + Agilidade 16
+    expect(document.body.textContent).toContain('Vida 55 · Ameaça 48');
+  });
+
   it('no computador, Atributos e Glória nascem abertos e o título é só "Atributos"', async () => {
     const t = await abrir();
 
