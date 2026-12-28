@@ -3,6 +3,7 @@ import {
 } from '@angular/core';
 
 import { MesaDeDadosComponent } from '@shared/components/dado/mesa-de-dados.component';
+import { destaques } from './destaques';
 import { MesaStore } from './mesa.store';
 
 /** Quanto esperar o dado antes de mostrar o resultado sem ele */
@@ -27,7 +28,9 @@ export const BAIXAR_DESENHO = new InjectionToken<() => Promise<unknown>>('Baixar
   styles: `
     :host {
       position: fixed;
-      inset: auto 0 88px 0;
+      inset: auto 0 0 0;
+      /* acima das barras da tela e do rodapé de uma gaveta: o botão principal fica livre */
+      margin-bottom: max(88px, calc(var(--barra-abas-altura, 0px) + var(--barra-acoes-altura, 0px) + 8px));
       z-index: 10000;
       display: flex;
       justify-content: center;
@@ -39,6 +42,9 @@ export const BAIXAR_DESENHO = new InjectionToken<() => Promise<unknown>>('Baixar
       cursor: pointer;
       width: min(360px, calc(100vw - 16px));
     }
+
+    /* no computador a mesa de dados tem 400 px e cobriria o meio da tela: aqui, a altura do celular */
+    :host ::ng-deep app-mesa-de-dados .palco { height: 232px; }
 
     button { min-width: 44px; min-height: 44px; }
   `,
@@ -59,6 +65,9 @@ export const BAIXAR_DESENHO = new InjectionToken<() => Promise<unknown>>('Baixar
           <span #semDesenho></span>
         }
         <div class="text-3xl font-semibold">{{ store.pousou() ? jogada.total : '…' }}</div>
+        @if (destaque(); as texto) {
+          <div class="font-semibold" aria-hidden="true">{{ texto }}</div>
+        }
       </div>
     }
   `,
@@ -73,11 +82,17 @@ export class DadoDaMesaComponent {
     const j = this.store.atual();
     return j && !j.soTotal ? j.titulo : null;
   });
+  /** Só com o dado parado: antes, entregaria o que saiu */
+  protected readonly destaque = computed(() => {
+    const j = this.store.atual();
+    return j && !j.soTotal && this.store.pousou() ? destaques(j).join(' · ') : '';
+  });
   protected readonly anuncio = computed(() => {
     const j = this.store.atual();
     if (!j) return '';
     if (!this.store.pousou()) return `${j.quem} está rolando…`;
-    return `${j.quem} rolou ${this.titulo() ?? ''}: ${j.total}`;
+    const extra = this.destaque();
+    return `${j.quem} rolou ${this.titulo() ?? ''}: ${j.total}${extra ? `. ${extra}` : ''}`;
   });
 
   private readonly mesa = signal<MesaDeDadosComponent | undefined>(undefined);

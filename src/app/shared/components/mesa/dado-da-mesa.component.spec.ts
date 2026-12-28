@@ -128,6 +128,26 @@ describe('DadoDaMesaComponent', () => {
     expect(store.rolando().size).toBe(0);
   });
 
+  it('(FE-217C) "20 natural", "1 natural" e "Número da sorte!" só quando o dado para, como na linha', async () => {
+    await abrir();
+    await entrarNaMesa();
+    const com = (id: string, valor: number, extra: object = {}) =>
+      ({ ...jogada(id), dados: [{ faces: 20, valor }], ...extra }) as Jogada;
+    await chega(com('a', 20, { sorte: true }));
+    expect(tela()).not.toMatch(/natural|sorte/);
+    MesaFalsaComponent.pousar();
+    await passar();
+    expect(cartao()!.textContent).toContain('20 natural · Número da sorte!');
+    expect(anuncio()).toBe('Bia rolou Furtividade: 23. 20 natural · Número da sorte!');
+
+    cartao()!.click();
+    await passar();
+    await chega(com('b', 1, { tipo: 'LIVRE' }));
+    MesaFalsaComponent.pousar();
+    await passar();
+    expect(cartao()!.textContent).not.toContain('natural');
+  });
+
   it('sem o desenho responder, o total sai em 4 s; depois a peça some e vem a próxima', async () => {
     await abrir();
     await entrarNaMesa();

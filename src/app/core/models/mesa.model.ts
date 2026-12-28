@@ -75,6 +75,8 @@ export interface PessoaDaMesa {
 }
 
 export interface Chamada {
+  /** O servidor mais antigo não manda */
+  situacao?: 'ESPERANDO' | 'AGORA_NAO';
   id: string;
   fichaId: number;
   titulo: string;

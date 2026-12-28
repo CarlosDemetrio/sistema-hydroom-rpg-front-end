@@ -18,6 +18,7 @@ import {
 } from '@angular/core';
 import { ProgressaoHabilidades } from '@core/models/ficha-habilidade.model';
 import { FichaHabilidadeService } from '@core/services/api/ficha-habilidade.service';
+import { MesaNaFichaComponent } from './components/mesa-na-ficha/mesa-na-ficha.component';
 import { MinhaInfluenciaComponent } from './components/minha-influencia.component';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -164,6 +165,7 @@ const SECOES_DO_DIARIO = [
     FichaHeaderComponent,
     FichaResumoTabComponent,
     MinhaInfluenciaComponent,
+    MesaNaFichaComponent,
     FichaSessaoTabComponent,
     FichaVantagensTabComponent,
     NpcVisibilidadeComponent,
@@ -213,6 +215,12 @@ const SECOES_DO_DIARIO = [
       <div class="px-3">
         <app-aviso-mudou-fora [visivel]="deFora.pendente()" (atualizar)="deFora.atualizar()" />
       </div>
+      @if (comMesa() || mesaEmUso()) {
+        @defer (on immediate) {
+          <app-mesa-na-ficha [jogoId]="ficha()!.jogoId" [fichaId]="ficha()!.id" [resumo]="resumo()!"
+            (emUso)="mesaEmUso.set($event)" />
+        }
+      }
       <app-ficha-header
         [ficha]="ficha()!"
         [resumo]="resumoDoCabecalho()!"
@@ -1136,6 +1144,14 @@ export class FichaDetailComponent implements OnInit {
     // sessão caída não é troca de papel: a tela (e o texto aberto) fica como estava até o login
     computation: (novo, anterior) => (this.authService.currentUser() ? novo : (anterior?.value ?? novo)),
   });
+  /** Do jogador, com a própria ficha em jogo: o Mestre usa o Painel */
+  protected readonly comMesa = computed(() => {
+    const f = this.ficha();
+    return !!f && !this.isMestre() && !this.somenteResumo() && f.status === 'ATIVA'
+      && f.jogadorId === this.userIdNumber() && this.partes.mesaAberta(f.jogoId);
+  });
+  /** A tela da mesa ou a janela de rolar aberta: fica até fechar, mesmo com a mesa encerrada */
+  protected readonly mesaEmUso = linkedSignal({ source: () => this.ficha()?.id, computation: () => false });
   /** Do NPC o Jogador tem só o nome e as imagens: nada mais se pede */
   protected travada = computed(() => {
     const f = this.ficha();

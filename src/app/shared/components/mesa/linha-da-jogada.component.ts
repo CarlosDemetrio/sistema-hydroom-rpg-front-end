@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 
 import type { Jogada, JogadaAVista } from '@core/models/mesa.model';
+import { destaques } from './destaques';
 import { MesaStore } from './mesa.store';
 
 /** Uma jogada: quem, o teste, a conta e o total */
@@ -74,11 +75,7 @@ export class LinhaDaJogadaComponent {
       .filter((n) => n !== 0)
       .map((n) => (n > 0 ? ` + ${n}` : ` − ${-n}`))
       .join('');
-    const primeiro = j.dados[0];
-    const natural = j.tipo !== 'LIVRE' && primeiro?.faces === 20 && (primeiro.valor === 20 || primeiro.valor === 1)
-      ? `${primeiro.valor} natural`
-      : null;
-    return [dados + somas, natural, j.sorte ? 'Número da sorte!' : null, j.fisico ? 'dado físico' : null]
+    return [dados + somas, ...destaques(j), j.fisico ? 'dado físico' : null]
       .filter(Boolean)
       .join(' · ');
   });
