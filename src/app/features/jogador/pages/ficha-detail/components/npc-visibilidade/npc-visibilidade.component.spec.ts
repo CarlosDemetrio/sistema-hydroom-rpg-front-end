@@ -239,7 +239,7 @@ describe('NpcVisibilidadeComponent', () => {
         const { fixture } = await renderComponent({ visivelGlobalmente: global });
 
         expect(fixture.nativeElement.querySelector('p-multiselect')).not.toBeNull();
-        expect(screen.getByText('Quem pode ver os números')).toBeTruthy();
+        expect(screen.getByText('Quem vê o nome e as imagens')).toBeTruthy();
         expect(screen.getByText('Aparece na lista de todos os jogadores')).toBeTruthy();
         expect(screen.queryByText(/podem ver os stats/i)).toBeNull();
       });
