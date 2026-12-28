@@ -22,7 +22,10 @@ interface Lance { dados: DadoRolado[]; direto: boolean }
   selector: 'app-mesa-de-dados',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { '(document:visibilitychange)': 'aoEsconder()' },
+  host: {
+    '(document:visibilitychange)': 'aoEsconder()',
+    '[style.height]': "lugar === 'centro' ? '100%' : null",
+  },
   styles: `
     :host { display: block; }
     .palco { position: relative; height: 232px; cursor: pointer; }
@@ -31,11 +34,11 @@ interface Lance { dados: DadoRolado[]; direto: boolean }
     .palco.linha { height: 100%; }
     :host ::ng-deep canvas { display: block; position: absolute !important; inset: 0; }
   `,
-  template: `<div #palco class="palco overflow-hidden" [class]="lugar === 'linha' ? 'linha' : 'surface-card border-1 surface-border border-round'" aria-hidden="true"></div>`,
+  template: `<div #palco class="palco overflow-hidden" [class]="lugar === 'mesa' ? 'surface-card border-1 surface-border border-round' : 'linha'" aria-hidden="true"></div>`,
 })
 export class MesaDeDadosComponent implements OnInit, OnDestroy {
-  /** 'linha': dado menor, que para no canto esquerdo da linha de 72 px */
-  @Input() lugar: 'mesa' | 'linha' = 'mesa';
+  /** 'linha': dado menor, que para no canto esquerdo da linha de 72 px. 'centro': sem moldura, na altura de quem a contém */
+  @Input() lugar: 'mesa' | 'linha' | 'centro' = 'mesa';
   private readonly tema = inject(ThemeService);
   private readonly zona = inject(NgZone);
   private readonly aparencia = inject(AparenciaDoDado);
@@ -46,6 +49,7 @@ export class MesaDeDadosComponent implements OnInit, OnDestroy {
   private lance?: Lance;
   private acabar: (() => void) | null = null;
   private naMesa?: DadoRolado[];
+  private desenhando: Promise<unknown> = Promise.resolve();
   private emPrevia = false;
   private antesDaPrevia?: DadoRolado[];
   private tamanho = '';
@@ -63,6 +67,24 @@ export class MesaDeDadosComponent implements OnInit, OnDestroy {
 
   get rolando(): boolean {
     return this.acabar !== null;
+  }
+
+  /** Há dado desenhado: falso sem 3D */
+  get temDado(): boolean {
+    return this.naMesa !== undefined;
+  }
+
+  /** Espera o desenho em curso, que pode chegar depois de a rolagem ser pulada */
+  desenhado(): Promise<boolean> {
+    return this.desenhando.then(() => this.temDado);
+  }
+
+  /** Tira o dado e solta o 3D; a próxima rolagem abre de novo */
+  limpar(): void {
+    this.pular();
+    this.naMesa = undefined;
+    this.lance = undefined;
+    this.mesa?.fecha();
   }
 
   ngOnInit(): void {
@@ -91,13 +113,13 @@ export class MesaDeDadosComponent implements OnInit, OnDestroy {
         resolver();
       };
       this.acabar = acabar;
-      void this.zona.runOutsideAngular(() => this.desenhar(lance))
+      this.desenhando = this.zona.runOutsideAngular(() => this.desenhar(lance))
         .then((desenhou) => {
           if (desenhou && !lance.direto) navigator.vibrate?.(12);
         })
         // sem desenho, o resultado aparece direto
-        .catch(() => undefined)
-        .finally(acabar);
+        .catch(() => undefined);
+      void this.desenhando.finally(acabar);
     });
   }
 

@@ -1,12 +1,13 @@
 /** A mesa online no Painel do Mestre: o template de verdade, com a lista e os menus. */
 import { Component, EventEmitter, Input, Output, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { ConfirmationService } from 'primeng/api';
 import { of, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Ficha } from '@core/models';
-import type { Dano, EstadoDaMesa, JogadaAVista, Pedido } from '@core/models/mesa.model';
+import type { Dano, EstadoDaMesa, JogadaAVista, Pedido, PessoaDaMesa } from '@core/models/mesa.model';
 import { MesaApiService } from '@core/services/api/mesa-api.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
@@ -18,7 +19,7 @@ import { JanelaDaCarteiraComponent } from '@features/jogador/pages/ficha-detail/
 import { DadoDaMesaComponent } from '@shared/components/mesa/dado-da-mesa.component';
 import { LinhaDaJogadaComponent } from '@shared/components/mesa/linha-da-jogada.component';
 import { MesaStore } from '@shared/components/mesa/mesa.store';
-import { PessoasDaMesaComponent } from '@shared/components/mesa/pessoas-da-mesa.component';
+import { MesaDesenhadaComponent } from '@shared/components/mesa/mesa-desenhada.component';
 import { RolarNaMesaComponent } from '@shared/components/mesa/rolar-na-mesa.component';
 import { ChamarNaMesaComponent } from './chamar-na-mesa.component';
 import { DanoDaMesaComponent } from './dano-da-mesa.component';
@@ -65,12 +66,13 @@ class ChamarFalso {
 }
 @Component({
   selector: 'app-dano-da-mesa',
-  template: 'dano em {{ nomes() }} da jogada {{ jogada?.id ?? "nenhuma" }} <button type="button" (click)="danoGravado.emit(2)">gravar</button>',
+  template: 'dano em {{ nomes() }} da jogada {{ jogada?.id ?? "nenhuma" }} alvo {{ alvo ?? "nenhum" }} <button type="button" (click)="danoGravado.emit(2)">gravar</button>',
 })
 class DanoFalso {
   @Input() jogoId = 0;
   @Input() alvos: { id: number; nome: string }[] = [];
   @Input() jogada: { id: string } | null = null;
+  @Input() alvo: number | null = null;
   @Output() danoGravado = new EventEmitter<number>();
   @Output() fechar = new EventEmitter<void>();
   nomes = () => this.alvos.map((a) => a.nome).join(',');
@@ -85,10 +87,20 @@ class DanoFeitoFalso {
   @Output() danoGravado = new EventEmitter<number>();
 }
 @Component({ selector: 'app-dado-da-mesa', template: '' })
-class DadoFalso {}
-@Component({ selector: 'app-pessoas-da-mesa', template: '' })
-class PessoasFalsas {
-  @Input() pessoas: unknown[] = [];
+class DadoFalso {
+  @Input() lugar = 'solto';
+  @Input() coberta = false;
+}
+@Component({
+  selector: 'app-mesa-desenhada',
+  template: '<ng-content />@for (p of pessoas; track p.nome) {'
+    + '<button type="button" (click)="tocar.emit({ evento: $event, pessoa: p })">{{ p.nome }}</button> }',
+})
+class MesaFalsa {
+  @Input() pessoas: PessoaDaMesa[] = [];
+  @Input() esperando: ReadonlySet<number> = new Set();
+  @Input() tocavel = false;
+  @Output() tocar = new EventEmitter<{ evento: Event; pessoa: PessoaDaMesa }>();
 }
 @Component({ selector: 'app-ajuda', template: '' })
 class AjudaFalsa {
@@ -159,6 +171,7 @@ describe('MesaNoPainelComponent', () => {
     confirmar = vi.spyOn(confirmacao, 'confirm') as unknown as ReturnType<typeof vi.fn>;
     TestBed.configureTestingModule({
       providers: [
+        provideRouter([]),
         { provide: MesaApiService, useValue: api },
         { provide: PainelLeituraService, useValue: { getFichaResumo: resumos } },
         { provide: PartesJogoService, useValue: { mesaMudou } },
@@ -171,12 +184,12 @@ describe('MesaNoPainelComponent', () => {
     TestBed.overrideComponent(MesaNoPainelComponent, {
       remove: {
         imports: [
-          JanelaDaCarteiraComponent, RolarNaMesaComponent, DadoDaMesaComponent, PessoasDaMesaComponent, AjudaComponent,
+          JanelaDaCarteiraComponent, RolarNaMesaComponent, DadoDaMesaComponent, MesaDesenhadaComponent, AjudaComponent,
           ChamarNaMesaComponent, DanoDaMesaComponent, DanoFeitoComponent,
         ],
       },
       add: {
-        imports: [JanelaFalsa, RolarFalso, DadoFalso, PessoasFalsas, AjudaFalsa, ChamarFalso, DanoFalso, DanoFeitoFalso],
+        imports: [JanelaFalsa, RolarFalso, DadoFalso, MesaFalsa, AjudaFalsa, ChamarFalso, DanoFalso, DanoFeitoFalso],
       },
     });
     fixture = TestBed.createComponent(MesaNoPainelComponent);
@@ -276,10 +289,10 @@ describe('MesaNoPainelComponent', () => {
     expect(texto()).toContain('rolando por 2 como true');
   });
 
-  it('no celular há respiro entre as fotos e o "Rolar"', async () => {
+  it('no celular há respiro entre a mesa e o "Rolar"', async () => {
     await montar([jogada()], { celular: true });
     await tocar('Mesa online · Bia tirou 23');
-    const caixa = document.querySelector('app-pessoas-da-mesa')!.parentElement!;
+    const caixa = document.querySelector('app-mesa-desenhada')!.parentElement!;
     expect([...caixa.classList]).toEqual(expect.arrayContaining(['flex', 'flex-column', 'gap-3']));
     expect(caixa.textContent).toContain('Rolar');
   });
@@ -452,5 +465,93 @@ describe('MesaNoPainelComponent', () => {
     await tocar('Aplicar dano');
     await tocar('gravar');
     expect(gravados).toEqual([1, 2, 2]);
+  });
+
+  const mesa = () => fixture.debugElement.query((d) => d.componentInstance instanceof MesaFalsa)
+    .componentInstance as MesaFalsa;
+  const dadoDoCentro = () => fixture.debugElement
+    .queryAll((d) => d.componentInstance instanceof DadoFalso)
+    .map((d) => d.componentInstance as DadoFalso)
+    .find((d) => d.lugar === 'centro')!;
+
+  it('a mesa recebe as pessoas, é tocável, tem o dado no centro e vem antes de "Chamar" e de quem quer rolar', async () => {
+    await montar([], { extra: { pessoas: [pessoa('Bia', true, 1)] } });
+    expect(mesa().pessoas.map((p) => p.nome)).toEqual(['Bia']);
+    expect(mesa().tocavel).toBe(true);
+    expect(el.querySelector('app-mesa-desenhada app-dado-da-mesa')).toBeTruthy();
+    // O cartão de quando a mesa não está à vista continua
+    expect(el.querySelectorAll('app-dado-da-mesa')).toHaveLength(2);
+    const depois = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const desenho = el.querySelector('app-mesa-desenhada')!;
+    expect(depois(desenho, botao('Rolar')!)).toBe(true);
+    expect(depois(botao('Rolar')!, botao('Chamar Bia')!)).toBe(true);
+  });
+
+  it('só quem está ESPERANDO entra em "esperando"; quem rolou ou disse agora não, não', async () => {
+    await montar([jogada()], {
+      extra: {
+        pedidos: [
+          pedido(),
+          pedido({ id: 'p2', respostas: [{ fichaId: 2, nome: 'Goblin', situacao: 'ESPERANDO' }] }),
+        ],
+      },
+    });
+    expect([...mesa().esperando]).toEqual([4, 2]);
+  });
+
+  it('tocar numa pessoa: chamar, aplicar dano e abrir ficha', async () => {
+    await montar([], { extra: { pessoas: [pessoa('Aria', false, 1)] } });
+    await tocar('Aria');
+    expect(itensDoMenu()).toEqual(['Chamar', 'Aplicar dano', 'Abrir ficha']);
+    expect(document.querySelector('.p-menu a[href="/mestre/fichas/1"]')).toBeTruthy();
+    document.querySelectorAll<HTMLElement>('.p-menu [role="menuitem"] a')[0].click();
+    await assentar();
+    expect(texto()).toContain('marcados [1]');
+  });
+
+  it('"Aplicar dano" da pessoa abre com ela escolhida, sem jogada', async () => {
+    await montar([], { extra: { pessoas: [pessoa('Goblin', false, 2)] } });
+    await tocar('Goblin');
+    document.querySelectorAll<HTMLElement>('.p-menu [role="menuitem"] a')[1].click();
+    await assentar();
+    expect(texto()).toContain('da jogada nenhuma alvo 2');
+  });
+
+  it('ficha fora de jogo só tem "Abrir ficha"', async () => {
+    await montar([], { extra: { pessoas: [pessoa('Caído', false, 3)] } });
+    await tocar('Caído');
+    expect(itensDoMenu()).toEqual(['Abrir ficha']);
+  });
+
+  it('cada janela aberta cobre a mesa', async () => {
+    await montar();
+    const comp = fixture.componentInstance as unknown as Record<string, { set(v: unknown): void }>;
+    const janelas: [string, unknown, unknown][] = [
+      ['quemRola', true, false],
+      ['alvo', { fichaId: null, resumo: null }, null],
+      ['chamando', { marcados: [] }, null],
+      ['dando', { jogada: null }, null],
+      ['anulando', jogada(), null],
+      ['anteriores', { mesas: [], escolhida: null, jogadas: null, temMais: false }, null],
+    ];
+    expect(dadoDoCentro().coberta).toBe(false);
+    for (const [nome, aberta, fechada] of janelas) {
+      comp[nome].set(aberta);
+      await assentar();
+      expect(dadoDoCentro().coberta, nome).toBe(true);
+      comp[nome].set(fechada);
+      await assentar();
+      expect(dadoDoCentro().coberta, nome).toBe(false);
+    }
+  });
+
+  it('gaveta fechada no celular não monta a mesa', async () => {
+    await montar([jogada()], { celular: true });
+    expect(document.querySelector('app-mesa-desenhada')).toBeNull();
+  });
+
+  it('mesa sem jogada não repete o vazio antigo: o centro da mesa já diz', async () => {
+    await montar([]);
+    expect(el.querySelector('app-empty-state')).toBeNull();
   });
 });

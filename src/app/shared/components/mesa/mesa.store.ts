@@ -42,6 +42,12 @@ export class MesaStore {
   /** De quem ainda não se pode mostrar o total nem os dados */
   readonly rolando = computed<ReadonlySet<string>>(() =>
     new Set(this._fila().slice(this._pousou() ? 1 : 0).map((j) => j.id)));
+  /** A mesa desenhada está à vista: o dado cai nela, e não por cima da tela */
+  readonly noCentro = signal(false);
+  private lancada: string | null = null;
+  /** O que está no centro: a jogada da vez ou a última que vale */
+  readonly ultima = computed(() => this.atual()
+    ?? this._jogadas().find((j) => !j.anulada && !this.rolando().has(j.id)) ?? null);
   /** As que já foram vistas com os dados: cada uma anima uma vez, ou nunca */
   private readonly vistas = new Set<string>();
   /** Até a resposta deste pedido, o que chega não anima */
@@ -125,6 +131,13 @@ export class MesaStore {
   receber(jogada: Jogada): void {
     this._jogadas.set(juntar(this._jogadas(), [jogada]));
     this.enfileirar([jogada], false);
+  }
+
+  /** Verdadeiro só na primeira vez: trocando de lugar no meio, o dado aparece parado */
+  lancar(id: string): boolean {
+    if (this.lancada === id) return false;
+    this.lancada = id;
+    return true;
   }
 
   /** O dado parou: o total já pode aparecer */

@@ -1,6 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, EventEmitter, Input, Output, ɵSIGNAL as SIGNAL } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -324,5 +325,63 @@ describe('RolarNaMesaComponent', () => {
     expect(el.querySelector('input[aria-label="d20"]')).not.toBeNull();
     expect(el.textContent).toContain('Enviar resultado');
     expect(el.textContent).toContain('Rolar no aplicativo');
+  });
+
+  const chamadaDoJogador: Chamada = { id: 'p1', fichaId: 7, titulo: 'Furtividade', tipo: 'APTIDAO', configId: 3, ajuste: 0 };
+  const janela = () => fixture.debugElement.query(By.directive(JanelaFalsaComponent))?.componentInstance as JanelaFalsaComponent;
+  async function esconder(sim: boolean) {
+    por(fixture.componentInstance, 'escondida', sim);
+    await atualizar();
+  }
+  function ouvir() {
+    const guardar = vi.fn<() => void>();
+    const verFicha = vi.fn<() => void>();
+    fixture.componentInstance.guardar.subscribe(() => guardar());
+    fixture.componentInstance.verFicha.subscribe(() => verFicha());
+    return { guardar, verFicha };
+  }
+
+  it('com chamada de jogador, fechar guarda: o digitado e o modo físico voltam', async () => {
+    await abrir({ chamada: chamadaDoJogador });
+    const { guardar, verFicha } = ouvir();
+    await tocar('Digitar dado físico');
+    await escrever('d20', '14');
+    janela().fechar.emit();
+    await atualizar();
+    expect(guardar).toHaveBeenCalledOnce();
+    expect(fechou).not.toHaveBeenCalled();
+    await esconder(true);
+    expect(el.querySelector('app-janela-da-carteira')).toBeNull();
+    await esconder(false);
+    expect(el.querySelector<HTMLInputElement>('input[aria-label="d20"]')!.value).toBe('14');
+    await tocar('Ver a ficha');
+    expect(verFicha).toHaveBeenCalledOnce();
+    await tocar('Enviar resultado');
+    expect(pedidos[0].corpo.fisicos).toEqual([14]);
+    expect(botao('Ver a ficha')!.disabled).toBe(true);
+  });
+
+  it('em "Sem resposta", guardar e voltar mantém a chave do pedido', async () => {
+    await abrir({ chamada: chamadaDoJogador });
+    await tocar('Rolar');
+    pedidos[0].resposta.error(new HttpErrorResponse({ status: 0 }));
+    await atualizar();
+    await esconder(true);
+    await esconder(false);
+    await tocar('Tentar de novo');
+    expect(pedidos[1].corpo.chave).toBe(pedidos[0].corpo.chave);
+  });
+
+  it.each([
+    ['sem chamada', {} as Opcoes],
+    ['do Mestre com chamada', { mestre: true, chamada: chamadaDoJogador } as Opcoes],
+  ])('%s: fechar descarta, e não há "Ver a ficha"', async (_nome, opcoes) => {
+    await abrir(opcoes);
+    const { guardar } = ouvir();
+    if (!opcoes.chamada) await teste();
+    expect(botao('Ver a ficha')).toBeUndefined();
+    janela().fechar.emit();
+    expect(fechou).toHaveBeenCalledOnce();
+    expect(guardar).not.toHaveBeenCalled();
   });
 });

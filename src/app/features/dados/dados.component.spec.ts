@@ -180,7 +180,7 @@ describe('DadosComponent', () => {
     expect(servico.ultimas()).toHaveLength(1);
   });
 
-  it('"Cor dos dados" abre os modelos sem sortear nem mexer no total', async () => {
+  it('"Cor dos dados" abre os modelos sem sortear; o total some com o dado de amostra e volta ao fechar', async () => {
     const previa = vi.spyOn(MesaDeDadosComponent.prototype, 'previa');
     const { tocar, total, servico, esperar } = await abrir();
     await tocar('Juntar um d6');
@@ -194,7 +194,10 @@ describe('DadosComponent', () => {
 
     expect(previa).toHaveBeenCalledWith(true);
     expect(sorteio).not.toHaveBeenCalled();
-    expect(total()).toBe(antes);
+    expect(total()).not.toContain('Total');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
+    await vi.waitFor(async () => { await esperar(); expect(total()).toBe(antes); });
     expect(servico.ultimas()).toHaveLength(1);
   });
 

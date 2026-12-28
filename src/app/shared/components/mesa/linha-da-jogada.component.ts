@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 
 import type { Jogada, JogadaAVista } from '@core/models/mesa.model';
+import { segredoDaJogada, somaDaJogada } from './conta-da-jogada';
 import { destaques } from './destaques';
 import { MesaStore } from './mesa.store';
 
@@ -68,18 +69,7 @@ export class LinhaDaJogadaComponent {
   protected readonly conta = computed(() => {
     const j = this.aVista();
     if (!j || this.rolando()) return null;
-    const dados = j.dados
-      .map((d) => {
-        // Dado batizado com o próprio tipo ("d10") não repete o nome
-        const nome = d.nome && d.nome.trim().toLowerCase() !== `d${d.faces}` ? ` (${d.nome})` : '';
-        return `d${d.faces} ${d.valor}${nome}`;
-      })
-      .join(' + ');
-    const somas = [j.bonus, j.ajuste]
-      .filter((n) => n !== 0)
-      .map((n) => (n > 0 ? ` + ${n}` : ` − ${-n}`))
-      .join('');
-    return [dados + somas, ...destaques(j), j.fisico ? 'dado físico' : null]
+    return [somaDaJogada(j), ...destaques(j), j.fisico ? 'dado físico' : null]
       .filter(Boolean)
       .join(' · ');
   });
@@ -89,12 +79,5 @@ export class LinhaDaJogadaComponent {
     return motivo ? `Anulada: ${motivo}` : 'Anulada';
   });
 
-  protected readonly segredo = computed(() => {
-    if (!this.mestre()) return null;
-    switch (this.aVista()?.visibilidade) {
-      case 'ESCONDIDA': return 'Só você vê';
-      case 'SO_TOTAL': return 'Os jogadores veem só o total';
-      default: return null;
-    }
-  });
+  protected readonly segredo = computed(() => (this.mestre() ? segredoDaJogada(this.jogada()) : null));
 }

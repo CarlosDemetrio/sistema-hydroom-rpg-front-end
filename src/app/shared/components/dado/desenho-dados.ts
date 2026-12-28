@@ -13,8 +13,8 @@ interface Cena { scene: unknown; renderer: { shadowMap: { type: number } } }
 
 const PASTA = '/dados-3d/';
 const SEGUNDOS = 1.5;
-/** Na linha da gaveta: tamanho e duração da demonstração */
-const NA_LINHA = { escala: 58, segundos: 1.05 };
+/** Na linha da gaveta: tamanho e duração da demonstração. O d4 fica mais alto que os outros e ali passaria da borda */
+const NA_LINHA = { escala: 58, escalaDoD4: 46, segundos: 1.05 };
 
 /** Fonte dos números, por tema, em public/fontes: a do texto. Na dos títulos o 1 parece I e o 5 parece S */
 const FONTES: Record<TemaId, string> = {
@@ -24,14 +24,14 @@ const FONTES: Record<TemaId, string> = {
 };
 
 /** Quanto cada dado ocupa no pano, visto de cima, para escala 1 */
-const LARGURA: Record<number, number> = { 2: 1, 4: 1.13, 6: 0.74, 8: 0.82, 10: 0.9, 12: 0.84, 20: 0.95 };
+const LARGURA: Record<number, number> = { 2: 1, 4: 1.2, 6: 0.74, 8: 0.82, 10: 0.9, 12: 0.84, 20: 0.95 };
 
 /** O maior tamanho em que todos cabem sem se encostar, com sobra para rolarem */
-export function escalaDos(lances: ReturnType<typeof lancamentos>, w: number, h: number, emLinha = false): number {
+export function escalaDos(lances: ReturnType<typeof lancamentos>, w: number, h: number, emLinha = false, emFila: number[][] = []): number {
   const n = lances.length;
   const largura = Math.max(...lances.map((l) => (typeof l.faces === 'number' ? LARGURA[l.faces] : LARGURA[10])));
   // a biblioteca mede em dobro: a metade da casa, na tela, é a casa inteira
-  const casa = emLinha ? Math.min(w / n, h) : grade(n, w, h).casa;
+  const casa = emLinha ? Math.min(w / n, h) : grade(n, w, h, emFila).casa;
   return Math.round(Math.min(150, h * 0.72, casa / (largura * (n > 6 ? 1.5 : 1.22))));
 }
 
@@ -53,13 +53,13 @@ export function lancamentos(dados: DadoRolado[]) {
   });
 }
 
-/** Em que posições da mesa estão os três dados de cada d1000 */
-function trios(dados: DadoRolado[]): number[][] {
+/** Em que posições da mesa estão as peças de cada d100 e de cada d1000 */
+export function filas(dados: DadoRolado[]): number[][] {
   let i = 0;
   return dados.flatMap(({ faces }) => {
     const n = faces === 1000 ? 3 : faces === 100 ? 2 : 1;
     i += n;
-    return n === 3 ? [[i - 3, i - 2, i - 1]] : [];
+    return n > 1 ? [Array.from({ length: n }, (_, k) => i - n + k)] : [];
   });
 }
 
@@ -101,8 +101,8 @@ export class MesaA {
     this.pulado = direto;
     const lances = lancamentos(dados);
     const { clientWidth: w, clientHeight: h } = this.el;
-    const emTrio = trios(dados);
-    const escala = this.naLinha ? NA_LINHA.escala : escalaDos(lances, w, h, emTrio.length === 1 && lances.length === 3);
+    const emFila = filas(dados), sozinha = emFila.length === 1 && lances.length === emFila[0].length;
+    const escala = this.naLinha ? (lances.some((l) => l.faces === 4) ? NA_LINHA.escalaDoD4 : NA_LINHA.escala) : escalaDos(lances, w, h, sozinha, emFila);
     const chave = `${tema} ${escala}`;
     const pintura = JSON.stringify(desenho);
     if (!this.aberta || chave !== this.chave) {
@@ -123,7 +123,7 @@ export class MesaA {
       this.fisica!.duracao = this.naLinha ? NA_LINHA.segundos : SEGUNDOS * (lances.length > 5 ? 1.2 : 1);
       // a 34 px da borda esquerda e 36 do topo; a biblioteca mede em dobro, com o zero no meio
       this.fisica!.alvo = this.naLinha ? { x: (34 - w / 2) * 2, y: (h / 2 - 36) * 2 } : null;
-      this.fisica!.trios = emTrio;
+      this.fisica!.filas = emFila;
       this.pintura3d!.iluminar(this.cena.scene, w, h);
       await this.box!.roll(lances);
     } catch (erro) {

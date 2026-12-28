@@ -1,4 +1,4 @@
-import { Component, signal } from '@angular/core';
+import { Component, Input, signal, ɵSIGNAL as SIGNAL } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,13 +15,36 @@ import { MesaStore } from './mesa.store';
 class MesaFalsaComponent {
   static lancados: unknown[] = [];
   static pousar: () => void = () => undefined;
+  /** Falso: aparelho sem 3D */
+  static tem3d = true;
+  static onde: string[] = [];
+  static limpezas = 0;
+  @Input() lugar = 'solto';
+  temDado = false;
   rolar(dados: unknown): Promise<void> {
     MesaFalsaComponent.lancados.push(dados);
+    MesaFalsaComponent.onde.push(this.lugar);
+    this.temDado = MesaFalsaComponent.tem3d;
+    if (!this.temDado) return Promise.resolve();
     return new Promise((r) => (MesaFalsaComponent.pousar = r));
   }
   pular(): void {
     MesaFalsaComponent.pousar();
   }
+  desenhado(): Promise<boolean> {
+    return Promise.resolve(this.temDado);
+  }
+  limpar(): void {
+    if (this.temDado) MesaFalsaComponent.limpezas++;
+    this.temDado = false;
+    MesaFalsaComponent.pousar();
+  }
+}
+
+/** Em JIT o `setInput` não acha as entradas de sinal */
+function por(comp: object, nome: string, valor: unknown): void {
+  const no = (comp as Record<string, { [SIGNAL]: { applyValueToInputSignal(n: unknown, v: unknown): void } }>)[nome][SIGNAL];
+  no.applyValueToInputSignal(no, valor);
 }
 
 const jogada = (id: string, total = 23): Jogada => ({
@@ -44,7 +67,7 @@ describe('DadoDaMesaComponent', () => {
 
   async function abrir() {
     pedidos = [];
-    MesaFalsaComponent.lancados = [];
+    Object.assign(MesaFalsaComponent, { lancados: [], onde: [], limpezas: 0, tem3d: true, pousar: () => undefined });
     baixar = vi.fn<() => Promise<unknown>>().mockResolvedValue(undefined);
     TestBed.configureTestingModule({
       providers: [
@@ -182,5 +205,216 @@ describe('DadoDaMesaComponent', () => {
     await chega(jogada('a'));
     fixture.destroy();
     expect(store.rolando().size).toBe(0);
+  });
+
+  describe('(FE-230B) no centro da mesa', () => {
+    let centro: ComponentFixture<DadoDaMesaComponent>;
+    let noMeio: HTMLElement;
+
+    /** O `abrir` já montou o cartão (`fixture`); aqui entra a peça do centro */
+    async function doisLugares() {
+      await abrir();
+      centro = TestBed.createComponent(DadoDaMesaComponent);
+      noMeio = centro.nativeElement;
+      por(centro.componentInstance, 'lugar', 'centro');
+      await entrarNaMesa();
+      await ambos();
+    }
+
+    async function ambos(ms = 0) {
+      for (let i = 0; i < 3; i++) {
+        fixture.detectChanges();
+        centro.detectChanges();
+        await vi.advanceTimersByTimeAsync(i ? 0 : ms);
+      }
+      fixture.detectChanges();
+      centro.detectChanges();
+    }
+
+    async function joga(j: Jogada) {
+      store.receber(j);
+      await ambos();
+    }
+
+    async function cobrir(sim: boolean) {
+      por(centro.componentInstance, 'coberta', sim);
+      await ambos();
+    }
+
+    async function parar() {
+      MesaFalsaComponent.pousar();
+      await ambos();
+    }
+
+    const meio = () => noMeio.textContent!.replace(/\s+/g, ' ').trim();
+    const anuncios = () => [fixture.nativeElement, noMeio]
+      .map((e: HTMLElement) => e.querySelector('[role="status"]')!.textContent!.trim()).filter(Boolean);
+    const total = () => noMeio.querySelector('.total')!.textContent!.trim();
+    const semDado = () => noMeio.querySelector('.palco-do-centro')!.classList.contains('vazio');
+    const toque = async () => {
+      noMeio.querySelector<HTMLElement>('.toque')!.click();
+      await ambos();
+    };
+
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('vazia diz que não há jogada, e tocar não faz nada', async () => {
+      await doisLugares();
+      expect(meio()).toContain('Nenhuma jogada ainda');
+      expect(meio()).toContain('O Mestre chama quem rola.');
+      await toque();
+      expect(MesaFalsaComponent.lancados).toEqual([]);
+    });
+
+    it('com a mesa à vista só o centro lança e o cartão não aparece', async () => {
+      await doisLugares();
+      await joga(jogada('a'));
+      expect(MesaFalsaComponent.onde).toEqual(['centro']);
+      expect(cartao()).toBeNull();
+      expect(meio()).toContain('Bia · Furtividade');
+      expect(total()).toBe('…');
+      expect(meio()).not.toContain('d20');
+      expect(semDado()).toBe(false);
+      expect(noMeio.querySelector('button')!.textContent!.trim()).toBe('Pular');
+      expect(anuncios()).toEqual(['Bia está rolando…']);
+
+      await parar();
+      expect(total()).toBe('23');
+      expect(meio()).toContain('d20 17 + 6');
+      expect(noMeio.querySelector('button')).toBeNull();
+      expect(anuncios()).toEqual(['Bia rolou Furtividade: 23']);
+    });
+
+    it('sem a mesa à vista, só o cartão lança', async () => {
+      let avisar!: IntersectionObserverCallback;
+      vi.stubGlobal('IntersectionObserver', class {
+        constructor(aviso: IntersectionObserverCallback) { avisar = aviso; }
+        observe(): void {}
+        disconnect(): void {}
+      });
+      const ver = async (razao: number) => {
+        avisar([{ isIntersecting: razao > 0, intersectionRatio: razao } as IntersectionObserverEntry], {} as IntersectionObserver);
+        await ambos();
+      };
+      await doisLugares();
+      await ver(0.3);
+      await joga(jogada('a'));
+      expect(MesaFalsaComponent.onde).toEqual(['solto']);
+      expect(cartao()).not.toBeNull();
+      await parar();
+      await ambos(2500);
+
+      await ver(0.8);
+      await joga(jogada('bb', 12));
+      expect(MesaFalsaComponent.onde).toEqual(['solto', 'centro']);
+      expect(cartao()).toBeNull();
+    });
+
+    it('coberta manda o próximo dado para o cartão', async () => {
+      await doisLugares();
+      await cobrir(true);
+      await joga(jogada('a'));
+      expect(MesaFalsaComponent.onde).toEqual(['solto']);
+      expect(cartao()).not.toBeNull();
+    });
+
+    it('trocar de lugar no meio não lança de novo: dado parado, total e um anúncio só', async () => {
+      await doisLugares();
+      await cobrir(true);
+      await joga(jogada('a'));
+      await cobrir(false);
+      expect(cartao()).toBeNull();
+      expect(total()).toBe('23');
+      expect(semDado()).toBe(false);
+      expect(anuncios()).toEqual(['Bia rolou Furtividade: 23']);
+      expect(store.rolando().size).toBe(0);
+    });
+
+    it('cobrir o centro com o dado rolando tira o 3D de lá e o cartão mostra o total', async () => {
+      await doisLugares();
+      await joga(jogada('a'));
+      await cobrir(true);
+      expect(MesaFalsaComponent.limpezas).toBe(1);
+      expect(cartao()!.textContent).toContain('23');
+      expect(anuncios()).toEqual(['Bia rolou Furtividade: 23']);
+    });
+
+    it('o resultado e o dado ficam depois de 2,5 s; dado físico tira o dado e mostra o total', async () => {
+      await doisLugares();
+      await joga(jogada('a'));
+      await parar();
+      await ambos(2500);
+      expect(store.atual()).toBeNull();
+      expect(total()).toBe('23');
+      expect(semDado()).toBe(false);
+      expect(anuncios()).toEqual([]);
+
+      await joga({ ...jogada('bb', 12), fisico: true } as Jogada);
+      expect(total()).toBe('12');
+      expect(meio()).toContain('d20 17 + 6 · dado físico');
+      expect(semDado()).toBe(true);
+      expect(MesaFalsaComponent.limpezas).toBe(1);
+    });
+
+    it('anular a última volta para a anterior, sem dado', async () => {
+      await doisLugares();
+      await joga({ ...jogada('a', 8), fisico: true } as Jogada);
+      await joga(jogada('bb', 12));
+      await parar();
+      await ambos(2500);
+      expect(total()).toBe('12');
+      await joga({ ...jogada('bb', 12), anulada: true } as Jogada);
+      expect(total()).toBe('8');
+      expect(semDado()).toBe(true);
+    });
+
+    it('só o total: quem e o total, mais nada', async () => {
+      await doisLugares();
+      await joga({ id: 'a', quem: 'Mestre', total: 27, em: '2026-12-28T10:00:00', soTotal: true, anulada: false });
+      expect(meio()).toBe('Mestre27');
+      expect(semDado()).toBe(true);
+    });
+
+    it('sem 3D, o total sai na hora, no meio', async () => {
+      await doisLugares();
+      MesaFalsaComponent.tem3d = false;
+      await joga(jogada('a'));
+      expect(total()).toBe('23');
+      expect(semDado()).toBe(true);
+      expect(noMeio.querySelector('.resultado')!.classList).toContain('no-meio');
+    });
+
+    it('destaque e segredo só com o dado parado', async () => {
+      await doisLugares();
+      await joga({ ...jogada('a'), dados: [{ faces: 20, valor: 20 }], visibilidade: 'ESCONDIDA' } as Jogada);
+      expect(meio()).not.toContain('natural');
+      expect(meio()).not.toContain('Só você vê');
+      await parar();
+      expect(meio()).toContain('20 natural');
+      expect(meio()).toContain('Só você vê');
+    });
+
+    it('tocar pula; tocar de novo passa para a próxima da fila', async () => {
+      await doisLugares();
+      await joga(jogada('a'));
+      await joga(jogada('bb', 12));
+      await toque();
+      expect(total()).toBe('23');
+      await toque();
+      expect(MesaFalsaComponent.lancados).toHaveLength(2);
+      expect(total()).toBe('…');
+    });
+
+    it('destruir o centro com o dado rolando não prende a linha em "está rolando…"', async () => {
+      await doisLugares();
+      await joga(jogada('a'));
+      centro.destroy();
+      await passar();
+      await passar();
+      expect(cartao()).not.toBeNull();
+      await passar(4000);
+      expect(store.noCentro()).toBe(false);
+      expect(store.rolando().size).toBe(0);
+    });
   });
 });

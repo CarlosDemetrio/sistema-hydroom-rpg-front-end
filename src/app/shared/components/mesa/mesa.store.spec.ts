@@ -182,4 +182,30 @@ describe('MesaStore', () => {
     vi.advanceTimersByTime(60_000);
     expect(pedidos).toHaveLength(1);
   });
+
+  it('(FE-230B) `ultima` é a da vez ou a mais nova que vale: nem anulada, nem esperando a vez', () => {
+    const vista = (id: string, minuto: number, extra: object = {}) => ({
+      id, quem: 'Bia', titulo: 'Furtividade', tipo: 'APTIDAO', dados: [{ faces: 20, valor: 9 }], bonus: 0, ajuste: 0,
+      total: 9, em: `2026-12-28T10:0${minuto}:00`, fisico: false, sorte: false, minha: false, anulada: false, ...extra,
+    }) as Jogada;
+    store.ligar(1);
+    expect(store.ultima()).toBeNull();
+    ultimo().next(aberta([vista('b', 2, { anulada: true }), vista('a', 1)]));
+    expect(store.ultima()!.id).toBe('a');
+
+    store.receber(vista('c', 3));
+    store.receber(vista('d', 4));
+    expect(store.ultima()!.id).toBe('c');
+    store.pousar('c');
+    expect(store.ultima()!.id).toBe('c');
+    store.concluir('c');
+    expect(store.ultima()!.id).toBe('d');
+    store.pousar('d');
+    store.concluir('d');
+    expect(store.ultima()!.id).toBe('d');
+  });
+
+  it('(FE-230B) cada dado é lançado uma vez: a segunda só mostra', () => {
+    expect([store.lancar('a'), store.lancar('a'), store.lancar('b')]).toEqual([true, false, true]);
+  });
 });

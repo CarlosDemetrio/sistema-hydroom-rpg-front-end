@@ -15,18 +15,19 @@ import { TextareaModule } from 'primeng/textarea';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
 
 import type { Ficha, FichaResumo } from '@core/models/ficha.model';
-import type { Chamada, Jogada, JogadaAVista, MesaAnterior, Pedido, VisibilidadeJogada } from '@core/models/mesa.model';
+import type {
+  Chamada, Jogada, JogadaAVista, MesaAnterior, Pedido, PessoaDaMesa, VisibilidadeJogada,
+} from '@core/models/mesa.model';
 import { MesaApiService } from '@core/services/api/mesa-api.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { JanelaDaCarteiraComponent } from '@features/jogador/pages/ficha-detail/components/carteira/janela-da-carteira.component';
 import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
-import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { DadoDaMesaComponent } from '@shared/components/mesa/dado-da-mesa.component';
 import { LinhaDaJogadaComponent } from '@shared/components/mesa/linha-da-jogada.component';
+import { MesaDesenhadaComponent } from '@shared/components/mesa/mesa-desenhada.component';
 import { MesaStore } from '@shared/components/mesa/mesa.store';
-import { PessoasDaMesaComponent } from '@shared/components/mesa/pessoas-da-mesa.component';
 import { RolarNaMesaComponent } from '@shared/components/mesa/rolar-na-mesa.component';
 import { GAVETA } from '@shared/gaveta/gaveta';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
@@ -58,8 +59,8 @@ interface Anteriores {
   providers: [MesaStore],
   imports: [
     GAVETA, VOLTAR_FECHA, NgTemplateOutlet, FormsModule, ButtonModule, DrawerModule, InputTextModule, MenuModule,
-    PopoverModule, SkeletonModule, TextareaModule, ToggleSwitchModule, AjudaComponent, EmptyStateComponent,
-    PessoasDaMesaComponent, LinhaDaJogadaComponent, RolarNaMesaComponent, DadoDaMesaComponent, JanelaDaCarteiraComponent,
+    PopoverModule, SkeletonModule, TextareaModule, ToggleSwitchModule, AjudaComponent, MesaDesenhadaComponent,
+    LinhaDaJogadaComponent, RolarNaMesaComponent, DadoDaMesaComponent, JanelaDaCarteiraComponent,
     ChamarNaMesaComponent, DanoDaMesaComponent, DanoFeitoComponent,
   ],
   styles: `
@@ -72,9 +73,15 @@ interface Anteriores {
       cursor: pointer;
     }
 
+    /* A coluna é o fundo da página: o contorno das figuras usa a cor dele. Na gaveta vale o cartão */
+    section {
+      --app-halo: var(--app-fundo);
+    }
+
     @media (min-width: 992px) {
+      /* A mesa ocupa o alto da coluna */
       .rolavel {
-        max-height: calc(100dvh - 12rem);
+        max-height: max(20rem, calc(100dvh - 44rem));
         overflow-y: auto;
       }
     }
@@ -117,6 +124,16 @@ interface Anteriores {
     <ng-template #conteudo>
       @if (store.estado(); as estado) {
         <div class="flex flex-column gap-3">
+          <app-mesa-desenhada [pessoas]="estado.pessoas ?? []" [esperando]="esperando()" [tocavel]="true"
+            (tocar)="abrirMenuDaPessoa($event.evento, $event.pessoa, menu)">
+            <app-dado-da-mesa lugar="centro" [coberta]="coberta()" />
+          </app-mesa-desenhada>
+          <div class="flex gap-2">
+            <p-button label="Chamar" icon="pi pi-megaphone" class="flex-1" styleClass="w-full"
+              [style]="{ 'min-height': '44px' }" (onClick)="abrirChamar(marcados())" />
+            <p-button label="Rolar" icon="pi pi-box" severity="secondary" [outlined]="true" class="flex-1"
+              styleClass="w-full" [style]="{ 'min-height': '44px' }" (onClick)="abrirQuemRola()" />
+          </div>
           @for (pessoa of querem(); track $index) {
             <div class="flex align-items-center gap-2">
               <p class="m-0 flex-1 font-semibold" role="status" style="min-width: 0; overflow-wrap: anywhere">
@@ -126,13 +143,6 @@ interface Anteriores {
                 [style]="{ 'min-height': '44px' }" (onClick)="abrirChamar([pessoa.fichaId!])" />
             </div>
           }
-          <app-pessoas-da-mesa [pessoas]="estado.pessoas ?? []" />
-          <div class="flex gap-2">
-            <p-button label="Chamar" icon="pi pi-megaphone" class="flex-1" styleClass="w-full"
-              [style]="{ 'min-height': '44px' }" (onClick)="abrirChamar(marcados())" />
-            <p-button label="Rolar" icon="pi pi-box" severity="secondary" [outlined]="true" class="flex-1"
-              styleClass="w-full" [style]="{ 'min-height': '44px' }" (onClick)="abrirQuemRola()" />
-          </div>
           @if (store.erro(); as erro) {
             <p class="m-0" role="alert">{{ erro }}</p>
           }
@@ -188,9 +198,6 @@ interface Anteriores {
                 <p-button label="Ver mais antigas" severity="secondary" [text]="true" [style]="{ 'min-height': '44px' }"
                   (onClick)="store.verMais()" />
               }
-            } @else {
-              <app-empty-state icon="pi pi-comments" message="Nenhuma jogada ainda"
-                description="As jogadas da mesa aparecem aqui." />
             }
           </div>
         </div>
@@ -269,7 +276,7 @@ interface Anteriores {
     }
 
     @if (dando(); as d) {
-      <app-dano-da-mesa [jogoId]="jogoId()" [alvos]="alvosDoDano()" [jogada]="d.jogada"
+      <app-dano-da-mesa [jogoId]="jogoId()" [alvos]="alvosDoDano()" [jogada]="d.jogada" [alvo]="d.alvo ?? null"
         (danoGravado)="danoGravado.emit($event)" (fechar)="dando.set(null)" />
     }
 
@@ -403,7 +410,7 @@ export class MesaNoPainelComponent {
   });
   protected readonly alvo = signal<{ fichaId: number | null; resumo: FichaResumo | null; chamada?: Chamada } | null>(null);
   protected readonly chamando = signal<{ marcados: readonly number[] } | null>(null);
-  protected readonly dando = signal<{ jogada: JogadaAVista | null } | null>(null);
+  protected readonly dando = signal<{ jogada: JogadaAVista | null; alvo?: number } | null>(null);
   protected readonly alvosDoDano = computed(() => this.emJogo().map(({ id, nome }) => ({ id, nome })));
 
   protected readonly anulando = signal<JogadaAVista | null>(null);
@@ -411,6 +418,13 @@ export class MesaNoPainelComponent {
   protected readonly enviando = signal(false);
 
   protected readonly anteriores = signal<Anteriores | null>(null);
+
+  /** Os chamados que ainda não responderam: na mesa, ganham "esperando" */
+  protected readonly esperando = computed<ReadonlySet<number>>(() => new Set((this.store.estado()?.pedidos ?? [])
+    .flatMap((p) => p.respostas.filter((r) => r.situacao === 'ESPERANDO').map((r) => r.fichaId))));
+  /** Com uma janela por cima da mesa, o dado cai por cima da tela */
+  protected readonly coberta = computed(() => this.quemRola() || !!this.alvo() || !!this.chamando()
+    || !!this.dando() || !!this.anulando() || !!this.anteriores());
 
   constructor() {
     effect(() => {
@@ -435,6 +449,21 @@ export class MesaNoPainelComponent {
         ? [{ label: 'Mostrar só o total', icon: 'pi pi-hashtag', command: () => this.mostrar(jogada, 'SO_TOTAL') }]
         : []),
       { label: 'Anular', icon: 'pi pi-ban', command: () => this.abrirAnular(jogada) },
+    ]);
+    menu.toggle(evento);
+  }
+
+  /** Tocar numa pessoa da mesa. Fora de jogo, só a ficha */
+  protected abrirMenuDaPessoa(evento: Event, pessoa: PessoaDaMesa, menu: { toggle: (e: Event) => void }): void {
+    const fichaId = pessoa.fichaId!;
+    this.itens.set([
+      ...(this.emJogo().some((f) => f.id === fichaId)
+        ? [
+          { label: 'Chamar', icon: 'pi pi-megaphone', command: () => this.abrirChamar([fichaId]) },
+          { label: 'Aplicar dano', icon: 'pi pi-heart', command: () => this.dando.set({ jogada: null, alvo: fichaId }) },
+        ]
+        : []),
+      { label: 'Abrir ficha', icon: 'pi pi-user', routerLink: ['/mestre/fichas', fichaId] },
     ]);
     menu.toggle(evento);
   }
