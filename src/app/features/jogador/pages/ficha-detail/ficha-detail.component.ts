@@ -218,7 +218,7 @@ const SECOES_DO_DIARIO = [
       @if (comMesa() || mesaEmUso()) {
         @defer (on immediate) {
           <app-mesa-na-ficha [jogoId]="ficha()!.jogoId" [fichaId]="ficha()!.id" [resumo]="resumo()!"
-            (emUso)="mesaEmUso.set($event)" />
+            (emUso)="mesaEmUso.set($event)" (faixa)="faixaDaMesa.set($event)" />
         }
       }
       <app-ficha-header
@@ -266,7 +266,8 @@ const SECOES_DO_DIARIO = [
           (ajustesAlterados)="aoMudarEstado()" (painelFechado)="gloriaDe.set(null)" />
       }
 
-      <div class="corpo" [class.corpo--com-painel]="mostrarPainelNpc()">
+      <div class="corpo" [class.corpo--com-painel]="mostrarPainelNpc()"
+        [style.--faixa-topo]="faixaDaMesa() && !tela.celular() ? '56px' : null">
         <div class="min-w-0">
           @if (ficha()!.status === 'RASCUNHO' && !somenteResumo()) {
             <div class="faixa-estado">
@@ -833,6 +834,8 @@ const SECOES_DO_DIARIO = [
 
     app-ficha-atributos-tab, app-ficha-vantagens-tab {
       --placar-fundo: var(--app-fundo);
+      /* com a faixa da mesa presa no topo, o placar para logo abaixo dela */
+      --placar-topo: var(--faixa-topo, 0px);
     }
 
     /* o placar de pontos para embaixo do seletor preso, que mede 44 + 7 + o respiro de cima */
@@ -1152,6 +1155,10 @@ export class FichaDetailComponent implements OnInit {
   });
   /** A tela da mesa ou a janela de rolar aberta: fica até fechar, mesmo com a mesa encerrada */
   protected readonly mesaEmUso = linkedSignal({ source: () => this.ficha()?.id, computation: () => false });
+  /** Some junto com a mesa, que é destruída sem avisar */
+  protected readonly faixaDaMesa = linkedSignal({
+    source: () => this.comMesa() || this.mesaEmUso(), computation: () => false,
+  });
   /** Do NPC o Jogador tem só o nome e as imagens: nada mais se pede */
   protected travada = computed(() => {
     const f = this.ficha();
@@ -1379,10 +1386,12 @@ export class FichaDetailComponent implements OnInit {
     });
     // A barra de abas avisa a altura: a barra de ações senta em cima e a página reserva o fim
     effect(() => {
-      const fixa = this.abasEmbaixo() && !this.loading() && !this.erro() && !this.somenteResumo();
-      this.alturaDasAbas(fixa);
+      const pronta = !this.loading() && !this.erro() && !this.somenteResumo();
+      const abas = this.abasEmbaixo() && pronta ? 56 : 0;
+      const faixa = this.tela.celular() && pronta && this.faixaDaMesa() ? 56 : 0;
+      this.alturaDasAbas(abas + faixa);
     });
-    this.destroyRef.onDestroy(() => this.alturaDasAbas(false));
+    this.destroyRef.onDestroy(() => this.alturaDasAbas(0));
     // O Mestre desligou as aptidões com elas abertas: volta para Números, no endereço também
     effect(() => {
       if (this.comAptidoes() || this.parte() !== 'aptidoes' || !this.ficha()) return;
@@ -1903,9 +1912,10 @@ export class FichaDetailComponent implements OnInit {
     });
   }
 
-  private alturaDasAbas(fixa: boolean): void {
+  /** O que está fixo embaixo: as abas e, no celular, a faixa da mesa */
+  private alturaDasAbas(px: number): void {
     const raiz = this.documento.documentElement;
-    if (fixa) raiz.style.setProperty('--barra-abas-altura', 'calc(56px + env(safe-area-inset-bottom))');
+    if (px) raiz.style.setProperty('--barra-abas-altura', `calc(${px}px + env(safe-area-inset-bottom))`);
     else raiz.style.removeProperty('--barra-abas-altura');
   }
 

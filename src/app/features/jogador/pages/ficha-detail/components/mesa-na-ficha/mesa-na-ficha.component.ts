@@ -7,56 +7,95 @@ import { Observable } from 'rxjs';
 import type { FichaResumo } from '@core/models/ficha.model';
 import type { Chamada } from '@core/models/mesa.model';
 import { MesaApiService } from '@core/services/api/mesa-api.service';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { DadoDaMesaComponent } from '@shared/components/mesa/dado-da-mesa.component';
 import { MesaStore } from '@shared/components/mesa/mesa.store';
 import { RolarNaMesaComponent } from '@shared/components/mesa/rolar-na-mesa.component';
 import { TelaDaMesaComponent } from './tela-da-mesa.component';
 
-/** A linha da mesa online no topo da ficha do jogador. Ela fornece a mesa a tudo o que abre. */
+/** A faixa da mesa online na ficha do jogador, sempre à vista. Ela fornece a mesa a tudo o que abre. */
 @Component({
   selector: 'app-mesa-na-ficha',
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [MesaStore],
   imports: [ButtonDirective, DadoDaMesaComponent, RolarNaMesaComponent, TelaDaMesaComponent],
   styles: `
+    :host { display: contents; }
     button { min-height: 44px; }
-    .corta { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .linha {
+      position: sticky; top: 0; z-index: 10;
+      display: flex; align-items: center; gap: 7px;
+      height: 56px; padding: 0 12px;
+      background: var(--app-cartao);
+      border-bottom: 1px solid var(--app-linha);
+    }
+    .linha.embaixo {
+      position: fixed; inset: auto 0 0 0; z-index: 900;
+      box-sizing: content-box;
+      padding-bottom: env(safe-area-inset-bottom);
+      border-bottom: 0;
+      /* sombra, e não borda: a faixa mede os 56 px que a ficha reserva */
+      box-shadow: inset 0 1px var(--app-linha);
+    }
+    /* as abas já guardam a área segura */
+    .linha.sobre-abas { bottom: calc(56px + env(safe-area-inset-bottom)); padding-bottom: 0; }
+    .troca {
+      flex: 1; min-width: 0; min-height: 44px; padding: 0;
+      display: flex; align-items: center; gap: 10px;
+      border: 0; background: none; color: inherit; font: inherit; text-align: left;
+    }
+    button.troca { cursor: pointer; }
+    .troca i { color: var(--app-acao); }
+    .troca > span { min-width: 0; }
+    .troca small, .troca strong {
+      display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.3;
+    }
+    .troca small { font-size: 14px; color: var(--app-apagado); }
+    .troca strong { font-weight: 600; }
+    .corta { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .botoes { display: flex; flex: none; gap: 7px; }
+    /* a recusa não muda a altura da faixa */
+    .recusa { position: absolute; left: 0; right: 0; top: 100%; background: var(--app-cartao); }
+    .embaixo .recusa { top: auto; bottom: 100%; }
   `,
   template: `
     @if (visivel()) {
-      <div class="linha flex align-items-center flex-wrap gap-2 px-2 py-1 border-bottom-1 surface-border">
+      <div class="linha" [class.embaixo]="telaCelular.celular()"
+        [class.sobre-abas]="telaCelular.celular() && !telaCelular.deitado()">
         <!-- sempre na tela, para o leitor ouvir quando a chamada chega sem perder o foco -->
-        <!-- numa linha só; sem espaço ao lado, os botões descem e o nome do teste fica inteiro -->
-        <span role="status" class="flex" [class.px-2]="!!chamada()" [class.p-hidden-accessible]="!chamada()"
-          [style.flex]="chamada() ? '1 1 18rem' : null" style="min-width: 0">
-          @if (chamada(); as c) {
-            <strong class="corta">O Mestre chamou: {{ c.titulo }}</strong>
-            @if (outras()) {
-              <span class="flex-none ml-1 text-color-secondary">&ngsp;mais {{ outras() }}</span>
-            }
-          }
-        </span>
+        <span role="status" class="p-hidden-accessible">@if (chamada(); as c) {O Mestre chamou: {{ c.titulo }}@if (outras()) {, mais {{ outras() }}}}</span>
         @if (chamada(); as c) {
-          <div class="flex gap-2 ml-auto">
+          @if (store.estado()?.entrei === false) {
+            <div class="troca">
+              <i class="pi pi-comments" aria-hidden="true"></i>
+              <span><small>O Mestre chamou{{ outras() ? ' · mais ' + outras() : '' }}</small>&ngsp;<strong>{{ c.titulo }}</strong></span>
+            </div>
+          } @else {
+            <button type="button" class="troca" (click)="tela.set(true)">
+              <i class="pi pi-comments" aria-hidden="true"></i>
+              <span><small>O Mestre chamou{{ outras() ? ' · mais ' + outras() : '' }}</small>&ngsp;<strong>{{ c.titulo }}</strong></span>
+            </button>
+          }
+          <div class="botoes">
             <button pButton type="button" severity="secondary" [text]="true" (click)="agoraNao(c)">Agora não</button>
             <button pButton type="button" (click)="rolar(c)">Rolar</button>
           </div>
         } @else if (!store.estado()) {
-          <span class="flex-1 px-2 corta">Não foi possível ler a mesa</span>
+          <span class="corta">Não foi possível ler a mesa</span>
           <button pButton type="button" severity="secondary" [outlined]="true" (click)="store.reler()">Tentar de novo</button>
         } @else if (store.estado()!.entrei === false) {
-          <span class="flex-1 px-2 corta">O Mestre abriu a mesa online</span>
+          <span class="corta">O Mestre abriu a mesa online</span>
           <button pButton type="button" (click)="entrar()">Entrar</button>
         } @else {
-          <button pButton type="button" severity="secondary" [text]="true" class="flex-1 justify-content-between gap-2 px-2"
-            style="min-width: 0" (click)="tela.set(true)">
-            <span class="corta">{{ resumoDaMesa() }}</span> <span aria-hidden="true">›</span>
+          <button type="button" class="troca" (click)="tela.set(true)">
+            <i class="pi pi-comments" aria-hidden="true"></i>
+            <span><small>Mesa online</small>&ngsp;<strong>{{ resumoDaMesa() }}</strong></span>
           </button>
         }
+        @if (recusa(); as texto) {
+          <p class="recusa m-0 px-3 py-1 text-sm" role="alert">{{ texto }}</p>
+        }
       </div>
-      @if (recusa(); as texto) {
-        <p class="m-0 px-3 py-1 text-sm" role="alert">{{ texto }}</p>
-      }
     }
 
     @if (tela()) {
@@ -76,8 +115,11 @@ export class MesaNaFichaComponent {
   readonly resumo = input.required<FichaResumo>();
   /** Há tela ou janela aberta: a ficha não tira a mesa debaixo da pessoa */
   readonly emUso = output<boolean>();
+  /** A faixa está na tela: a ficha reserva o espaço dela */
+  readonly faixa = output<boolean>();
 
   protected readonly store = inject(MesaStore);
+  protected readonly telaCelular = inject(TelaCelular);
   private readonly api = inject(MesaApiService);
 
   protected readonly tela = linkedSignal({ source: this.fichaId, computation: () => false });
@@ -98,7 +140,7 @@ export class MesaNaFichaComponent {
 
   protected readonly resumoDaMesa = computed(() => {
     const j = this.store.jogadas().find((jogada) => !jogada.anulada);
-    if (!j) return 'Mesa online aberta';
+    if (!j) return 'Nenhuma jogada ainda';
     if (this.store.rolando().has(j.id)) return `${j.quem} está rolando…`;
     return j.soTotal ? `${j.quem} tirou ${j.total}` : `${j.quem} tirou ${j.total} em ${j.titulo}`;
   });
@@ -111,6 +153,10 @@ export class MesaNaFichaComponent {
     effect(() => {
       const emUso = this.tela() || this.janela() !== null;
       untracked(() => this.emUso.emit(emUso));
+    });
+    effect(() => {
+      const ha = this.visivel();
+      untracked(() => this.faixa.emit(ha));
     });
   }
 

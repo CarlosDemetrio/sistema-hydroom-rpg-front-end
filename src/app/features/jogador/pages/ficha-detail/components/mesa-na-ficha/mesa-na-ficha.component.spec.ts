@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Chamada, EstadoDaMesa, Jogada } from '@core/models/mesa.model';
 import { MesaApiService } from '@core/services/api/mesa-api.service';
+import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { DadoDaMesaComponent } from '@shared/components/mesa/dado-da-mesa.component';
@@ -61,6 +62,9 @@ describe('MesaNaFichaComponent', () => {
   let el: HTMLElement;
   let store: MesaStore;
   let emUso: ReturnType<typeof vi.fn<(v: boolean) => void>>;
+  let faixa: ReturnType<typeof vi.fn<(v: boolean) => void>>;
+  const celular = signal(false);
+  const deitado = signal(false);
 
   async function atualizar() {
     fixture.detectChanges();
@@ -70,11 +74,14 @@ describe('MesaNaFichaComponent', () => {
 
   beforeEach(async () => {
     leituras = [];
+    celular.set(false);
+    deitado.set(false);
     avisos = new Subject();
     api = { entrar: vi.fn(() => of({ aberta: true })), agoraNao: vi.fn(() => of(undefined)) };
     TestBed.configureTestingModule({
       providers: [
         { provide: TempoRealService, useValue: { conectado: signal(true), mesa: () => avisos, voltas: () => new Subject() } },
+        { provide: TelaCelular, useValue: { celular, deitado } },
         { provide: PartesJogoService, useValue: { mesaMudou: vi.fn() } },
         {
           provide: MesaApiService,
@@ -100,6 +107,8 @@ describe('MesaNaFichaComponent', () => {
     por(fixture.componentInstance, 'resumo', {});
     emUso = vi.fn<(v: boolean) => void>();
     fixture.componentInstance.emUso.subscribe((v) => emUso(v));
+    faixa = vi.fn<(v: boolean) => void>();
+    fixture.componentInstance.faixa.subscribe((v) => faixa(v));
     el = fixture.nativeElement;
     await atualizar();
     store = fixture.debugElement.injector.get(MesaStore);
@@ -132,20 +141,20 @@ describe('MesaNaFichaComponent', () => {
 
   it('a última jogada, à vista ou só o total; anulada não conta; nenhuma', async () => {
     await mesa();
-    expect(texto()).toBe('Mesa online aberta›');
+    expect(texto()).toBe('Mesa online Nenhuma jogada ainda');
     await mesa({ jogadas: [jogada('b', 2, { anulada: true }), jogada('a', 1)] });
     store.pousar('a');
     store.concluir('a');
     await atualizar();
-    expect(texto()).toBe('Bia tirou 23 em Furtividade›');
+    expect(texto()).toBe('Mesa online Bia tirou 23 em Furtividade');
     await mesa({ jogadas: [{ id: 's', quem: 'Mestre', total: 27, em: '2026-12-28T10:05:00', soTotal: true, anulada: false }] });
-    expect(texto()).toBe('Mestre tirou 27›');
+    expect(texto()).toBe('Mesa online Mestre tirou 27');
   });
 
   it('enquanto o dado rola, a linha não conta o total', async () => {
     await mesa();
     await mesa({ jogadas: [jogada('a', 1)] });
-    expect(texto()).toBe('Bia está rolando…›');
+    expect(texto()).toBe('Mesa online Bia está rolando…');
     store.pousar('a');
     await atualizar();
     expect(texto()).toContain('tirou 23');
@@ -153,7 +162,7 @@ describe('MesaNaFichaComponent', () => {
 
   it('tocar na linha abre a mesa e avisa a ficha; fechar devolve', async () => {
     await mesa();
-    await tocar('Mesa online aberta›');
+    await tocar('Mesa online Nenhuma jogada ainda');
     expect(el.textContent).toContain('tela da mesa');
     expect(emUso).toHaveBeenLastCalledWith(true);
     TelaFalsa.aberta.fechar.emit();
@@ -167,7 +176,7 @@ describe('MesaNaFichaComponent', () => {
       entrei: false,
       chamadas: [chamada('x', 'Defesa', 99), chamada('p1', 'Furtividade'), chamada('p2', 'Ofício')],
     });
-    expect(texto()).toContain('O Mestre chamou: Furtividade mais 1');
+    expect(texto()).toContain('O Mestre chamou · mais 1 Furtividade');
     expect(el.querySelector('[role="status"]')!.textContent).toContain('O Mestre chamou: Furtividade');
     await tocar('Rolar');
     expect(JanelaFalsa.aberta.chamada!.id).toBe('p1');
@@ -183,7 +192,7 @@ describe('MesaNaFichaComponent', () => {
     expect(api['agoraNao']).toHaveBeenCalledWith(1, 'p1', 7);
     expect(texto()).toContain('O Mestre chamou: Ofício');
     await tocar('Agora não');
-    expect(texto()).toBe('Mesa online aberta›');
+    expect(texto()).toBe('Mesa online Nenhuma jogada ainda');
   });
 
   it('a tela da mesa sabe o que ficou para depois', async () => {
@@ -222,11 +231,60 @@ describe('MesaNaFichaComponent', () => {
 
   it('encerrada, a linha some; com a tela aberta, a tela fica', async () => {
     await mesa();
-    await tocar('Mesa online aberta›');
+    await tocar('Mesa online Nenhuma jogada ainda');
     avisos.next();
     leituras.at(-1)!.next({ aberta: false });
     await atualizar();
     expect(texto()).toBeNull();
     expect(el.textContent).toContain('tela da mesa');
+  });
+
+  const linha = () => el.querySelector<HTMLElement>('.linha')!;
+
+  it.each([
+    ['celular', true, false, ['embaixo', 'sobre-abas']],
+    ['celular deitado', true, true, ['embaixo']],
+    ['computador', false, false, []],
+  ])('a faixa no %s', async (_nome, eCelular, eDeitado, classes) => {
+    celular.set(eCelular);
+    deitado.set(eDeitado);
+    await mesa();
+    expect(Array.from(linha().classList).filter((c) => c !== 'linha')).toEqual(classes);
+  });
+
+  it('com chamada, a troca abre a mesa, "Rolar" a janela e "Agora não" responde, cada um só o seu', async () => {
+    await mesa({ chamadas: [chamada('p1', 'Furtividade')] });
+    await tocar('O Mestre chamou Furtividade');
+    expect(el.textContent).toContain('tela da mesa');
+    expect(el.textContent).not.toContain('janela de rolar');
+    expect(api['agoraNao']).not.toHaveBeenCalled();
+    TelaFalsa.aberta.fechar.emit();
+    await atualizar();
+    await tocar('Rolar');
+    expect(el.textContent).toContain('janela de rolar');
+    expect(el.textContent).not.toContain('tela da mesa');
+    expect(api['agoraNao']).not.toHaveBeenCalled();
+    JanelaFalsa.aberta.fechar.emit();
+    await atualizar();
+    await tocar('Agora não');
+    expect(api['agoraNao']).toHaveBeenCalledOnce();
+    expect(el.textContent).not.toContain('tela da mesa');
+    expect(el.textContent).not.toContain('janela de rolar');
+  });
+
+  it('chamada sem ter entrado: não há troca, há "Rolar"', async () => {
+    await mesa({ entrei: false, chamadas: [chamada('p1', 'Furtividade')] });
+    expect(el.querySelector('button.troca')).toBeNull();
+    expect(linha().querySelector('.troca')!.textContent).toContain('Furtividade');
+    expect(botao('Rolar')).toBeDefined();
+  });
+
+  it('avisa a ficha quando a faixa entra e quando sai', async () => {
+    await mesa();
+    expect(faixa).toHaveBeenLastCalledWith(true);
+    avisos.next();
+    leituras.at(-1)!.next({ aberta: false });
+    await atualizar();
+    expect(faixa).toHaveBeenLastCalledWith(false);
   });
 });
