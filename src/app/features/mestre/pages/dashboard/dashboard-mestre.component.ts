@@ -510,7 +510,8 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
           }
           @if (mesaAberta()) {
             @defer (on immediate) {
-              <app-mesa-no-painel class="lg:flex-order-2" [jogoId]="jogoId()!" [fichas]="todas()" />
+              <app-mesa-no-painel class="lg:flex-order-2" [jogoId]="jogoId()!" [fichas]="todas()" [marcados]="marcados()"
+                (danoGravado)="lerLinha($event)" />
             }
           }
           </div>

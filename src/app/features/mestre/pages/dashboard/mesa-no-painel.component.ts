@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import {
-  ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, linkedSignal, signal, untracked,
+  ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, linkedSignal, output, signal, untracked,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
@@ -15,7 +15,7 @@ import { TextareaModule } from 'primeng/textarea';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
 
 import type { Ficha, FichaResumo } from '@core/models/ficha.model';
-import type { Jogada, JogadaAVista, MesaAnterior, Pedido, VisibilidadeJogada } from '@core/models/mesa.model';
+import type { Chamada, Jogada, JogadaAVista, MesaAnterior, Pedido, VisibilidadeJogada } from '@core/models/mesa.model';
 import { MesaApiService } from '@core/services/api/mesa-api.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { JanelaDaCarteiraComponent } from '@features/jogador/pages/ficha-detail/components/carteira/janela-da-carteira.component';
@@ -30,6 +30,9 @@ import { PessoasDaMesaComponent } from '@shared/components/mesa/pessoas-da-mesa.
 import { RolarNaMesaComponent } from '@shared/components/mesa/rolar-na-mesa.component';
 import { GAVETA } from '@shared/gaveta/gaveta';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { ChamarNaMesaComponent } from './chamar-na-mesa.component';
+import { DanoDaMesaComponent } from './dano-da-mesa.component';
+import { DanoFeitoComponent } from './dano-feito.component';
 import { PainelLeituraService } from './painel-leitura.service';
 
 /** Acima disto a lista de quem rola ganha busca */
@@ -57,6 +60,7 @@ interface Anteriores {
     GAVETA, VOLTAR_FECHA, NgTemplateOutlet, FormsModule, ButtonModule, DrawerModule, InputTextModule, MenuModule,
     PopoverModule, SkeletonModule, TextareaModule, ToggleSwitchModule, AjudaComponent, EmptyStateComponent,
     PessoasDaMesaComponent, LinhaDaJogadaComponent, RolarNaMesaComponent, DadoDaMesaComponent, JanelaDaCarteiraComponent,
+    ChamarNaMesaComponent, DanoDaMesaComponent, DanoFeitoComponent,
   ],
   styles: `
     :host {
@@ -114,11 +118,21 @@ interface Anteriores {
       @if (store.estado(); as estado) {
         <div class="flex flex-column gap-3">
           @for (pessoa of querem(); track $index) {
-            <p class="m-0 font-semibold" role="status" style="overflow-wrap: anywhere">{{ pessoa.nome }} quer rolar</p>
+            <div class="flex align-items-center gap-2">
+              <p class="m-0 flex-1 font-semibold" role="status" style="min-width: 0; overflow-wrap: anywhere">
+                {{ pessoa.nome }} quer rolar
+              </p>
+              <p-button label="Chamar" severity="secondary" [outlined]="true" [ariaLabel]="'Chamar ' + pessoa.nome"
+                [style]="{ 'min-height': '44px' }" (onClick)="abrirChamar([pessoa.fichaId!])" />
+            </div>
           }
           <app-pessoas-da-mesa [pessoas]="estado.pessoas ?? []" />
-          <p-button label="Rolar" icon="pi pi-box" styleClass="w-full" class="block"
-            [style]="{ 'min-height': '44px' }" (onClick)="abrirQuemRola()" />
+          <div class="flex gap-2">
+            <p-button label="Chamar" icon="pi pi-megaphone" class="flex-1" styleClass="w-full"
+              [style]="{ 'min-height': '44px' }" (onClick)="abrirChamar(marcados())" />
+            <p-button label="Rolar" icon="pi pi-box" severity="secondary" [outlined]="true" class="flex-1"
+              styleClass="w-full" [style]="{ 'min-height': '44px' }" (onClick)="abrirQuemRola()" />
+          </div>
           @if (store.erro(); as erro) {
             <p class="m-0" role="alert">{{ erro }}</p>
           }
@@ -140,6 +154,15 @@ interface Anteriores {
                 }
               </ul>
             }
+            @if (estado.danosSemJogada?.length) {
+              <ul class="list-none p-0 m-0" aria-label="Danos sem jogada">
+                @for (dano of estado.danosSemJogada; track dano.acaoId) {
+                  <li class="py-2 border-bottom-1 surface-border">
+                    <app-dano-feito [jogoId]="jogoId()" [dano]="dano" (danoGravado)="danoGravado.emit($event)" />
+                  </li>
+                }
+              </ul>
+            }
             @if (store.jogadas().length) {
               <ul class="list-none p-0 m-0">
                 @for (jogada of store.jogadas(); track jogada.id) {
@@ -152,6 +175,11 @@ interface Anteriores {
                       </div>
                     } @else {
                       <app-linha-da-jogada [jogada]="jogada" [mestre]="true" />
+                    }
+                    @if (!jogada.soTotal) {
+                      @for (dano of jogada.danos; track dano.acaoId) {
+                        <app-dano-feito [jogoId]="jogoId()" [dano]="dano" (danoGravado)="danoGravado.emit($event)" />
+                      }
                     }
                   </li>
                 }
@@ -193,6 +221,8 @@ interface Anteriores {
           </label>
           <small class="text-color-secondary">Desligado, rola só quem você chamar.</small>
         </div>
+        <p-button label="Aplicar dano" severity="secondary" [outlined]="true" styleClass="w-full"
+          [style]="{ 'min-height': '44px' }" [disabled]="!store.estado()" (onClick)="mais.hide(); abrirDano(null)" />
         <p-button label="Jogadas de mesas anteriores" severity="secondary" [outlined]="true" styleClass="w-full"
           [style]="{ 'min-height': '44px' }" (onClick)="abrirAnteriores(mais)" />
         <p-button label="Encerrar mesa" severity="secondary" [outlined]="true" styleClass="w-full"
@@ -229,7 +259,18 @@ interface Anteriores {
 
     @if (alvo(); as quem) {
       <app-rolar-na-mesa [jogoId]="jogoId()" [resumo]="quem.resumo" [fichaId]="quem.fichaId" [mestre]="true"
+        [chamada]="quem.chamada ?? null" [comecarNoFisico]="!!quem.chamada" (rolou)="quem.chamada && store.reler()"
         (fechar)="alvo.set(null)" />
+    }
+
+    @if (chamando(); as c) {
+      <app-chamar-na-mesa [jogoId]="jogoId()" [personagens]="emJogo()" [marcados]="c.marcados" [querRolar]="quemPediu()"
+        (fechar)="chamando.set(null)" />
+    }
+
+    @if (dando(); as d) {
+      <app-dano-da-mesa [jogoId]="jogoId()" [alvos]="alvosDoDano()" [jogada]="d.jogada"
+        (danoGravado)="danoGravado.emit($event)" (fechar)="dando.set(null)" />
     }
 
     @if (anulando(); as jogada) {
@@ -294,6 +335,10 @@ export class MesaNoPainelComponent {
   readonly jogoId = input.required<number>();
   /** Personagens, NPCs e companheiros do Painel */
   readonly fichas = input.required<Ficha[]>();
+  /** Os selecionados no Painel: já vêm marcados para chamar */
+  readonly marcados = input<readonly number[]>([]);
+  /** A ficha que perdeu ou recuperou vida: o Painel relê a linha dela */
+  readonly danoGravado = output<number>();
 
   protected readonly store = inject(MesaStore);
   protected readonly tela = inject(TelaCelular);
@@ -309,6 +354,12 @@ export class MesaNoPainelComponent {
 
   protected readonly gaveta = signal(false);
   protected readonly linha = computed(() => {
+    const [primeiro, ...outros] = this.querem();
+    if (primeiro) {
+      return outros.length
+        ? `Mesa online · ${primeiro.nome} e mais ${outros.length} querem rolar`
+        : `Mesa online · ${primeiro.nome} quer rolar`;
+    }
     const ultima = this.store.jogadas().find((j) => !j.anulada);
     if (!ultima) return 'Mesa online';
     return this.store.rolando().has(ultima.id)
@@ -317,6 +368,8 @@ export class MesaNoPainelComponent {
   });
 
   protected readonly querem = computed(() => (this.store.estado()?.pessoas ?? []).filter((p) => p.querRolar));
+
+  protected readonly quemPediu = computed(() => this.querem().flatMap((p) => (p.fichaId ? [p.fichaId] : [])));
 
   /** O que cada chamado fez. O sistema não diz quem passou. */
   protected readonly chamadas = computed(() => {
@@ -348,7 +401,10 @@ export class MesaNoPainelComponent {
     const termo = this.emJogo().length > COM_BUSCA ? semAcento(this.busca().trim()) : '';
     return this.emJogo().filter((f) => semAcento(f.nome).includes(termo));
   });
-  protected readonly alvo = signal<{ fichaId: number | null; resumo: FichaResumo | null } | null>(null);
+  protected readonly alvo = signal<{ fichaId: number | null; resumo: FichaResumo | null; chamada?: Chamada } | null>(null);
+  protected readonly chamando = signal<{ marcados: readonly number[] } | null>(null);
+  protected readonly dando = signal<{ jogada: JogadaAVista | null } | null>(null);
+  protected readonly alvosDoDano = computed(() => this.emJogo().map(({ id, nome }) => ({ id, nome })));
 
   protected readonly anulando = signal<JogadaAVista | null>(null);
   protected readonly motivo = signal('');
@@ -371,6 +427,7 @@ export class MesaNoPainelComponent {
     if (jogada.soTotal) return;
     const escondida = jogada.visibilidade === 'ESCONDIDA';
     this.itens.set([
+      { label: 'Aplicar dano', icon: 'pi pi-heart', command: () => this.abrirDano(jogada) },
       ...(escondida || jogada.visibilidade === 'SO_TOTAL'
         ? [{ label: 'Mostrar a todos', icon: 'pi pi-eye', command: () => this.mostrarATodos(jogada) }]
         : []),
@@ -383,8 +440,30 @@ export class MesaNoPainelComponent {
   }
 
   protected abrirMenuDaChamada(evento: Event, id: string, menu: { toggle: (e: Event) => void }): void {
-    this.itens.set([{ label: 'Cancelar chamada', icon: 'pi pi-times', command: () => this.cancelarChamada(id) }]);
+    const pedido = this.store.estado()?.pedidos?.find((p) => p.id === id);
+    const { tipo } = pedido ?? {};
+    // Sem o tipo (servidor antigo) não há como saber que dados pedir
+    const faltam = tipo ? pedido!.respostas.filter((r) => r.situacao !== 'ROLOU') : [];
+    this.itens.set([
+      ...faltam.map((r) => ({
+        label: `Digitar por ${r.nome}`,
+        icon: 'pi pi-pencil',
+        command: () => this.lerERolar(r.fichaId, r.nome, {
+          id, fichaId: r.fichaId, titulo: pedido!.titulo, tipo: tipo!, configId: pedido!.configId,
+          ajuste: pedido!.ajuste, livre: pedido!.livre,
+        }),
+      })),
+      { label: 'Cancelar chamada', icon: 'pi pi-times', command: () => this.cancelarChamada(id) },
+    ]);
     menu.toggle(evento);
+  }
+
+  protected abrirChamar(marcados: readonly number[]): void {
+    this.chamando.set({ marcados });
+  }
+
+  protected abrirDano(jogada: JogadaAVista | null): void {
+    this.dando.set({ jogada });
   }
 
   private cancelarChamada(id: string): void {
@@ -447,11 +526,15 @@ export class MesaNoPainelComponent {
   protected rolarPor(ficha: Ficha | null): void {
     this.quemRola.set(false);
     if (!ficha) return this.alvo.set({ fichaId: null, resumo: null });
-    this.leitura.getFichaResumo(ficha.id)
+    this.lerERolar(ficha.id, ficha.nome);
+  }
+
+  private lerERolar(fichaId: number, nome: string, chamada?: Chamada): void {
+    this.leitura.getFichaResumo(fichaId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (resumo) => this.alvo.set({ fichaId: ficha.id, resumo }),
-        error: () => this.toast.error(`Não foi possível ler ${ficha.nome}. Tente de novo.`),
+        next: (resumo) => this.alvo.set({ fichaId, resumo, chamada }),
+        error: () => this.toast.error(`Não foi possível ler ${nome}. Tente de novo.`),
       });
   }
 

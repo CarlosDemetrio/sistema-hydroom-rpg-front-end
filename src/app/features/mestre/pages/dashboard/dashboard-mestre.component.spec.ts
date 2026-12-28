@@ -1,5 +1,5 @@
 /** Painel da sessão: renderiza o template de verdade. */
-import { Component, Input, Output, signal } from '@angular/core';
+import { Component, Input, Output, signal, EventEmitter } from '@angular/core';
 import { DeferBlockBehavior, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
@@ -83,6 +83,8 @@ class BarraStub {
 class MesaStub {
   @Input() jogoId!: number;
   @Input() fichas: Ficha[] = [];
+  @Input() marcados: number[] = [];
+  @Output() danoGravado = new EventEmitter<number>();
 }
 
 function ficha(id: number, nome: string, extra: Partial<Ficha> = {}): Ficha {
@@ -385,6 +387,20 @@ describe('DashboardMestreComponent', () => {
       expect(t.barra()!.secundaria?.id).toBe(secundaria);
       expect(t.barra()!.mais.map((a) => a.id)).toContain('mesa');
       expect(screen.queryByRole('button', { name: 'Abrir mesa online' })).toBeNull();
+    });
+
+    it('a mesa recebe os selecionados e, depois do dano, o Painel relê a linha', async () => {
+      const t = await montar({ mesa: 'aberta' });
+      await vi.waitFor(() => expect(mesa()).not.toBeNull());
+      const stub = () => t.fixture.debugElement.query(By.directive(MesaStub)).componentInstance as MesaStub;
+      t.fixture.componentInstance['marcar'](1, true);
+      await t.assentar();
+      expect(stub().marcados).toEqual([1]);
+
+      t.fichasApi.getFichaResumo.mockClear();
+      stub().danoGravado.emit(2);
+      await t.assentar();
+      expect(t.fichasApi.getFichaResumo).toHaveBeenCalledExactlyOnceWith(2);
     });
   });
 

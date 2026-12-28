@@ -6,24 +6,27 @@ import { of, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Ficha } from '@core/models';
-import type { EstadoDaMesa, JogadaAVista, Pedido } from '@core/models/mesa.model';
+import type { Dano, EstadoDaMesa, JogadaAVista, Pedido } from '@core/models/mesa.model';
 import { MesaApiService } from '@core/services/api/mesa-api.service';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { ToastService } from '@services/toast.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
-import { registrarInputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
+import { registrarInputs, setInput } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
 import { JanelaDaCarteiraComponent } from '@features/jogador/pages/ficha-detail/components/carteira/janela-da-carteira.component';
 import { DadoDaMesaComponent } from '@shared/components/mesa/dado-da-mesa.component';
 import { LinhaDaJogadaComponent } from '@shared/components/mesa/linha-da-jogada.component';
 import { MesaStore } from '@shared/components/mesa/mesa.store';
 import { PessoasDaMesaComponent } from '@shared/components/mesa/pessoas-da-mesa.component';
 import { RolarNaMesaComponent } from '@shared/components/mesa/rolar-na-mesa.component';
+import { ChamarNaMesaComponent } from './chamar-na-mesa.component';
+import { DanoDaMesaComponent } from './dano-da-mesa.component';
+import { DanoFeitoComponent } from './dano-feito.component';
 import { MesaNoPainelComponent } from './mesa-no-painel.component';
 import { PainelLeituraService } from './painel-leitura.service';
 
-registrarInputs(MesaNoPainelComponent, ['jogoId', 'fichas']);
+registrarInputs(MesaNoPainelComponent, ['jogoId', 'fichas', 'marcados']);
 registrarInputs(LinhaDaJogadaComponent, ['jogada', 'mestre']);
 
 @Component({ selector: 'app-janela-da-carteira', template: '<h2>{{ titulo }}</h2><ng-content /><ng-content select="[rodape]" />' })
@@ -32,13 +35,54 @@ class JanelaFalsa {
   @Input() travada = false;
   @Output() fechar = new EventEmitter<void>();
 }
-@Component({ selector: 'app-rolar-na-mesa', template: 'rolando por {{ fichaId ?? "Mestre" }} como {{ mestre }}' })
+@Component({
+  selector: 'app-rolar-na-mesa',
+  template: 'rolando por {{ fichaId ?? "Mestre" }} como {{ mestre }}'
+    + '@if (chamada) { chamada {{ chamada.id }} {{ chamada.tipo }} {{ chamada.configId }} {{ chamada.ajuste }} físico {{ comecarNoFisico }} }'
+    + '<button type="button" (click)="rolou.emit()">mandar</button>',
+})
 class RolarFalso {
   @Input() jogoId = 0;
   @Input() resumo: unknown = null;
   @Input() fichaId: number | null = null;
   @Input() mestre = false;
+  @Input() chamada: { id: string; tipo: string; configId?: number; ajuste: number } | null = null;
+  @Input() comecarNoFisico = false;
+  @Output() rolou = new EventEmitter<void>();
   @Output() fechar = new EventEmitter<void>();
+}
+@Component({
+  selector: 'app-chamar-na-mesa',
+  template: 'chamar {{ nomes() }} marcados [{{ marcados }}] querem [{{ querRolar }}]',
+})
+class ChamarFalso {
+  @Input() jogoId = 0;
+  @Input() personagens: { nome: string }[] = [];
+  @Input() marcados: readonly number[] = [];
+  @Input() querRolar: readonly number[] = [];
+  @Output() fechar = new EventEmitter<void>();
+  nomes = () => this.personagens.map((p) => p.nome).join(',');
+}
+@Component({
+  selector: 'app-dano-da-mesa',
+  template: 'dano em {{ nomes() }} da jogada {{ jogada?.id ?? "nenhuma" }} <button type="button" (click)="danoGravado.emit(2)">gravar</button>',
+})
+class DanoFalso {
+  @Input() jogoId = 0;
+  @Input() alvos: { id: number; nome: string }[] = [];
+  @Input() jogada: { id: string } | null = null;
+  @Output() danoGravado = new EventEmitter<number>();
+  @Output() fechar = new EventEmitter<void>();
+  nomes = () => this.alvos.map((a) => a.nome).join(',');
+}
+@Component({
+  selector: 'app-dano-feito',
+  template: '{{ dano.valor }} de dano em {{ dano.nome }} <button type="button" (click)="danoGravado.emit(dano.fichaId)">Desfazer {{ dano.acaoId }}</button>',
+})
+class DanoFeitoFalso {
+  @Input() jogoId = 0;
+  @Input() dano!: Dano;
+  @Output() danoGravado = new EventEmitter<number>();
 }
 @Component({ selector: 'app-dado-da-mesa', template: '' })
 class DadoFalso {}
@@ -126,13 +170,17 @@ describe('MesaNoPainelComponent', () => {
     });
     TestBed.overrideComponent(MesaNoPainelComponent, {
       remove: {
-        imports: [JanelaDaCarteiraComponent, RolarNaMesaComponent, DadoDaMesaComponent, PessoasDaMesaComponent, AjudaComponent],
+        imports: [
+          JanelaDaCarteiraComponent, RolarNaMesaComponent, DadoDaMesaComponent, PessoasDaMesaComponent, AjudaComponent,
+          ChamarNaMesaComponent, DanoDaMesaComponent, DanoFeitoComponent,
+        ],
       },
-      add: { imports: [JanelaFalsa, RolarFalso, DadoFalso, PessoasFalsas, AjudaFalsa] },
+      add: {
+        imports: [JanelaFalsa, RolarFalso, DadoFalso, PessoasFalsas, AjudaFalsa, ChamarFalso, DanoFalso, DanoFeitoFalso],
+      },
     });
     fixture = TestBed.createComponent(MesaNoPainelComponent);
     const comp = fixture.componentInstance as unknown as Record<string, never>;
-    const { setInput } = await import('@shared/components/distribuidor-pontos/signal-inputs.testing');
     setInput(comp, 'jogoId', 10);
     setInput(comp, 'fichas', FICHAS);
     el = fixture.nativeElement;
@@ -150,13 +198,13 @@ describe('MesaNoPainelComponent', () => {
     await montar([jogada({ visibilidade: 'ESCONDIDA' })]);
     expect(texto()).toContain('Só você vê');
     await abrirJogada();
-    expect(itensDoMenu()).toEqual(['Mostrar a todos', 'Mostrar só o total', 'Anular']);
+    expect(itensDoMenu()).toEqual(['Aplicar dano', 'Mostrar a todos', 'Mostrar só o total', 'Anular']);
   });
 
   it('jogada à vista não oferece mostrar; a anulada não tem menu', async () => {
     await montar([jogada()]);
     await abrirJogada();
-    expect(itensDoMenu()).toEqual(['Anular']);
+    expect(itensDoMenu()).toEqual(['Aplicar dano', 'Anular']);
 
     fixture.destroy();
     document.body.innerHTML = '';
@@ -255,6 +303,7 @@ describe('MesaNoPainelComponent', () => {
 
   const pedido = (extra: Partial<Pedido> = {}): Pedido => ({
     id: 'p1', titulo: 'Furtividade', ajuste: 0, dificuldade: 15, em: '2026-12-28T10:00:00',
+    tipo: 'APTIDAO', configId: 7,
     respostas: [
       { fichaId: 1, nome: 'Bia', situacao: 'ROLOU', jogadaId: 'j1' },
       { fichaId: 4, nome: 'Duda', situacao: 'ESPERANDO' },
@@ -301,18 +350,107 @@ describe('MesaNoPainelComponent', () => {
   it('chamada: o menu cancela e relê a mesa', async () => {
     await montar([], { extra: { pedidos: [pedido()] } });
     await tocar('Opções da chamada Furtividade');
-    expect(itensDoMenu()).toEqual(['Cancelar chamada']);
+    expect(itensDoMenu()).toEqual(['Digitar por Duda', 'Digitar por Lia', 'Cancelar chamada']);
     api['estado'].mockClear();
     await tocar('Cancelar chamada');
     expect(api['cancelarPedido']).toHaveBeenCalledExactlyOnceWith(10, 'p1');
     expect(api['estado']).toHaveBeenCalled();
   });
 
-  it('quem quer rolar aparece no alto, sem botão', async () => {
-    const pessoa = (nome: string, querRolar: boolean) => ({ nome, mestre: false, eu: false, fora: false, querRolar });
-    await montar([], { extra: { pessoas: [pessoa('Bia', true), pessoa('Duda', false)] } });
+  const pessoa = (nome: string, querRolar: boolean, fichaId: number) =>
+    ({ nome, mestre: false, eu: false, fora: false, querRolar, fichaId });
+
+  it('"Chamar" é o principal e "Rolar" o secundário; só quem está em jogo, com os selecionados do Painel', async () => {
+    await montar();
+    setInput(fixture.componentInstance as never, 'marcados', [1, 2]);
+    await assentar();
+    expect(botao('Chamar')!.classList).not.toContain('p-button-secondary');
+    expect(botao('Rolar')!.classList).toContain('p-button-secondary');
+    await tocar('Chamar');
+    expect(texto()).toContain('chamar Aria,Goblin marcados [1,2] querem []');
+  });
+
+  it('"Bia quer rolar" tem "Chamar", que abre só com Bia marcada', async () => {
+    await montar([], { extra: { pessoas: [pessoa('Bia', true, 1), pessoa('Duda', false, 4)] } });
+    setInput(fixture.componentInstance as never, 'marcados', [2]);
+    await assentar();
     expect(texto()).toContain('Bia quer rolar');
     expect(texto()).not.toContain('Duda quer rolar');
-    expect(botao('Chamar')).toBeUndefined();
+    await tocar('Chamar Bia');
+    expect(texto()).toContain('marcados [1] querem [1]');
+  });
+
+  it('no celular a linha fechada avisa quem quer rolar, enquanto houver pedido', async () => {
+    await montar([jogada()], { celular: true, extra: { pessoas: [pessoa('Bia', true, 1)] } });
+    expect(el.textContent).toContain('Mesa online · Bia quer rolar');
+    api['estado'].mockReturnValue(of({ aberta: true, codigo: 'm1', pessoas: [], jogadas: [jogada()] }));
+    fixture.debugElement.injector.get(MesaStore).reler();
+    await assentar();
+    expect(el.textContent).toContain('Mesa online · Bia tirou 23');
+  });
+
+  it('com mais de um pedindo, a linha diz quantos', async () => {
+    await montar([], { celular: true, extra: { pessoas: [pessoa('Bia', true, 1), pessoa('Duda', true, 4)] } });
+    expect(el.textContent).toContain('Mesa online · Bia e mais 1 querem rolar');
+  });
+
+  it('"Digitar por Duda" abre a janela com a chamada, já no dado físico', async () => {
+    await montar([], { extra: { pedidos: [pedido({ ajuste: 2 })] } });
+    await tocar('Opções da chamada Furtividade');
+    await tocar('Digitar por Duda');
+    expect(resumos).toHaveBeenCalledExactlyOnceWith(4);
+    expect(texto()).toContain('rolando por 4 como true chamada p1 APTIDAO 7 2 físico true');
+  });
+
+  it('digitado por alguém, a mesa é relida: o aviso do próprio aparelho não chega', async () => {
+    await montar([], { extra: { pedidos: [pedido()] } });
+    await tocar('Opções da chamada Furtividade');
+    await tocar('Digitar por Duda');
+    api['estado'].mockClear();
+    await tocar('mandar');
+    expect(api['estado']).toHaveBeenCalledTimes(1);
+  });
+
+  it('chamada de servidor antigo, sem o tipo, só cancela', async () => {
+    await montar([], { extra: { pedidos: [pedido({ tipo: undefined })] } });
+    await tocar('Opções da chamada Furtividade');
+    expect(itensDoMenu()).toEqual(['Cancelar chamada']);
+  });
+
+  it('"Aplicar dano" no menu da jogada leva a jogada; em "Mais", nenhuma. Os alvos são os que estão em jogo', async () => {
+    await montar();
+    await abrirJogada();
+    await tocar('Aplicar dano');
+    expect(texto()).toContain('dano em Aria,Goblin da jogada j1');
+
+    (fixture.componentInstance as unknown as { dando: { set(v: null): void } }).dando.set(null);
+    await assentar();
+    await tocar('Mais da mesa');
+    // O menu da jogada ainda está no documento: o botão é o do "Mais"
+    [...document.querySelectorAll<HTMLButtonElement>('.p-popover button')]
+      .find((b) => b.textContent!.trim() === 'Aplicar dano')!.click();
+    await assentar();
+    expect(texto()).toContain('dano em Aria,Goblin da jogada nenhuma');
+  });
+
+  it('o dano aparece embaixo da jogada, os sem jogada na mesma área, e o Painel fica sabendo', async () => {
+    const dano = (acaoId: string, nome: string, fichaId: number) =>
+      ({ acaoId, fichaId, nome, valor: 12, desfeito: false, podeDesfazer: true });
+    await montar([jogada({ danos: [dano('d1', 'Bram', 1)] })], { extra: { danosSemJogada: [dano('d2', 'Goblin', 2)] } });
+    const gravados: number[] = [];
+    fixture.componentInstance.danoGravado.subscribe((id) => gravados.push(id));
+
+    const area = el.querySelector('.rolavel')!;
+    expect(area.textContent).toContain('12 de dano em Bram');
+    expect(area.textContent).toContain('12 de dano em Goblin');
+    // Fora do toque que abre o menu da jogada
+    expect(el.querySelector('[role="button"][aria-haspopup="menu"] app-dano-feito')).toBeNull();
+
+    await tocar('Desfazer d1');
+    await tocar('Desfazer d2');
+    await tocar('Mais da mesa');
+    await tocar('Aplicar dano');
+    await tocar('gravar');
+    expect(gravados).toEqual([1, 2, 2]);
   });
 });
