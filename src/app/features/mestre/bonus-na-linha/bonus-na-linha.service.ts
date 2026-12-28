@@ -10,6 +10,7 @@ import { ContaAberta } from '@shared/components/parcelas/gaveta-da-conta.compone
 import { contaDoNumero } from '@shared/components/parcelas/parcelas';
 import { dadoDaFicha } from '@shared/components/parcelas/dado-da-ficha';
 import { PainelLeituraService } from '../pages/dashboard/painel-leitura.service';
+import { pelosItens } from '@shared/utils/pelos-itens';
 
 export interface ResumoDaLinha {
   resumo?: FichaResumo;
@@ -222,7 +223,7 @@ function paraLinha(minhas: FichaVantagemResponse[], configs: VantagemConfig[]): 
           nivel: minha.nivelAtual,
           nivelMaximo: minha.nivelMaximo,
           tipo,
-          descricao: [config?.descricaoEfeito, config?.descricao].filter(Boolean).join('\n\n') || null,
+          descricao: [pelosItens(minha.pelosItens), config?.descricaoEfeito, config?.descricao].filter(Boolean).join('\n\n') || null,
         },
       }];
     })

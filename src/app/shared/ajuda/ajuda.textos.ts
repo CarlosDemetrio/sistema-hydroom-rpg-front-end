@@ -604,7 +604,7 @@ export const AJUDA = {
   },
   'ficha.habilidades': {
     titulo: 'Habilidades',
-    texto: 'Habilidade é o que o personagem faz na vez dele; pode gastar essência. Novas chegam com o nível, sem gastar pontos, e a que evolui entra no lugar da anterior.',
+    texto: 'Habilidade é o que o personagem faz na vez dele; pode gastar essência. Novas chegam com o nível, sem gastar pontos, e a que evolui entra no lugar da anterior. A que vem de um item só vale com ele equipado.',
     exemplo: '"Golpe giratório", dano "2D6+FOR".',
   },
   'ficha.titulos': {
@@ -727,7 +727,7 @@ export const AJUDA = {
   },
   'vantagens.origem': {
     titulo: 'De onde veio',
-    texto: 'Comprada, dada pela classe ou raça, ou concedida pelo Mestre. As dadas não gastam pontos.',
+    texto: 'Comprada, dada pela classe ou raça, concedida pelo Mestre ou emprestada por um item equipado. As dadas e as de item não gastam pontos. A de item sai quando ele é desequipado.',
     exemplo: 'uma vantagem dada pela classe diz "não gastou ponto".',
   },
   'vantagens.insolitus': {

@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { Subject } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
@@ -65,5 +65,18 @@ describe('BonusNaLinhaService', () => {
     pedidos[1].next(resumo(7));
     pedidos[0].next(resumo(5));
     expect(bonus.resumos()[1].resumo?.bonusTotais['Reflexo']).toBe(7);
+  });
+
+
+  it('(FE-189) a vantagem do item diz de onde vem na linha do Mestre', () => {
+    const { bonus } = montar();
+    const minhas = [{ id: -12, vantagemConfigId: 12, nomeVantagem: 'Força Bruta', nivelAtual: 2, nivelMaximo: 5,
+      custoPago: 0, pelosItens: ['Anel da Força'] }];
+    Object.assign(TestBed.inject(PainelLeituraService), {
+      listVantagens: () => of(minhas),
+      listConfigVantagens: () => of([{ id: 12, descricaoEfeito: 'Bate mais forte', tipoVantagem: 'VANTAGEM' }]),
+    });
+    bonus.lerVantagens(10, 1);
+    expect(bonus.vantagens()[1].lista[0].descricao).toBe('Pelo item: Anel da Força\n\nBate mais forte');
   });
 });

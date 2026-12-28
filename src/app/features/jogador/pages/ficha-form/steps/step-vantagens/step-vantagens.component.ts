@@ -49,6 +49,7 @@ import { descricaoAlemDaConta, efeitosEmTexto, pontosTexto } from '@shared/compo
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { quantasVidas } from '@shared/components/detalhe/pre-requisito';
 import { Doadores, lerDoadores, quemDeu } from '../../../quem-deu';
+import { nivelDaCompra, soDoItem, textoDaElevada } from '@shared/utils/pelos-itens';
 
 type Aba = 'comprar' | 'aindaNao' | 'minhas';
 type Acao = 'mais' | 'menos' | 'retirar';
@@ -61,7 +62,8 @@ interface Item {
   config: VantagemConfig;
   situacao: VantagemDisponivel | null;
   /** Preenchida quando a ficha já tem a vantagem */
-  minha: (FichaVantagemResponse & { origem?: string | null }) | null;
+  /** `nivelAtual` é o pago, sobre o qual os botões agem; `vale` é o que está valendo */
+  minha: (FichaVantagemResponse & { origem?: string | null; vale: number }) | null;
 }
 
 /** Descrição maior que isto é cortada no cartão */
@@ -324,7 +326,7 @@ const ORIGENS: Record<string, string> = {
         @if (item.minha; as minha) {
           <span class="text-sm text-color-secondary">
             @if (!comControles(item)) {
-              Nível {{ minha.nivelAtual }} de {{ minha.nivelMaximo }}{{ minha.pontosDevolvidos ? ' ·' : '' }}
+              Nível {{ minha.vale }} de {{ minha.nivelMaximo }}{{ minha.pontosDevolvidos ? ' ·' : '' }}
             }
             @if (minha.pontosDevolvidos) {
               Devolveu {{ emPontos(minha.pontosDevolvidos) }}
@@ -334,6 +336,9 @@ const ORIGENS: Record<string, string> = {
           <span class="text-sm text-color-secondary">
             Devolve {{ emPontos(item.config.pontosDevolvidos) }}{{ item.config.nivelMaximo > 1 ? ' por nível' : '' }}
           </span>
+        }
+        @if (elevada(item); as texto) {
+          <span class="text-sm text-color-secondary">{{ texto }}</span>
         }
         @for (efeito of efeitos(item); track $index) {
           <span class="font-semibold" [style.color]="efeito.penalidade ? 'var(--app-perda)' : null">{{ efeito.texto }}</span>
@@ -424,7 +429,7 @@ const ORIGENS: Record<string, string> = {
               (onClick)="baixar(item, $event)"
             />
           }
-          <span class="font-semibold white-space-nowrap">Nível {{ minha.nivelAtual }} de {{ minha.nivelMaximo }}</span>
+          <span class="font-semibold white-space-nowrap">Nível {{ minha.vale }} de {{ minha.nivelMaximo }}</span>
           <p-button
             icon="pi pi-plus"
             data-acao="mais"
@@ -469,13 +474,17 @@ const ORIGENS: Record<string, string> = {
         @if (item.minha; as minha) {
           <span class="text-sm text-color-secondary">
             @if (!comControles(item)) {
-              Nível {{ minha.nivelAtual }} de {{ minha.nivelMaximo }} ·
+              Nível {{ minha.vale }} de {{ minha.nivelMaximo }} ·
             }
             {{ pontosGastos(minha.custoPago) }}
             @if (origem(item); as de) {
               · {{ de }}
             }
           </span>
+        }
+
+        @if (elevada(item); as texto) {
+          <span class="text-sm text-color-secondary">{{ texto }}</span>
         }
 
         @if (textos().get(item.id); as t) {
@@ -577,7 +586,7 @@ const ORIGENS: Record<string, string> = {
             }
             <span class="text-color-secondary">
               @if (item.minha) {
-                Nível {{ item.minha.nivelAtual }} de {{ item.config.nivelMaximo }}
+                Nível {{ item.minha.vale }} de {{ item.config.nivelMaximo }}
               } @else {
                 Vai até o nível {{ item.config.nivelMaximo }}
               }
@@ -585,6 +594,9 @@ const ORIGENS: Record<string, string> = {
           </div>
           @if (exclusividade(item); as etiqueta) {
             <div><p-tag [value]="etiqueta" severity="info" /></div>
+          }
+          @if (elevada(item); as texto) {
+            <span class="text-sm text-color-secondary">{{ texto }}</span>
           }
           @if (item.config.descricao) {
             <p class="m-0 line-height-3">{{ item.config.descricao }}</p>
@@ -743,7 +755,8 @@ export class StepVantagensComponent implements OnInit {
   protected readonly itens = computed<Item[]>(() => {
     const mestre = this.isMestre();
     const situacoes = new Map(this.disponiveis().map((d) => [d.vantagemConfigId, mestre ? situacaoParaOMestre(d) : d]));
-    const minhas = new Map(this.compradas().map((v) => [v.vantagemConfigId, v]));
+    const minhas = new Map(this.compradas().filter((v) => !soDoItem(v.id))
+      .map((v) => [v.vantagemConfigId, { ...v, nivelAtual: nivelDaCompra(v), vale: v.nivelAtual }]));
     return this.configs()
       // Título é só do Mestre, e não entra na criação
       .filter((c) => c.tipoVantagem !== 'TITULO')
@@ -979,6 +992,12 @@ export class StepVantagensComponent implements OnInit {
   }
 
   protected readonly emPontos = pontosTexto;
+
+  protected elevada({ minha }: Item): string | null {
+    return minha && minha.vale > minha.nivelAtual
+      ? textoDaElevada(minha.pelosItens, minha.nivelAtual, this.isMestre())
+      : null;
+  }
 
   private ehDesvantagem(item: Item): boolean {
     return item.config.tipoVantagem === 'DESVANTAGEM';

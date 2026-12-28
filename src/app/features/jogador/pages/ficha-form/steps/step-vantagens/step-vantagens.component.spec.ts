@@ -1134,3 +1134,22 @@ describe('Vantagens: criação livre', () => {
     expect(botao('Retirar Combate Ofensivo')).toBeNull();
   });
 });
+
+describe('(FE-189) a criação não trata a do item como comprada', () => {
+  it('a só do item continua à venda e a elevada age sobre o nível comprado', async () => {
+    const t = await montar({
+      compradas: [
+        comprada(1, 'Combate Ofensivo', { id: -1, custoPago: 0, nivelAtual: 2, pelosItens: ['Anel'] }),
+        comprada(2, 'Ataque Poderoso', { nivelAtual: 3, nivelComprado: 1, pelosItens: ['Botas'], origem: 'JOGADOR' }),
+      ],
+      disponiveis: [disponivel(1), disponivel(2)],
+    });
+    // Comprar, e não subir: ela não é da pessoa
+    expect(screen.getByRole('button', { name: 'Comprar Combate Ofensivo' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Retirar Combate Ofensivo' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Subir Ataque Poderoso para o nível 2' })).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Baixar Ataque Poderoso' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(t.texto()).toContain('Nível 3 de 3');
+    expect(t.texto()).toContain('Pelo item: Botas. Você comprou o nível 1.');
+  });
+});

@@ -60,6 +60,7 @@ import { Doadores, lerDoadores, quemDeu } from '../../../quem-deu';
 import { StepVantagensComponent } from '../../../ficha-form/steps/step-vantagens/step-vantagens.component';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { nivelDaCompra, pelosItens, soAsCompradas, soDoItem, textoDaElevada } from '@shared/utils/pelos-itens';
 
 type Filtro = 'todas' | 'subir' | 'maximo';
 
@@ -72,6 +73,10 @@ interface Linha {
   insolitus: boolean;
   desvantagem: boolean;
   exclusiva: string | null;
+  /** Só vem de item: nada nela se compra, baixa ou revoga */
+  emprestada: boolean;
+  /** O nível pago, sobre o qual os botões agem */
+  comprado: number;
 }
 
 const pontos = (n: number) => `${n} ${n === 1 ? 'ponto' : 'pontos'}`;
@@ -303,6 +308,9 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
                         @if (apoio(linha); as dados) {
                           <span class="text-sm text-color-secondary">{{ dados }}</span>
                         }
+                        @if (doItem(linha); as texto) {
+                          <span class="text-sm text-color-secondary">{{ texto }}</span>
+                        }
                         @if (proximo(linha); as passo) {
                           <span data-testid="proximo" class="flex align-items-center gap-2" [class.font-semibold]="passo.pode" [class.text-color-secondary]="!passo.pode">
                             <i [class]="passo.icone" aria-hidden="true"></i>
@@ -354,12 +362,12 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
         @if (detalhe(); as linha) {
           <div class="flex flex-column gap-3 quebra" tabindex="-1">
             <div class="flex flex-wrap align-items-center column-gap-3">
-              <span>Nível {{ linha.minha.nivelAtual }} de {{ linha.minha.nivelMaximo }}</span>
+              <span>{{ nivelEscrito(linha) }}</span>
               @if (linha.desvantagem) {
                 @if (linha.minha.pontosDevolvidos) {
                   <span>Devolveu {{ emPontos(linha.minha.pontosDevolvidos) }}</span>
                 }
-              } @else if (!linha.insolitus) {
+              } @else if (!linha.insolitus && !linha.emprestada) {
                 <span>{{ gasto(linha) }}</span>
               }
               @if (linha.exclusiva) {
@@ -394,10 +402,10 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
               </p-message>
             }
 
-            @if (linha.config; as config) {
+            @if (!linha.emprestada && linha.config; as config) {
               <app-progressao-nivel
                 [config]="config"
-                [nivelAtual]="linha.minha.nivelAtual"
+                [nivelAtual]="linha.comprado"
                 [custoPago]="linha.minha.custoPago"
                 [origem]="linha.minha.origem"
                 [custoProximo]="linha.situacao?.custoProximoNivel"
@@ -421,7 +429,7 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
                       icon="pi pi-plus"
                       data-acao="mais"
                       [outlined]="true"
-                      [ariaLabel]="'Subir ' + linha.nome + ' para o nível ' + (linha.minha.nivelAtual + 1)"
+                      [ariaLabel]="'Subir ' + linha.nome + ' para o nível ' + (linha.comprado + 1)"
                       [loading]="fazendo(linha, 'mais')"
                       [disabled]="emAndamento() !== null || !podeSubir(linha) || !!motivoSemSubir(linha).length"
                       (onClick)="pedirSubida(linha, $event)"
@@ -482,7 +490,7 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
                 [loading]="revogando()"
                 (onClick)="pedirRevogacao(linha)"
               />
-            } @else if (isMestre()) {
+            } @else if (isMestre() && !linha.emprestada) {
               <p-button
                 label="Revogar"
                 icon="pi pi-trash"
@@ -492,6 +500,14 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
                 [loading]="revogando()"
                 (onClick)="pedirRevogacao(linha)"
               />
+            }
+            @if (linha.minha.pelosItens?.length) {
+              @if (linha.emprestada) {
+                <p class="m-0 text-sm text-color-secondary">
+                  Sai da ficha quando o item for desequipado. Não gasta pontos e não cumpre requisito de outra vantagem ou item.
+                </p>
+              }
+              <p-button label="Ver o item" severity="secondary" [outlined]="true" [fluid]="true" (onClick)="irAoItem()" />
             }
             <app-editar-no-cadastro [jogoId]="jogoId()" tela="vantagens" [nome]="linha.config?.nome ?? null" />
           </div>
@@ -505,9 +521,9 @@ const posicaoDoGrupo = (titulo: string) => [INSOLITUS, DESVANTAGENS].indexOf(tit
         data-acao="menos"
         severity="secondary"
         [outlined]="true"
-        [ariaLabel]="'Baixar ' + linha.nome + (linha.minha.nivelAtual > 1 ? ' para o nível ' + (linha.minha.nivelAtual - 1) : '')"
+        [ariaLabel]="'Baixar ' + linha.nome + (linha.comprado > 1 ? ' para o nível ' + (linha.comprado - 1) : '')"
         [loading]="fazendo(linha, 'menos')"
-        [disabled]="emAndamento() !== null || linha.minha.nivelAtual <= 1"
+        [disabled]="emAndamento() !== null || linha.comprado <= 1"
         (onClick)="pedirBaixa(linha, $event)"
       />
     </ng-template>
@@ -692,6 +708,8 @@ export class FichaVantagensTabComponent {
 
   /** Comprou, subiu, concedeu ou revogou: quem mostra o resumo deve relê-lo */
   vantagensAlteradas = output<void>();
+  /** "Ver o item": quem segura as abas leva à Mochila */
+  verItem = output<void>();
 
   protected readonly carregando = signal(true);
   protected readonly falhou = signal(false);
@@ -752,6 +770,8 @@ export class FichaVantagensTabComponent {
         insolitus: (config?.tipoVantagem ?? minha.tipoVantagem) === 'INSOLITUS',
         desvantagem: (config?.tipoVantagem ?? minha.tipoVantagem) === 'DESVANTAGEM',
         exclusiva: partes.length ? `Exclusiva: ${partes.join(' + ')}` : null,
+        emprestada: soDoItem(minha.id),
+        comprado: nivelDaCompra(minha),
       };
     });
   });
@@ -807,7 +827,7 @@ export class FichaVantagensTabComponent {
   );
 
   protected readonly paraConceder = computed(() => {
-    const tem = new Set(this.compradas().map((v) => v.vantagemConfigId));
+    const tem = new Set(soAsCompradas(this.compradas()).map((v) => v.vantagemConfigId));
     return this.configs().filter((c) => c.tipoVantagem === 'INSOLITUS' && !tem.has(c.id));
   });
   protected readonly insolitusFiltrados = computed(() => {
@@ -829,7 +849,7 @@ export class FichaVantagensTabComponent {
     this.configs().some((c) => c.tipoVantagem === 'DESVANTAGEM'),
   );
   protected readonly paraDar = computed(() => {
-    const tem = new Set(this.compradas().map((v) => v.vantagemConfigId));
+    const tem = new Set(soAsCompradas(this.compradas()).map((v) => v.vantagemConfigId));
     return this.configs().filter((c) => c.tipoVantagem === 'DESVANTAGEM' && !tem.has(c.id));
   });
 
@@ -936,18 +956,35 @@ export class FichaVantagensTabComponent {
     this.vantagensAlteradas.emit();
   }
 
+  protected nivelEscrito(linha: Linha): string {
+    const sufixo = !linha.emprestada && linha.minha.pelosItens?.length ? ', pelo item' : '';
+    return `Nível ${linha.minha.nivelAtual} de ${linha.minha.nivelMaximo}${sufixo}`;
+  }
+
+  /** A linha própria do que vem de item; nulo nas outras */
+  protected doItem(linha: Linha): string | null {
+    if (linha.emprestada) return pelosItens(linha.minha.pelosItens);
+    return linha.minha.pelosItens?.length ? textoDaElevada(linha.minha.pelosItens, linha.comprado, this.isMestre()) : null;
+  }
+
+  protected irAoItem(): void {
+    this.selecionada.set(null);
+    this.verItem.emit();
+  }
+
   /** Dada pelo Mestre ou pela classe não gasta; a que depois subiu diz o que gastou */
   protected gasto(linha: Linha): string {
     const pago = linha.minha.custoPago ?? 0;
     if (pago) return `gastou ${pontos(pago)}`;
-    const de = linha.minha.origem === 'JOGADOR' ? null : this.origem(linha);
+    const de = linha.minha.origem === 'JOGADOR' ? null : this.origemDaCompra(linha);
     return de ? `${de}: não gastou ponto` : 'não gastou ponto';
   }
 
   /** O próximo passo da vantagem: quanto custa subir ou o que falta */
   protected proximo(linha: Linha): { texto: string; icone: string; pode: boolean } | null {
     if (linha.insolitus || linha.desvantagem || !linha.config) return null;
-    if (linha.minha.nivelAtual >= linha.minha.nivelMaximo) return { texto: 'Nível máximo', icone: 'pi pi-check', pode: false };
+    if (linha.emprestada) return null;
+    if (linha.comprado >= linha.minha.nivelMaximo) return { texto: 'Nível máximo', icone: 'pi pi-check', pode: false };
     const motivos = this.motivoSemSubir(linha);
     if (!motivos.length) return { texto: `Subir custa ${this.custo(linha)}`, icone: 'pi pi-arrow-up', pode: true };
     const texto = motivos.map((m) => m.replace(/^Requer /, 'Falta: ').replace(/\.$/, '')).join(' · ');
@@ -957,9 +994,9 @@ export class FichaVantagensTabComponent {
   /** Segunda linha do item: nível, quanto gastou e para quem é */
   protected apoio(linha: Linha): string {
     const dados = linha.insolitus
-      ? [this.origem(linha)!]
-      : [`Nível ${linha.minha.nivelAtual} de ${linha.minha.nivelMaximo}`];
-    if (!linha.insolitus && !linha.desvantagem) dados.push(this.gasto(linha));
+      ? (this.doItem(linha) ? [] : [this.origem(linha)!])
+      : [this.nivelEscrito(linha)];
+    if (!linha.insolitus && !linha.desvantagem && !linha.emprestada) dados.push(this.gasto(linha));
     if (linha.desvantagem && linha.minha.pontosDevolvidos) dados.push(`Devolveu ${pontos(linha.minha.pontosDevolvidos)}`);
     if (linha.exclusiva) dados.push(linha.exclusiva);
     return dados.join(' · ');
@@ -967,6 +1004,7 @@ export class FichaVantagensTabComponent {
 
   /** O Mestre retira qualquer uma; o jogador, no rascunho, a que ele escolheu */
   protected podeRetirar(linha: Linha): boolean {
+    if (linha.emprestada) return false;
     return this.isMestre() || (this.podeAumentarNivel() && this.rascunho() && linha.minha.origem === 'JOGADOR');
   }
 
@@ -1018,6 +1056,10 @@ export class FichaVantagensTabComponent {
   }
 
   protected origem(linha: Linha): string | null {
+    return this.doItem(linha) ?? this.origemDaCompra(linha);
+  }
+
+  private origemDaCompra(linha: Linha): string | null {
     // Raça e classe também dão insólitas: só é do Mestre o que não veio do sistema
     if (linha.insolitus && linha.minha.origem !== 'SISTEMA') return 'Dado pelo Mestre';
     if (linha.desvantagem && linha.minha.origem === 'JOGADOR') return 'Escolhida na criação';
@@ -1032,8 +1074,9 @@ export class FichaVantagensTabComponent {
     return (
       this.podeAumentarNivel() &&
       !linha.insolitus &&
+      !linha.emprestada &&
       linha.config !== null &&
-      linha.minha.nivelAtual < linha.minha.nivelMaximo
+      linha.comprado < linha.minha.nivelMaximo
     );
   }
 
@@ -1044,7 +1087,7 @@ export class FichaVantagensTabComponent {
   protected rotuloSubir(linha: Linha): string {
     const custo = this.custo(linha);
     const preco = !custo || linha.desvantagem ? '' : ` (${custo} ${custo === 1 ? 'pt' : 'pts'})`;
-    return `Subir para o nível ${linha.minha.nivelAtual + 1}${preco}`;
+    return `Subir para o nível ${linha.comprado + 1}${preco}`;
   }
 
   /** Vazio quando pode subir */
@@ -1060,7 +1103,7 @@ export class FichaVantagensTabComponent {
   }
 
   protected comControles(linha: Linha): boolean {
-    return !linha.insolitus && linha.config !== null && (this.isMestre() || (this.rascunho() && this.podeAumentarNivel()));
+    return !linha.insolitus && !linha.emprestada && linha.config !== null && (this.isMestre() || (this.rascunho() && this.podeAumentarNivel()));
   }
 
   /** O Mestre baixa qualquer uma; o jogador, no rascunho, o que comprou ou subiu */
@@ -1074,7 +1117,7 @@ export class FichaVantagensTabComponent {
   }
 
   protected pedirBaixa(linha: Linha, evento?: Event): void {
-    const nivel = linha.minha.nivelAtual - 1;
+    const nivel = linha.comprado - 1;
     // Baixar desvantagem tira pontos; a da classe ou raça não tinha devolvido nenhum
     const saem = linha.desvantagem
       ? Math.max(0, (linha.minha.pontosDevolvidos ?? 0) - (linha.config?.pontosDevolvidos ?? 0) * nivel)
@@ -1127,7 +1170,7 @@ export class FichaVantagensTabComponent {
       key: 'vantagensAba',
       header: linha.desvantagem ? 'Subir desvantagem' : 'Subir de nível',
       message: linha.desvantagem
-        ? `Subir ${linha.nome} para o nível ${linha.minha.nivelAtual + 1}?${devolve ? ` Devolve mais ${pontos(devolve)}.` : ''}`
+        ? `Subir ${linha.nome} para o nível ${linha.comprado + 1}?${devolve ? ` Devolve mais ${pontos(devolve)}.` : ''}`
         : `Subir ${linha.nome} ${preco}?${sobra} Só o Mestre pode desfazer.`,
       acceptLabel: 'Subir',
       rejectLabel: 'Agora não',

@@ -512,6 +512,7 @@ const ALVOS_DE_AJUSTE = ['ATRIBUTO', 'APTIDAO', 'BONUS', 'VIDA', 'ESSENCIA', 'AM
                             [isMestre]="isMestre()"
                             [ativa]="abaAtiva() === 'vantagens'"
                             (vantagensAlteradas)="relerResumo()"
+                            (verItem)="onTabChange('mochila')"
                           />
                         }
                       }
@@ -533,7 +534,7 @@ const ALVOS_DE_AJUSTE = ['ATRIBUTO', 'APTIDAO', 'BONUS', 'VIDA', 'ESSENCIA', 'AM
                               [rascunho]="ficha()!.status === 'RASCUNHO'"
                               [encerrada]="ficha()!.status === 'MORTA' || ficha()!.status === 'ABANDONADA'"
                               [alvos]="alvosAjuste()!"
-                              (inventarioAlterado)="relerResumo()"
+                              (inventarioAlterado)="aoMudarInventario()"
                             />
                           } @placeholder {
                             <p-skeleton height="10rem" />
@@ -1777,6 +1778,13 @@ export class FichaDetailComponent implements OnInit {
       },
       error: () => {},
     });
+  }
+
+  /** Equipar empresta e tira vantagem e habilidade: as abas já montadas releem */
+  protected aoMudarInventario(): void {
+    this.relerResumo();
+    this.estadoMudou.update((n) => n + 1);
+    this.abaVantagens()?.reler();
   }
 
   /** Ajuste ou Sorte: resumo, atributos e aptidões mudam juntos */

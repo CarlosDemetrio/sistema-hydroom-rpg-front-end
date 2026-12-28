@@ -38,6 +38,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { EscadaHabilidadeComponent } from '@shared/components/progressao/escada-habilidade.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { pelosItens, soDoItem } from '@shared/utils/pelos-itens';
 
 type Modo = 'lista' | 'criar';
 import { EditarNoCadastroComponent } from '@shared/components/editar-no-cadastro/editar-no-cadastro.component';
@@ -149,11 +150,14 @@ import { EditarNoCadastroComponent } from '@shared/components/editar-no-cadastro
                     @if (h.descricao) {
                       <span class="block text-sm text-color-secondary descricao">{{ h.descricao }}</span>
                     }
-                    @if (h.propria) {
+                    @if (h.propria && !soDoItem(h.id)) {
                       <span class="block text-sm text-color-secondary">Só deste personagem</span>
                     }
+                    @if (pelosItens(h.pelosItens); as de) {
+                      <span class="block text-sm text-color-secondary">{{ de }}</span>
+                    }
                   </div>
-                  @if (podeEditar()) {
+                  @if (podeEditar() && !soDoItem(h.id)) {
                     <p-button label="Ações" icon="pi pi-ellipsis-v" severity="secondary" [text]="true"
                       [ariaLabel]="'Ações de ' + h.nome" [loading]="tirando() === h.id"
                       (onClick)="abrirAcoes($event, h, menu)" />
@@ -340,6 +344,8 @@ export class FichaHabilidadesComponent {
   private readonly confirmacao = inject(ConfirmationService);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly tela = inject(TelaCelular);
+  protected readonly soDoItem = soDoItem;
+  protected readonly pelosItens = pelosItens;
 
   fichaId = input.required<number>();
   jogoId = input.required<number>();
@@ -395,8 +401,9 @@ export class FichaHabilidadesComponent {
   private readonly classes = signal<ReadonlyMap<number, string>>(new Map());
   private lendoTodas = false;
 
+  /** As do personagem: a que só um item empresta não conta, e ainda dá para pôr na ficha */
   private readonly naFicha = computed(() =>
-    new Map((this.habilidades() ?? []).filter((h) => h.habilidadeConfigId !== null)
+    new Map((this.habilidades() ?? []).filter((h) => h.habilidadeConfigId !== null && !soDoItem(h.id))
       .map((h) => [h.habilidadeConfigId!, h.nome])));
 
   protected readonly novas = computed(() => {
@@ -420,11 +427,13 @@ export class FichaHabilidadesComponent {
     this.verTodas() ? this.proximas() : this.proximas().slice(0, 3));
 
   protected readonly degraus = computed(() => escadaDe(this.detalheId() ?? 0, this.todas() ?? []));
-  protected readonly degrauAtual = computed(() =>
-    this.degraus().filter((d) => this.naFicha().has(d.id)).at(-1)?.id ?? null);
+  protected readonly degrauAtual = computed(() => {
+    const vale = new Set((this.habilidades() ?? []).map((h) => h.habilidadeConfigId));
+    return this.degraus().filter((d) => vale.has(d.id)).at(-1)?.id ?? null;
+  });
 
   protected readonly foraDaClasse = computed(() => {
-    const nomes = (this.habilidades() ?? []).filter((h) => h.daClasse === false).map((h) => h.nome);
+    const nomes = (this.habilidades() ?? []).filter((h) => h.daClasse === false && !soDoItem(h.id)).map((h) => h.nome);
     if (!nomes.length) return '';
     const classe = this.classe() || 'do personagem';
     const lista = nomes.length > 1 ? `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}` : nomes[0];
