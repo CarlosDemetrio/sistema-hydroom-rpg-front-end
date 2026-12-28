@@ -3,6 +3,7 @@ import { Input } from '@angular/core';
 import { fireEvent, render, screen, waitFor } from '@testing-library/angular';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
+import { ConfirmationService } from 'primeng/api';
 import { Select } from 'primeng/select';
 import { of, throwError } from 'rxjs';
 import { vi } from 'vitest';
@@ -73,5 +74,24 @@ describe('Equipamentos iniciais — tela', () => {
     await abrir(listItens, 'raca', [equip]);
 
     await waitFor(() => expect(document.body.textContent).toContain('Exige nível 5: quem começa no nível 1 não consegue usar'));
+  });
+
+  it('fechar o "Adicionar" com algo preenchido pergunta antes de apagar (T3)', async () => {
+    const { fixture } = await abrir();
+    const tela = fixture.componentInstance as any;
+    const confirmar = vi.spyOn(fixture.debugElement.injector.get(ConfirmationService), 'confirm');
+
+    tela.openAddDialog(true);
+    tela.closeAddDialog();
+    expect(confirmar).not.toHaveBeenCalled();
+    expect(tela.addDialogVisible()).toBe(false);
+
+    tela.openAddDialog(true);
+    tela.novaQuantidade.set(3);
+    tela.onAddDialogChange(false);
+    expect(tela.addDialogVisible()).toBe(true);
+    expect(confirmar.mock.calls[0][0].header).toBe('Descartar as alterações?');
+    confirmar.mock.calls[0][0].accept!();
+    expect(tela.addDialogVisible()).toBe(false);
   });
 });

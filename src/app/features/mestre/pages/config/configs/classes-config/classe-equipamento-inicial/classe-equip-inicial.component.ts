@@ -9,6 +9,7 @@ import {
   effect,
   output,
   untracked,
+  ViewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -17,7 +18,7 @@ import { ConfirmationService } from 'primeng/api';
 import { EMPTY, catchError, expand, forkJoin, map, of, reduce } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
-import { DialogModule } from 'primeng/dialog';
+import { Dialog, DialogModule } from 'primeng/dialog';
 import { DividerModule } from 'primeng/divider';
 import { InputNumberModule } from 'primeng/inputnumber';
 import { MessageModule } from 'primeng/message';
@@ -27,6 +28,7 @@ import { SelectModule } from 'primeng/select';
 import { TagModule } from 'primeng/tag';
 import { TooltipModule } from 'primeng/tooltip';
 
+import { Descarte } from '@shared/components/config-dialogo/descarte';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { ToastService } from '@services/toast.service';
 import { ClasseEquipamentoInicial, CreateClasseEquipamentoInicialDto, DonoDoKit } from '@core/models/classe-equipamento-inicial.model';
@@ -245,6 +247,7 @@ interface ItemOption {
     <p-dialog
       [visible]="addDialogVisible()"
       (visibleChange)="onAddDialogChange($event)"
+      #dialogo
       header="Adicionar Equipamento Inicial"
       [modal]="true"
       [draggable]="false"
@@ -401,6 +404,11 @@ export class ClasseEquipInicialComponent {
   /** Só depois da resposta dá para afirmar que o jogo não tem itens */
   protected readonly catalogoCarregado = signal(false);
 
+  private readonly descarte = new Descarte(this.confirmationService, () => [
+    this.novoItemId(), this.novaQuantidade(), this.novoObrigatorio(), this.novoGrupoEscolha(),
+  ]);
+  @ViewChild('dialogo') private dialogo?: Dialog;
+
   // Estado do formulário de adicionar
   protected novoItemId = signal<number | null>(null);
   protected novaQuantidade = signal<number>(1);
@@ -523,14 +531,16 @@ export class ClasseEquipInicialComponent {
     this.novoGrupoEscolha.set(grupo);
 
     this.addDialogVisible.set(true);
+    this.descarte.guardar();
   }
 
+  /** Fechar por Cancelar, X, Esc ou voltar: pergunta antes de perder o que foi preenchido */
   protected closeAddDialog(): void {
-    this.addDialogVisible.set(false);
+    this.descarte.fechar(() => this.addDialogVisible.set(false), this.dialogo);
   }
 
   protected onAddDialogChange(visible: boolean): void {
-    if (!visible) this.closeAddDialog();
+    if (!visible && this.addDialogVisible()) this.closeAddDialog();
   }
 
   protected adicionarEquipamento(): void {
@@ -551,7 +561,7 @@ export class ClasseEquipInicialComponent {
         next: (novo) => {
           this.equipamentos.set([...this.equipamentos(), novo]);
           this.totalMudou.emit(this.equipamentos().length);
-          this.closeAddDialog();
+          this.addDialogVisible.set(false);
           this.toastService.success('Equipamento inicial adicionado', 'Sucesso');
         },
       });
