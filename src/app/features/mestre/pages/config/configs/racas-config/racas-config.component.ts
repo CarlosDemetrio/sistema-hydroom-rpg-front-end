@@ -239,7 +239,7 @@ import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gavet
               <label for="descricao" class="font-semibold">Descrição</label>
               <!-- Só com a aba à vista: escondido, o campo mede a altura como zero -->
               @if (!editMode() || aba() === 'nome') {
-                <textarea pTextarea id="descricao" formControlName="descricao" [rows]="4"
+                <textarea pTextarea id="descricao" formControlName="descricao" [rows]="4" maxlength="2000"
                   placeholder="Descreva a raça, sua origem e características..." [autoResize]="true"></textarea>
               }
             </div>
@@ -691,7 +691,7 @@ export class RacasConfigComponent extends BaseConfigComponent<
   protected buildForm(): FormGroup {
     return this.fb.group({
       nome:          ['', [Validators.required, Validators.minLength(2), Validators.maxLength(50)]],
-      descricao:     ['', [Validators.maxLength(500)]],
+      descricao:     ['', [Validators.maxLength(2000)]],
       ordemExibicao: [null, [Validators.min(1)]],
     });
   }

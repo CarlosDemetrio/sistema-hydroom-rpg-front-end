@@ -216,7 +216,7 @@ describe('Tela de Raças', () => {
     const { comp, service, atualizar } = await montar();
     comp.openDrawer();
     await atualizar();
-    comp.form.patchValue({ nome: 'Anão', ordemExibicao: 2 });
+    comp.form.patchValue({ nome: 'Anão', ordemExibicao: 2, descricao: 'a'.repeat(536) }); // uma raça pronta passa de 500
 
     fireEvent.click(screen.getByRole('button', { name: /Salvar e criar outro/ }));
     await atualizar();
