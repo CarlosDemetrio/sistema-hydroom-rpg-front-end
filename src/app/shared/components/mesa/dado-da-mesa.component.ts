@@ -43,6 +43,9 @@ export const BAIXAR_DESENHO = new InjectionToken<() => Promise<unknown>>('Baixar
       width: min(360px, calc(100vw - 16px));
     }
 
+    /* no computador a mesa de dados tem 400 px e cobriria o meio da tela: aqui, a altura do celular */
+    :host ::ng-deep app-mesa-de-dados .palco { height: 232px; }
+
     button { min-width: 44px; min-height: 44px; }
   `,
   template: `
