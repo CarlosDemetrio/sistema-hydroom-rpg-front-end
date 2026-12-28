@@ -194,7 +194,7 @@ describe('Tela de Classes', () => {
     const { comp, service, atualizar } = await montar();
     comp.openDrawer();
     await atualizar();
-    comp.form.patchValue({ nome: 'Mago', ordemExibicao: 2 });
+    comp.form.patchValue({ nome: 'Mago', ordemExibicao: 2, descricao: 'a'.repeat(872) }); // as classes prontas passam de 500
 
     fireEvent.click(screen.getByRole('button', { name: /Salvar e criar outro/ }));
     await atualizar();
