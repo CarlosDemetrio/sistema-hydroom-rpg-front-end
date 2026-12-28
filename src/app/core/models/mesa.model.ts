@@ -89,6 +89,10 @@ export interface Chamada {
 export interface Pedido {
   id: string;
   titulo: string;
+  /** O que rolar; o servidor mais antigo não manda */
+  tipo?: TipoJogada;
+  configId?: number;
+  livre?: DadosLivres;
   ajuste: number;
   dificuldade?: number;
   em: string;
