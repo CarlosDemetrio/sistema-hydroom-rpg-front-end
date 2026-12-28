@@ -12,9 +12,10 @@ import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
+import { DadoDaMesaComponent } from '@shared/components/mesa/dado-da-mesa.component';
 import { LinhaDaJogadaComponent } from '@shared/components/mesa/linha-da-jogada.component';
 import { MesaStore } from '@shared/components/mesa/mesa.store';
-import { PessoasDaMesaComponent } from '@shared/components/mesa/pessoas-da-mesa.component';
+import { MesaDesenhadaComponent } from '@shared/components/mesa/mesa-desenhada.component';
 import { VoltarFechaGaveta } from '@shared/voltar-fecha/voltar-fecha';
 import { TelaDaMesaComponent } from './tela-da-mesa.component';
 
@@ -29,9 +30,23 @@ class VazioFalso {
 class AjudaFalsa {
   @Input() chave = '';
 }
-@Component({ selector: 'app-pessoas-da-mesa', template: 'pessoas' })
-class PessoasFalsas {
+@Component({ selector: 'app-mesa-desenhada', template: 'mesa desenhada <ng-content />' })
+class MesaFalsa {
+  static aberta: MesaFalsa;
   @Input() pessoas: unknown;
+  @Input() minhaVez = false;
+  constructor() {
+    MesaFalsa.aberta = this;
+  }
+}
+@Component({ selector: 'app-dado-da-mesa', template: 'centro' })
+class DadoFalso {
+  static aberto: DadoFalso;
+  @Input() lugar = 'solto';
+  @Input() coberta = false;
+  constructor() {
+    DadoFalso.aberto = this;
+  }
 }
 @Component({ selector: 'app-linha-da-jogada', template: '[{{ jogada.id }}]' })
 class LinhaFalsa {
@@ -41,6 +56,7 @@ class LinhaFalsa {
 const jogada = (id: string, minuto: number): Jogada => ({
   id, quem: 'Mestre', total: 10, em: `2026-12-28T10:0${minuto}:00`, soTotal: true, anulada: false,
 });
+const pessoas = [{ nome: 'Mestre', mestre: true, eu: false, fora: false }];
 const chamada: Chamada = { id: 'p1', fichaId: 7, titulo: 'Furtividade', tipo: 'APTIDAO', configId: 3, ajuste: -2 };
 
 function por(comp: object, nome: string, valor: unknown): void {
@@ -53,6 +69,7 @@ describe('TelaDaMesaComponent', () => {
   let api: Record<string, ReturnType<typeof vi.fn<(...a: unknown[]) => unknown>>>;
   let fixture: ComponentFixture<TelaDaMesaComponent>;
   let store: MesaStore;
+  let tela: { celular: ReturnType<typeof signal<boolean>>; painelAoLado: ReturnType<typeof signal<boolean>> };
   let fechou: ReturnType<typeof vi.fn<() => void>>;
   let rolar: ReturnType<typeof vi.fn<(c: Chamada | null) => void>>;
 
@@ -65,6 +82,7 @@ describe('TelaDaMesaComponent', () => {
   beforeEach(async () => {
     window.matchMedia ??= ((q: string) => ({ matches: false, media: q, addEventListener: () => undefined, removeEventListener: () => undefined })) as never;
     leituras = [];
+    tela = { celular: signal(true), painelAoLado: signal(false) };
     api = {
       queroRolar: vi.fn(() => of(undefined)), sair: vi.fn(() => of(undefined)), jogar: vi.fn(),
       jogadas: vi.fn(() => of({ jogadas: [jogada('a', 1)], temMais: false })),
@@ -73,7 +91,7 @@ describe('TelaDaMesaComponent', () => {
       providers: [
         provideNoopAnimations(),
         MesaStore,
-        { provide: TelaCelular, useValue: { celular: signal(true) } },
+        { provide: TelaCelular, useValue: tela },
         { provide: TempoRealService, useValue: { conectado: signal(true), mesa: () => new Subject(), voltas: () => new Subject() } },
         { provide: PartesJogoService, useValue: { mesaMudou: vi.fn() } },
         {
@@ -90,8 +108,8 @@ describe('TelaDaMesaComponent', () => {
       ],
     });
     TestBed.overrideComponent(TelaDaMesaComponent, {
-      remove: { imports: [EmptyStateComponent, AjudaComponent, PessoasDaMesaComponent, LinhaDaJogadaComponent] },
-      add: { imports: [VazioFalso, AjudaFalsa, PessoasFalsas, LinhaFalsa] },
+      remove: { imports: [EmptyStateComponent, AjudaComponent, MesaDesenhadaComponent, DadoDaMesaComponent, LinhaDaJogadaComponent] },
+      add: { imports: [VazioFalso, AjudaFalsa, MesaFalsa, DadoFalso, LinhaFalsa] },
     });
     store = TestBed.inject(MesaStore);
     store.ligar(1);
@@ -112,7 +130,7 @@ describe('TelaDaMesaComponent', () => {
 
   async function mesa(extra: Partial<EstadoDaMesa> = {}) {
     store.reler();
-    leituras.at(-1)!.next({ aberta: true, codigo: 'm1', entrei: true, rolagemLivre: false, jogadas: [], chamadas: [], pessoas: [], ...extra });
+    leituras.at(-1)!.next({ aberta: true, codigo: 'm1', entrei: true, rolagemLivre: false, jogadas: [], chamadas: [], pessoas, ...extra });
     await atualizar();
   }
 
@@ -125,12 +143,56 @@ describe('TelaDaMesaComponent', () => {
     await atualizar();
   }
 
-  it('carregando mostra o esqueleto; vazia diz quem chama', async () => {
+  it('carregando mostra o esqueleto; vazia não repete o vazio que o centro da mesa já diz', async () => {
     expect(document.querySelector('p-skeleton')).not.toBeNull();
+    expect(document.querySelector('app-mesa-desenhada')).toBeNull();
     await mesa();
     expect(document.querySelector('p-skeleton')).toBeNull();
-    expect(texto()).toContain('Nenhuma jogada ainda');
-    expect(texto()).toContain('O Mestre chama quem rola.');
+    expect(document.querySelector('app-empty-state')).toBeNull();
+  });
+
+  it('a mesa recebe as pessoas, com o dado no centro dela', async () => {
+    await mesa();
+    expect(MesaFalsa.aberta.pessoas).toEqual(pessoas);
+    expect(document.querySelector('app-mesa-desenhada app-dado-da-mesa')).not.toBeNull();
+    expect(DadoFalso.aberto.lugar).toBe('centro');
+  });
+
+  it('"sua vez" só com chamada desta ficha sem resposta', async () => {
+    await mesa({ chamadas: [{ ...chamada, id: 'x', fichaId: 99 }] });
+    expect(MesaFalsa.aberta.minhaVez).toBe(false);
+    await mesa({ chamadas: [chamada] });
+    expect(MesaFalsa.aberta.minhaVez).toBe(true);
+    await mesa({ chamadas: [{ ...chamada, situacao: 'AGORA_NAO' }] });
+    expect(MesaFalsa.aberta.minhaVez).toBe(false);
+  });
+
+  it('depois de "Agora não" nesta tela, não é mais a vez', async () => {
+    por(fixture.componentInstance, 'adiadas', new Set([chamada.id]));
+    await mesa({ chamadas: [chamada] });
+    expect(MesaFalsa.aberta.minhaVez).toBe(false);
+  });
+
+  it('a janela por cima chega ao dado', async () => {
+    await mesa();
+    expect(DadoFalso.aberto.coberta).toBe(false);
+    por(fixture.componentInstance, 'coberta', true);
+    await atualizar();
+    expect(DadoFalso.aberto.coberta).toBe(true);
+  });
+
+  it('computador com painel ao lado: mesa e jogadas em duas colunas; no celular, uma', async () => {
+    await mesa();
+    const corpo = () => document.querySelector('.corpo')!;
+    expect(corpo().classList).not.toContain('lado');
+    tela.painelAoLado.set(true);
+    await atualizar();
+    expect(corpo().classList).not.toContain('lado');
+    tela.celular.set(false);
+    await atualizar();
+    expect(corpo().classList).toContain('lado');
+    // as utilitárias .flex são !important e desmanchariam a grade
+    expect(corpo().classList).not.toContain('flex');
   });
 
   it('jogadas com a mais nova em cima e "Ver mais antigas"', async () => {
@@ -202,12 +264,13 @@ describe('TelaDaMesaComponent', () => {
     expect(document.querySelector('[role="alert"]')!.textContent).toContain('Entre na mesa primeiro.');
   });
 
-  it('encerrada: diz no topo, sem rodapé, e as jogadas ficam para ler', async () => {
+  it('encerrada: diz no topo, sem mesa nem rodapé, e as jogadas ficam para ler', async () => {
     await mesa({ jogadas: [jogada('a', 1)] });
     store.reler();
     leituras.at(-1)!.next({ aberta: false });
     await atualizar();
     expect(texto()).toContain('O Mestre encerrou a mesa.');
+    expect(document.querySelector('app-mesa-desenhada')).toBeNull();
     expect(botao('Quero rolar')).toBeUndefined();
     expect(botao('Mais opções da mesa')).toBeUndefined();
     expect(texto()).toContain('[a]');

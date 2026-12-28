@@ -10,9 +10,10 @@ import { MesaApiService } from '@core/services/api/mesa-api.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
+import { DadoDaMesaComponent } from '@shared/components/mesa/dado-da-mesa.component';
 import { LinhaDaJogadaComponent } from '@shared/components/mesa/linha-da-jogada.component';
 import { MesaStore } from '@shared/components/mesa/mesa.store';
-import { PessoasDaMesaComponent } from '@shared/components/mesa/pessoas-da-mesa.component';
+import { MesaDesenhadaComponent } from '@shared/components/mesa/mesa-desenhada.component';
 import { GAVETA } from '@shared/gaveta/gaveta';
 import { comSinal } from '@shared/components/parcelas/parcelas.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
@@ -23,15 +24,30 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     VOLTAR_FECHA, GAVETA, ButtonDirective, Menu, Skeleton, AjudaComponent, EmptyStateComponent,
-    LinhaDaJogadaComponent, PessoasDaMesaComponent,
+    LinhaDaJogadaComponent, MesaDesenhadaComponent, DadoDaMesaComponent,
   ],
   styles: `
     button { min-height: 44px; }
+
+    /* sem as utilitárias .flex no modelo: são !important e desmanchariam a grade */
+    .corpo { display: flex; flex-direction: column; gap: 1rem; }
+
+    /* computador: mesa à esquerda, chamadas e jogadas à direita */
+    .corpo.lado {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 22rem;
+      column-gap: 28px;
+      align-items: start;
+    }
+    .lado .da-mesa { position: sticky; top: 0; }
+    /* sem a mesa (carregando ou encerrada), o resto fica com a largura toda */
+    .lado .do-lado:only-child { grid-column: 1 / -1; }
+    .rodape.lado { width: 22rem; margin-left: auto; }
   `,
   template: `
     <p-drawer
       [position]="telaCelular.celular() ? 'bottom' : 'right'"
-      [style]="telaCelular.celular() ? { height: '100dvh' } : { width: '448px' }"
+      [style]="telaCelular.celular() ? { height: '100dvh' } : { width: lado() ? 'min(1120px, calc(100vw - 64px))' : '448px' }"
       ariaCloseLabel="Fechar"
       appendTo="body"
       [modal]="true"
@@ -58,9 +74,13 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
           @if (store.encerrou()) {
             <p class="m-0 font-semibold" role="status">O Mestre encerrou a mesa.</p>
           }
+          <div class="corpo" [class.lado]="lado()">
           @if (store.estado()?.pessoas?.length) {
-            <app-pessoas-da-mesa [pessoas]="store.estado()!.pessoas!" />
+            <app-mesa-desenhada class="da-mesa" [pessoas]="store.estado()!.pessoas!" [minhaVez]="principal() !== null">
+              <app-dado-da-mesa lugar="centro" [coberta]="coberta()" />
+            </app-mesa-desenhada>
           }
+          <div class="do-lado flex flex-column gap-3" style="min-width: 0">
           @if (chamadas().length) {
             <ul class="list-none m-0 p-0">
               @for (c of chamadas(); track c.id) {
@@ -94,9 +114,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
                 <p-skeleton height="4rem" />
               }
             </div>
-          } @else if (!store.jogadas().length) {
-            <app-empty-state icon="pi pi-comments" message="Nenhuma jogada ainda" description="O Mestre chama quem rola." />
-          } @else {
+          } @else if (store.jogadas().length) {
             <div>
               @for (j of store.jogadas(); track j.id) {
                 <app-linha-da-jogada [jogada]="j" />
@@ -106,12 +124,14 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
               <button pButton type="button" severity="secondary" [text]="true" (click)="store.verMais()">Ver mais antigas</button>
             }
           }
+          </div>
+          </div>
         </div>
       </ng-template>
 
       <ng-template #footer>
         @if (store.estado()?.aberta) {
-          <div class="flex flex-column gap-2">
+          <div class="rodape flex flex-column gap-2" [class.lado]="lado()">
             @if (recusa(); as texto) {
               <p class="m-0 text-sm" role="alert">{{ texto }}</p>
             }
@@ -140,6 +160,8 @@ export class TelaDaMesaComponent {
   readonly fichaId = input.required<number>();
   /** "Agora não" desta visita, para valer antes de a mesa ser relida */
   readonly adiadas = input<ReadonlySet<string>>(new Set());
+  /** Há uma janela por cima desta tela: o dado cai por cima dela */
+  readonly coberta = input(false);
   readonly fechar = output<void>();
   /** Quem abre a janela de rolar é a linha da ficha; nulo é rolagem sem chamada */
   readonly rolar = output<Chamada | null>();
@@ -150,6 +172,8 @@ export class TelaDaMesaComponent {
   protected readonly sinal = comSinal;
 
   protected readonly recusa = signal<string | null>(null);
+  /** Computador largo: a gaveta abre em duas colunas */
+  protected readonly lado = computed(() => !this.telaCelular.celular() && this.telaCelular.painelAoLado());
   protected readonly chamadas = computed(() =>
     (this.store.estado()?.chamadas ?? []).filter((c) => c.fichaId === this.fichaId()));
   /** A primeira ainda sem resposta */

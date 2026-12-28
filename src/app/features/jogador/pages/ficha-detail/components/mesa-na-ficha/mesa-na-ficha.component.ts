@@ -61,6 +61,7 @@ import { TelaDaMesaComponent } from './tela-da-mesa.component';
 
     @if (tela()) {
       <app-tela-da-mesa [jogoId]="jogoId()" [fichaId]="fichaId()" [adiadas]="adiadas()" (rolar)="rolar($event)"
+        [coberta]="janela() !== null"
         (fechar)="tela.set(false)" />
     }
     @if (janela(); as j) {
