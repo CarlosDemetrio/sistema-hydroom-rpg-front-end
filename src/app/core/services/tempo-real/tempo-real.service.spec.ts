@@ -171,6 +171,22 @@ describe('TempoRealService', () => {
     expect([mural, jogo]).toEqual([1, 1]);
   });
 
+  it('(FE-217A) aviso de mesa: só o jogo pedido; `mesas` diz qual jogo, sem reagir à volta do canal', () => {
+    let daMesa = 0;
+    let doMural = 0;
+    const jogos: number[] = [];
+    tempo.mesa(1).subscribe(() => daMesa++);
+    tempo.mural(1).subscribe(() => doMural++);
+    tempo.mesas().subscribe((id) => jogos.push(id));
+    tempo.ligar();
+    atual().abrir();
+    atual().manda({ tipo: 'mesa', jogoId: 1 });
+    atual().manda({ tipo: 'mesa', jogoId: 1 });
+    atual().manda({ tipo: 'mesa', jogoId: 2 });
+    vi.advanceTimersByTime(300);
+    expect([daMesa, doMural, jogos]).toEqual([1, 0, [1, 2]]);
+  });
+
   it('desligado não reabre', () => {
     tempo.ligar();
     atual().abrir();
