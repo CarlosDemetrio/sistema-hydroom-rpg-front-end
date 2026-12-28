@@ -153,6 +153,8 @@ function criarConfigApiMock() {
     listEquipamentosIniciais: vi.fn().mockReturnValue(of([])),
     addClasseVantagemPreDefinida:    vi.fn().mockReturnValue(of(vantagemPreDefinidaMock)),
     removeClasseVantagemPreDefinida: vi.fn().mockReturnValue(of(void 0)),
+    listRacas:                       vi.fn().mockReturnValue(of([])),
+    listHabilidades:                 vi.fn().mockReturnValue(of([])),
   };
 }
 
@@ -644,35 +646,21 @@ describe('ClassesConfigComponent', () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
       comp.selectedClasse.set(classeVazia);
-      comp.novoNivelVantagem.set(2);
-      comp.selectedVantagemId.set(5);
-      comp.addClasseVantagemPreDefinida();
+      comp.addClasseVantagemPreDefinida(5, 2);
       expect(configApiMock.addClasseVantagemPreDefinida).toHaveBeenCalledWith(
         classeVazia.id,
         { nivel: 2, vantagemConfigId: 5 },
       );
     });
 
-    it('não deve chamar addClasseVantagemPreDefinida quando selectedVantagemId é null', async () => {
+    it('não deve chamar addClasseVantagemPreDefinida sem vantagem ou sem nível', async () => {
       const { fixture, configApiMock } = await renderClasses();
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const comp = fixture.componentInstance as any;
       comp.selectedClasse.set(classeVazia);
-      comp.selectedVantagemId.set(null);
-      comp.addClasseVantagemPreDefinida();
+      comp.addClasseVantagemPreDefinida(0, 1);
+      comp.addClasseVantagemPreDefinida(5, 0);
       expect(configApiMock.addClasseVantagemPreDefinida).not.toHaveBeenCalled();
-    });
-
-    it('deve resetar campos após adicionar vantagem pré-definida com sucesso', async () => {
-      const { fixture } = await renderClasses();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const comp = fixture.componentInstance as any;
-      comp.selectedClasse.set(classeVazia);
-      comp.novoNivelVantagem.set(3);
-      comp.selectedVantagemId.set(5);
-      comp.addClasseVantagemPreDefinida();
-      expect(comp.selectedVantagemId()).toBeNull();
-      expect(comp.novoNivelVantagem()).toBe(1);
     });
 
     it('deve exibir pontos na lista quando pontosConfig tem dados', async () => {
@@ -830,7 +818,6 @@ describe('ClassesConfigComponent', () => {
 
     const preencherBonus = (c: any) => { c.selectedBonusId.set(9); c.valorPorNivelInput.set(2); c.addClasseBonus(); };
     const preencherAptidao = (c: any) => { c.selectedAptidaoId.set(9); c.addClasseAptidaoBonus(); };
-    const preencherVantagem = (c: any) => { c.selectedVantagemId.set(9); c.addClasseVantagemPreDefinida(); };
     const salvar = (c: any) => c.salvarPontos({ id: null, dto: { nivel: 2, pontosAtributo: 1, pontosVantagem: 1 } });
 
     it('salvar pontos de A não deixa os pontos de B carregando', async () => {
@@ -853,7 +840,6 @@ describe('ClassesConfigComponent', () => {
     it.each([
       ['bônus', 'addClasseBonus', preencherBonus, 'selectedBonusId'],
       ['aptidão', 'addClasseAptidaoBonus', preencherAptidao, 'selectedAptidaoId'],
-      ['vantagem', 'addClasseVantagemPreDefinida', preencherVantagem, 'selectedVantagemId'],
     ] as const)('adicionar %s em A não apaga a escolha feita em B', async (_nome, chamada, enviar, campo) => {
       const { comp, configApiMock, toastServiceMock } = await tela();
       const resposta = new Subject<unknown>();
@@ -867,6 +853,20 @@ describe('ClassesConfigComponent', () => {
       resposta.next({});
 
       expect(comp[campo]()).toBe(7);
+      expect(toastServiceMock.success).toHaveBeenCalledWith(expect.stringContaining('Guerreiro'), 'Sucesso');
+    });
+
+    it('adicionar vantagem em A avisa de qual registro foi, com outro aberto', async () => {
+      const { comp, configApiMock, toastServiceMock } = await tela();
+      const resposta = new Subject<unknown>();
+      configApiMock.addClasseVantagemPreDefinida.mockReturnValue(resposta);
+
+      comp.openDrawer(classeMock);
+      comp.addClasseVantagemPreDefinida(9, 1);
+      comp.closeDrawer();
+      comp.openDrawer(classeVazia);
+      resposta.next({});
+
       expect(toastServiceMock.success).toHaveBeenCalledWith(expect.stringContaining('Guerreiro'), 'Sucesso');
     });
 
@@ -903,22 +903,19 @@ describe('ClassesConfigComponent', () => {
       expect(configApiMock.listClassePontosConfig).toHaveBeenCalledWith(classeMock.id);
     });
 
-    it('reabrir o mesmo registro recarrega as vantagens sem apagar a escolha nova', async () => {
+    it('reabrir o mesmo registro recarrega as vantagens', async () => {
       const { comp, configApiMock } = await tela();
       const resposta = new Subject<unknown>();
       configApiMock.addClasseVantagemPreDefinida.mockReturnValue(resposta);
 
       comp.openDrawer(classeMock);
-      comp.selectedVantagemId.set(9);
-      comp.addClasseVantagemPreDefinida();
+      comp.addClasseVantagemPreDefinida(9, 1);
       comp.closeDrawer();
       comp.openDrawer(classeMock);
-      comp.selectedVantagemId.set(7);
       configApiMock.listClasseVantagensPreDefinidas.mockClear();
       resposta.next({});
 
       expect(configApiMock.listClasseVantagensPreDefinidas).toHaveBeenCalledWith(classeMock.id);
-      expect(comp.selectedVantagemId()).toBe(7);
     });
 
     it('lista atrasada da abertura anterior não vale na reabertura da mesma classe', async () => {

@@ -553,7 +553,7 @@ export class TiposItemConfigComponent extends BaseConfigComponent<
       subcategoria:  [null],
       requerDuasMaos: [false],
       ordemExibicao: [null, [Validators.min(1)]],
-      descricao:     ['', [Validators.maxLength(500)]],
+      descricao:     ['', [Validators.maxLength(300)]],
     });
 
     this.categoriaSelecionada.set(null);
