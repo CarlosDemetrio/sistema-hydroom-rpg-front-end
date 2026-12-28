@@ -34,6 +34,7 @@ class TelaFalsa {
   @Input() jogoId = 0;
   @Input() fichaId = 0;
   @Input() adiadas: ReadonlySet<string> = new Set();
+  @Input() coberta = false;
   @Output() fechar = new EventEmitter<void>();
   @Output() rolar = new EventEmitter<Chamada | null>();
   constructor() {
@@ -175,6 +176,18 @@ describe('MesaNaFichaComponent', () => {
     JanelaFalsa.aberta.fechar.emit();
     await atualizar();
     expect(el.textContent).not.toContain('janela de rolar');
+  });
+
+  it('a janela de rolar cobre a mesa; fechar descobre', async () => {
+    await mesa();
+    await tocar('Mesa online aberta›');
+    expect(TelaFalsa.aberta.coberta).toBe(false);
+    TelaFalsa.aberta.rolar.emit(null);
+    await atualizar();
+    expect(TelaFalsa.aberta.coberta).toBe(true);
+    JanelaFalsa.aberta.fechar.emit();
+    await atualizar();
+    expect(TelaFalsa.aberta.coberta).toBe(false);
   });
 
   it('"Agora não" tira a chamada da linha e passa para a seguinte', async () => {
