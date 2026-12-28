@@ -44,7 +44,7 @@ const ligar = (classe: { prototype: object }, entradas: string[], saidas: string
   for (const nome of entradas) Input({ isSignal: true, alias: nome } as Input)(classe.prototype, nome);
   for (const nome of saidas) Output(nome)(classe.prototype, nome);
 };
-ligar(FichaItemCardComponent, ['item', 'podeEditar', 'ocupado', 'rascunho'], ['equipar', 'desequipar', 'usar', 'verDetalhes']);
+ligar(FichaItemCardComponent, ['item', 'podeEditar', 'ocupado', 'rascunho', 'encerrada'], ['equipar', 'desequipar', 'usar', 'verDetalhes']);
 ligar(
   FichaItemDetalheDrawerComponent,
   ['visivel', 'item', 'podeEditar', 'isMestre', 'ocupado', 'rascunho', 'encerrada'],
@@ -55,7 +55,7 @@ ligar(RegistroItensComponent, ['fichaId', 'podeDesfazer', 'versao'], ['desfeito'
 ligar(PassarItemDialogComponent, ['fichaId', 'item'], ['fechou', 'passou']);
 // A saída do model() é o próprio signal
 Output('visivelChange')(FichaItemDetalheDrawerComponent.prototype, 'visivel');
-ligar(FichaItemAcaoComponent, ['item', 'podeEditar', 'ocupado', 'rascunho', 'idMotivos'], ['equipar', 'desequipar', 'usar']);
+ligar(FichaItemAcaoComponent, ['item', 'podeEditar', 'ocupado', 'rascunho', 'encerrada', 'idMotivos'], ['equipar', 'desequipar', 'usar']);
 ligar(FichaItemMotivosComponent, ['item', 'idMotivos', 'rascunho']);
 ligar(FichaItemEfeitoDialogComponent, ['fichaId', 'alvos'], ['salvo']);
 ligar(
@@ -123,10 +123,10 @@ function definir(componente: unknown, nome: string, valor: unknown): void {
   no.applyValueToInputSignal(no, valor);
 }
 
-async function montar({ podeEditar = true, isMestre = false, ativa = true, rascunho = false } = {}) {
+async function montar({ podeEditar = true, isMestre = false, ativa = true, rascunho = false, encerrada = false } = {}) {
   const fixture = TestBed.createComponent(FichaEquipamentosTabComponent);
   const alterado = vi.fn();
-  for (const [nome, valor] of Object.entries({ fichaId: 10, jogoId: 1, podeEditar, isMestre, ativa, rascunho, alvos: ALVOS })) {
+  for (const [nome, valor] of Object.entries({ fichaId: 10, jogoId: 1, podeEditar, isMestre, ativa, rascunho, encerrada, alvos: ALVOS })) {
     definir(fixture.componentInstance, nome, valor);
   }
   fixture.componentInstance.inventarioAlterado.subscribe(alterado);
@@ -658,10 +658,60 @@ describe('FichaEquipamentosTabComponent: usar, efeito próprio e requisito', () 
     expect(api.agir).not.toHaveBeenCalled();
   });
 
-  it('item sem catálogo segue com "Equipar" na lista; "Gastar 1" fica no detalhe', async () => {
+  it.each([['celular', true], ['computador', false]])(
+    '%s: item guardado em quantidade tem "Gastar 1" à vista, com desfazer', async (_tela, ehCelular) => {
+      celular.set(ehCelular);
+      const racao = (quantidade: number) =>
+        of(inventario({ inventario: [flecha({ nome: 'Ração', consumivel: false, quantidade })] }));
+      api.listarInventario.mockReturnValueOnce(racao(10)).mockReturnValue(racao(9));
+      const t = await montar();
+      expect(botao('Equipar Ração')).toBeTruthy();
+      fireEvent.click(botao('Gastar 1 Ração'));
+      await t.atualizar();
+      expect(acao()).toMatchObject({ tipo: 'ITEM', itemId: 1, valor: -1 });
+      expect(botao('Desfazer')).toBeTruthy();
+    });
+
+  it('consumível de catálogo fica só com "Usar"', async () => {
+    await montar();
+    expect(botao('Usar Flecha')).toBeTruthy();
+    expect(botao('Gastar 1 Flecha')).toBeUndefined();
+  });
+
+  it('consumível customizado de uma unidade tem "Gastar 1" na lista', async () => {
+    comFlecha({ itemConfigId: null, quantidade: 1 });
+    await montar();
+    expect(botao('Gastar 1 Flecha')).toBeTruthy();
+  });
+
+  it('uma unidade que não é consumível só se gasta pelo detalhe', async () => {
+    comFlecha({ consumivel: false, quantidade: 1 });
+    await montar();
+    expect(botao('Gastar 1 Flecha')).toBeUndefined();
+  });
+
+  it.each([
+    ['rascunho', { rascunho: true }],
+    ['morta ou abandonada', { encerrada: true }],
+    ['quem não edita', { podeEditar: false }],
+  ])('%s: sem "Gastar 1" na lista', async (_caso, opcoes) => {
+    comFlecha({ consumivel: false });
+    await montar(opcoes);
+    expect(botao('Gastar 1 Flecha')).toBeUndefined();
+  });
+
+  it('rascunho: o detalhe diz por que não dá para gastar', async () => {
+    const t = await montar({ rascunho: true });
+    fireEvent.click(botao('Ver detalhes de Flecha'));
+    await t.atualizar();
+    expect(textoDe(document.body)).toContain('Finalize a ficha para gastar itens.');
+  });
+
+  it('item sem catálogo segue com "Equipar" na lista, ao lado de "Gastar 1"', async () => {
     comFlecha({ itemConfigId: null });
     const t = await montar();
     expect(botao('Equipar Flecha')).toBeTruthy();
+    expect(botao('Gastar 1 Flecha')).toBeTruthy();
     expect(botao('Usar Flecha')).toBeUndefined();
     fireEvent.click(botao('Ver detalhes de Flecha'));
     await t.atualizar();
