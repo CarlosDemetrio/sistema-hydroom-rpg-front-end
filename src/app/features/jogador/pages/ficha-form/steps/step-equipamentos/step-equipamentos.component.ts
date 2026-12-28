@@ -9,6 +9,7 @@ import { RadioButtonModule } from 'primeng/radiobutton';
 import { ToggleSwitchModule } from 'primeng/toggleswitch';
 import { GrupoDoKit, ItemDoKit, KitInicial, OrigemKit } from '@core/models/kit-inicial.model';
 import { itensParaEquipar, textoDoDinheiro } from '../../kit-inicial';
+import { avisoDaCarga } from '@shared/components/carga/carga';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { FichaPreview } from '@core/models/ficha.model';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
@@ -166,6 +167,9 @@ const TEXTO_CURTO = 90;
       }
 
       <app-aviso-carga class="block mb-3" [carga]="carga()" [comLinha]="true" />
+      @if (pesada()) {
+        <p class="text-sm text-color-secondary mt-0 mb-3">Você pode tirar itens na Mochila depois de finalizar.</p>
+      }
 
       <div class="corpo" [class.com-painel]="!tela.celular() && bonus().length">
       <div>
@@ -318,9 +322,8 @@ const TEXTO_CURTO = 90;
               [disabled]="!item.podeEquipar"
               (ngModelChange)="equipar.emit({ item, equipado: $event })"
             />
-            <label class="linha flex align-items-center" [for]="id(item) + '-equipado'">
-              {{ item.equipado ? 'Equipado' : 'Na mochila' }}
-            </label>
+            <label class="linha flex align-items-center" [for]="id(item) + '-equipado'">Equipar</label>
+            <span class="text-sm text-color-secondary">{{ item.equipado ? 'Equipado' : 'Na mochila' }}</span>
           </div>
           @if (!item.podeEquipar) {
             @for (motivo of item.motivos; track $index) {
@@ -359,6 +362,10 @@ export class StepEquipamentosComponent {
   readonly pular = output<boolean>();
   readonly equiparTudo = output<void>();
   protected readonly paraEquipar = computed(() => itensParaEquipar(this.kit()).length);
+  protected readonly pesada = computed(() => {
+    const carga = this.carga();
+    return !!carga && !!avisoDaCarga(carga);
+  });
 
   protected readonly tela = inject(TelaCelular);
   private readonly confirmacao = inject(ConfirmationService);

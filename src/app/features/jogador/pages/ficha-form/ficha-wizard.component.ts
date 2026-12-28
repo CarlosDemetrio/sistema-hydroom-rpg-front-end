@@ -198,6 +198,9 @@ interface Excesso {
 const SEM_NOME = 'Sem um nome, este personagem não é guardado.';
 const NAO_CRIADO = 'Este personagem ainda não foi guardado.';
 const NAO_SALVOU = 'O que você fez por último não foi salvo.';
+const MUDOU = 'Há alterações que ainda não foram salvas.';
+
+type RespostaDaEdicao = 'salvar' | 'descartar' | 'continuar';
 
 function criarDistribuicao<T extends { base: number; nivel?: number }>() {
   const estado = signal<'vazio' | 'carregando' | 'ok' | 'erro'>('vazio');
@@ -379,13 +382,26 @@ const TOQUE_DUPLO_MS = 400;
       @if (!tela.celular()) {
         <p-button
           acoes
-          label="Sair e continuar depois"
+          [label]="naEdicao() ? 'Sair' : 'Sair e continuar depois'"
           icon="pi pi-sign-out"
           severity="secondary"
           [text]="true"
           [style]="{ minHeight: '44px' }"
           [disabled]="ocupado() || travado()"
           (onClick)="sair()"
+        />
+      }
+      <!-- Na Revisão o botão principal já é "Salvar alterações" -->
+      @if (naEdicao() && chave() !== 'revisao' && !erroFicha() && !carregandoFicha()) {
+        <p-button
+          acoes
+          label="Salvar"
+          icon="pi pi-check"
+          severity="secondary"
+          [outlined]="true"
+          [style]="{ minHeight: '44px' }"
+          [disabled]="ocupado() || travado()"
+          (onClick)="salvar()"
         />
       }
     </app-faixa>
@@ -623,6 +639,7 @@ const TOQUE_DUPLO_MS = 400;
                   [vitais]="vitais()"
                   [numeracao]="numeracao()"
                   [kit]="kitNaTela()"
+                  [naEdicao]="naEdicao()"
                   [carga]="carga()"
                   [aparencia]="formPasso1().aparencia ?? null"
                   [pendencias]="textoPendencias()"
@@ -630,6 +647,7 @@ const TOQUE_DUPLO_MS = 400;
                   [excessos]="excessos()"
                   (preencher)="irParaAparencia()"
                   (escolher)="irParaEscolha()"
+                  (abrirMochila)="abrirMochila()"
                   (editarPasso)="irPara($event)"
                   (confirmar)="pedirFinalizacao()"
                 />
@@ -726,7 +744,7 @@ const TOQUE_DUPLO_MS = 400;
           [principal]="principal()"
           [secundaria]="secundaria()"
           [mais]="mais()"
-          [estado]="estadoSalvamento()"
+          [estado]="estadoNoRodape()"
         />
       }
 
@@ -750,7 +768,7 @@ const TOQUE_DUPLO_MS = 400;
     </div>
 
     <p-dialog
-      header="Sair da criação?"
+      [header]="perguntaDeEdicao() ? 'Salvar as alterações?' : 'Sair da criação?'"
       [visible]="!!confirmacao()"
       (visibleChange)="responder(false)"
       [modal]="true"
@@ -760,8 +778,15 @@ const TOQUE_DUPLO_MS = 400;
     >
       <p class="m-0">{{ confirmacao() }}</p>
       <ng-template #footer>
+        @if (perguntaDeEdicao()) {
+          <p-button
+            label="Salvar"
+            [style]="{ minHeight: '44px' }"
+            (onClick)="responderEdicao('salvar')"
+          />
+        }
         <p-button
-          label="Sair sem salvar"
+          [label]="perguntaDeEdicao() === 'voltar' ? 'Descartar' : 'Sair sem salvar'"
           severity="danger"
           [outlined]="true"
           [style]="{ minHeight: '44px' }"
@@ -901,6 +926,15 @@ export class FichaWizardComponent implements OnInit {
   private respostaDaSaida: ((sair: boolean) => void) | null = null;
   /** Pergunta antes de perder o que não está gravado */
   readonly confirmacao = signal<string | null>(null);
+  /** Na edição a pergunta também oferece salvar */
+  readonly perguntaDeEdicao = signal<'voltar' | 'sair' | null>(null);
+  private respostaDaEdicao: ((resposta: RespostaDaEdicao) => void) | null = null;
+  /** Personagem já criado: nada é gravado sem a pessoa saber */
+  readonly naEdicao = computed(() => this.status() !== 'RASCUNHO');
+  protected readonly estadoNoRodape = computed<EstadoSalvamento>(() =>
+    // O rodapé diz "Rascunho salvo"; na edição quem avisa é a mensagem
+    this.naEdicao() && this.estadoSalvamento() === 'salvo' ? 'idle' : this.estadoSalvamento(),
+  );
 
   /** Quem abriu a tela: se a sessão cair, o guardado continua sendo dessa pessoa */
   private dono: number | null = null;
@@ -1255,7 +1289,7 @@ export class FichaWizardComponent implements OnInit {
     if (passo === 'revisao' && !this.revisaoPronta()) return 'A revisão ainda não carregou.';
     if (passo === 'revisao' && this.excessos().length) return this.excessos()[0].texto;
     // O NPC conclui mesmo sem escolher
-    if (passo === 'revisao' && !this.ehNpc()) return textoDoQueFalta(this.kitNaTela()) || undefined;
+    if (passo === 'revisao' && !this.ehNpc() && !this.naEdicao()) return textoDoQueFalta(this.kitNaTela()) || undefined;
     return undefined;
   });
 
@@ -1373,10 +1407,19 @@ export class FichaWizardComponent implements OnInit {
         executar: () => this.resumoAberto.set(true),
       });
     }
+    if (this.naEdicao() && this.chave() !== 'revisao') {
+      acoes.push({
+        id: 'salvar',
+        rotulo: 'Salvar',
+        icone: 'pi pi-check',
+        executar: () => this.salvar(),
+        desabilitada: this.motivoDaTrava(),
+      });
+    }
     acoes.push(
       {
         id: 'sair',
-        rotulo: 'Sair e continuar depois',
+        rotulo: this.naEdicao() ? 'Sair' : 'Sair e continuar depois',
         icone: 'pi pi-sign-out',
         executar: () => this.sair(),
         desabilitada: this.motivoDaTrava(),
@@ -1844,6 +1887,10 @@ export class FichaWizardComponent implements OnInit {
     const destino = this.vizinho(-1);
     if (destino < 1 || this.ocupado() || this.travado()) return;
     const onde = this.chaves()[destino - 1];
+    if (this.mudouNaEdicao()) {
+      this.perguntarAntes('voltar', () => this.mostrarChave(onde));
+      return;
+    }
     // Sem rede também volta: o que não gravou continua na tela
     this.salvarEntao(
       () => this.mostrarChave(onde),
@@ -1856,11 +1903,103 @@ export class FichaWizardComponent implements OnInit {
     if (this.ocupado() || this.travado() || destino === this.passo()) return;
     // Gravar pode criar o passo Equipamentos: o destino é o passo, não o número
     const onde = this.chaves()[destino - 1];
+    const ir = () => this.mostrarChave(onde);
     // Aptidão recusada por exigência só se conserta no passo dela
-    this.salvarEntao(
-      () => this.mostrarChave(onde),
-      () => this.exigenciaNaoCumprida() && this.chave() !== 'aptidoes' && this.mostrarChave('aptidoes'),
+    const recusado = () =>
+      this.exigenciaNaoCumprida() && this.chave() !== 'aptidoes' && this.mostrarChave('aptidoes');
+    if (!this.mudouNaEdicao()) this.salvarEntao(ir, recusado);
+    else if (destino < this.passo()) this.perguntarAntes('voltar', ir);
+    else this.gravarEdicao(ir, recusado);
+  }
+
+  /** O "Salvar" da edição: grava e fica no passo */
+  salvar(): void {
+    if (this.ocupado() || this.travado()) return;
+    if (!this.mudouNaEdicao()) {
+      this.toastService.info('Nada para salvar.');
+      return;
+    }
+    this.gravarEdicao(() => undefined);
+  }
+
+  /** Já criado, o personagem não tem mais o kit: o que se troca é na Mochila dele */
+  abrirMochila(): void {
+    const area = this.ehMestre() || this.ehNpc() ? '/mestre/fichas' : '/jogador/fichas';
+    void this.router.navigate([area, this.fichaId()], { queryParams: { aba: 'mochila' } });
+  }
+
+  private mudouNaEdicao(): boolean {
+    if (!this.naEdicao() || this.fichaId() === null) return false;
+    return (
+      JSON.stringify(escolhasDoPasso1(this.formPasso1())) !== this.passo1Salvo ||
+      this.mudouAparencia() ||
+      (this.atributos.estado() === 'ok' && this.atributos.mudou()) ||
+      (this.comAptidoes() && this.aptidoes.estado() === 'ok' && this.aptidoes.mudou())
     );
+  }
+
+  /** `false` quando não há como gravar: sem nome, o campo é cobrado */
+  private gravarEdicao(depois: () => void, aoFalhar?: (erro: ErroHttp) => void): boolean {
+    if (this.formPasso1().nome.trim().length < 2) {
+      if (this.chave() !== 'quem') this.mostrarChave('quem');
+      this.mostrarErros.set(true);
+      this.rolarAte('[data-erro]');
+      return false;
+    }
+    this.salvarEntao(() => {
+      this.toastService.success('Alterações salvas.');
+      depois();
+    }, aoFalhar);
+    return true;
+  }
+
+  private perguntarAntes(
+    tipo: 'voltar' | 'sair',
+    seguir: () => void,
+    ficar: () => void = () => undefined,
+  ): void {
+    this.confirmacao.set(MUDOU);
+    this.perguntaDeEdicao.set(tipo);
+    this.respostaDaEdicao = (resposta) => {
+      if (resposta === 'continuar') ficar();
+      else if (resposta === 'descartar') {
+        this.descartar();
+        seguir();
+      } else {
+        const gravando = this.gravarEdicao(seguir, (erro) => {
+          // Sem sessão não há como gravar, e ficar prenderia o caminho do login
+          if (erro.status === 401) seguir();
+          else ficar();
+        });
+        if (!gravando) ficar();
+      }
+    };
+  }
+
+  responderEdicao(resposta: RespostaDaEdicao): void {
+    const responder = this.respostaDaEdicao;
+    this.respostaDaEdicao = null;
+    this.confirmacao.set(null);
+    this.perguntaDeEdicao.set(null);
+    responder?.(resposta);
+  }
+
+  /** Volta tudo ao que está no servidor */
+  private descartar(): void {
+    this.formPasso1.update((f) => ({
+      ...f,
+      ...(JSON.parse(this.passo1Salvo) as Partial<FormPasso1>),
+      aparencia: JSON.parse(this.aparenciaSalva) as Aparencia,
+    }));
+    this.atributos.itens.set(this.atributos.salvos());
+    this.aptidoes.itens.set(this.aptidoes.salvos());
+    this.atributos.antes.set(null);
+    this.aptidoes.antes.set(null);
+    this.pontosDaTroca.set(null);
+    this.recusados.set([]);
+    this.falha.set(null);
+    this.estadoSalvamento.set('idle');
+    this.aRecuperar = null;
   }
 
   irParaChave(chave: ChavePasso): void {
@@ -1881,6 +2020,11 @@ export class FichaWizardComponent implements OnInit {
 
   sair(): void {
     if (this.ocupado() || this.travado()) return;
+    // Na edição quem pergunta é a saída da tela
+    if (this.naEdicao()) {
+      this.irParaLista();
+      return;
+    }
     if (this.semNomeParaGuardar()) {
       this.perguntar(SEM_NOME);
       return;
@@ -1901,6 +2045,12 @@ export class FichaWizardComponent implements OnInit {
     }
     // A compra não pode ser abandonada: o passo seria destruído no meio do pedido
     if (this.travado()) return false;
+    if (this.naEdicao()) {
+      if (!this.mudouNaEdicao()) return true;
+      return new Promise((resolver) =>
+        this.perguntarAntes('sair', () => resolver(true), () => resolver(false)),
+      );
+    }
     // Sem ficha ainda, não grava sozinho: a troca de jogo já mudou o destino
     if (this.fichaId() === null) {
       return this.temAlgoEscrito() ? this.perguntarEEsperar(this.motivoDePerder()) : true;
@@ -1919,12 +2069,17 @@ export class FichaWizardComponent implements OnInit {
   }
 
   aoFechar(evento: Event): void {
-    if (!this.recarga.emCurso && !this.liberado && (this.temPendencia() || this.semNomeParaGuardar())) {
+    const pendente = this.temPendencia() || this.semNomeParaGuardar() || this.mudouNaEdicao();
+    if (!this.recarga.emCurso && !this.liberado && pendente) {
       evento.preventDefault();
     }
   }
 
   responder(sair: boolean): void {
+    if (this.perguntaDeEdicao()) {
+      this.responderEdicao(sair ? 'descartar' : 'continuar');
+      return;
+    }
     this.confirmacao.set(null);
     const resposta = this.respostaDaSaida;
     this.respostaDaSaida = null;
@@ -1941,6 +2096,10 @@ export class FichaWizardComponent implements OnInit {
 
   /** Fecha sem sair; quem esperava a resposta fica sabendo que não */
   private fecharPergunta(): void {
+    if (this.perguntaDeEdicao()) {
+      this.responderEdicao('continuar');
+      return;
+    }
     this.confirmacao.set(null);
     this.respostaDaSaida?.(false);
     this.respostaDaSaida = null;
@@ -2035,14 +2194,18 @@ export class FichaWizardComponent implements OnInit {
       return;
     }
     const destino = this.passos().find((p) => p.id === pedido)?.liberado ? pedido : 1;
-    this.salvarEntao(
-      () => this.mostrar(destino),
-      () => {
-        // Para trás vai mesmo sem gravar; para a frente fica onde está
-        if (destino < atual) this.mostrar(destino);
-        else this.location.historyGo(atual - destino);
-      },
-    );
+    const ir = () => this.mostrar(destino);
+    const recusado = () => {
+      // Para trás vai mesmo sem gravar; para a frente fica onde está
+      if (destino < atual) this.mostrar(destino);
+      else this.location.historyGo(atual - destino);
+    };
+    if (!this.mudouNaEdicao()) this.salvarEntao(ir, recusado);
+    else if (destino < atual) {
+      // O histórico volta ao lugar até a resposta
+      this.location.historyGo(atual - pedido);
+      this.perguntarAntes('voltar', ir);
+    } else if (!this.gravarEdicao(ir, recusado)) this.location.historyGo(atual - destino);
   }
 
   /** Os passos saem do histórico: o "voltar" da ficha não reabre o assistente */

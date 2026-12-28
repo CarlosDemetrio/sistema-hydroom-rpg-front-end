@@ -579,6 +579,16 @@ describe('FichasApiService', () => {
     req.flush({});
   });
 
+  it('adicionarImagem só manda soDoMestre quando ligado', () => {
+    const arquivo = new File(['a'], 'foto.gif');
+    for (const soDoMestre of [true, undefined]) {
+      service.adicionarImagem(42, { arquivo, tipoImagem: 'GALERIA', soDoMestre }).subscribe();
+      const req = httpMock.expectOne(`${BASE_URL}/fichas/42/imagens`);
+      expect((req.request.body as FormData).get('soDoMestre')).toBe(soDoMestre ? 'true' : null);
+      req.flush({});
+    }
+  });
+
   it('getKitInicial e salvarKitInicial usam a mesma rota', () => {
     service.getKitInicial(42).subscribe();
     httpMock.expectOne({ method: 'GET', url: `${BASE_URL}/fichas/42/kit-inicial` }).flush({});

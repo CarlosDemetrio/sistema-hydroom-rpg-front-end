@@ -23,6 +23,11 @@ import { FichaImagem } from '@core/models/ficha-imagem.model';
           (error)="falhou.set(true)"
         />
       }
+      @if (imagem().soDoMestre) {
+        <span class="block text-sm text-color-secondary mt-2">
+          <i class="pi pi-eye-slash mr-1" aria-hidden="true"></i>Só para o Mestre
+        </span>
+      }
       @if (imagem().titulo) {
         <span class="block text-sm text-color-secondary mt-2">{{ imagem().titulo }}</span>
       }
