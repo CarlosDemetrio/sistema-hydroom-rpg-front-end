@@ -9,11 +9,14 @@ describe('app-detalhe-gaveta nas telas', () => {
     const telas = (readdirSync(raiz, { recursive: true }) as string[])
       .filter((f) => f.endsWith('.component.ts'))
       .flatMap((f) => readFileSync(join(raiz, f), 'utf8').match(/<app-detalhe-gaveta[\s\S]*?\/>/g) ?? []);
-    // Fora das configurações é só leitura, por cima do que está aberto: não há edição a avisar
-    const [soLeitura, comEdicao] = [true, false].map((s) => telas.filter((t) => t.includes('[sobreposta]="true"') === s));
+    const [sobrepostas, comEdicao] = [true, false].map((s) => telas.filter((t) => t.includes('[sobreposta]="true"') === s));
     expect(comEdicao.length).toBe(25);
     for (const tela of comEdicao) expect(tela).toMatch(/\[editando\]="(drawer|dialog)Visible\(\)"/);
+    // Fora das configurações é só leitura, por cima do que está aberto: não há edição a avisar
+    const [noCadastro, soLeitura] = [true, false].map((s) => sobrepostas.filter((t) => t.includes('podeEditar') === s));
     expect(soLeitura.length).toBe(3);
-    for (const tela of soLeitura) expect(tela).not.toContain('podeEditar');
+    // Por cima da edição de classe e de raça, sair pergunta antes pelo que não foi salvo
+    expect(noCadastro.length).toBe(2);
+    for (const tela of noCadastro) expect(tela).toContain('[antesDeIr]');
   });
 });
