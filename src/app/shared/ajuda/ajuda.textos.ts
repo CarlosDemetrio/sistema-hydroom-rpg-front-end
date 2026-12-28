@@ -81,7 +81,7 @@ export const AJUDA = {
   },
   'config.vantagem.tela': {
     titulo: 'Vantagens',
-    texto: 'São poderes e talentos comprados com pontos de vantagem. Depois de finalizar, só o Mestre desfaz.',
+    texto: 'São poderes e talentos comprados com pontos de vantagem. Depois de finalizar, só o Mestre desfaz. A marcada "Só por item" não se compra: chega por item ou pelo Mestre.',
     exemplo: 'uma vantagem de 4 pontos deixa 2 para quem tinha 6.',
   },
   'config.prospeccao.tela': {
@@ -366,8 +366,8 @@ export const AJUDA = {
   },
   'config.item.efeitos': {
     titulo: 'Efeitos do item',
-    texto: 'Só valem com o item equipado e inteiro.',
-    exemplo: '+2 em um bônus 9 mostra 11.',
+    texto: 'Só valem com o item equipado e inteiro. Podem mudar um número ou emprestar vantagem, condição ou habilidade, sem gastar pontos. Ao tirar o item, sai.',
+    exemplo: '+2 em um bônus 9 mostra 11; um anel pode dar uma vantagem no nível 2.',
   },
   'npc.dificuldade': {
     titulo: 'Dificuldade',

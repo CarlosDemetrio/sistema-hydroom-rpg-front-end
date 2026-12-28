@@ -315,6 +315,17 @@ import { Descarte } from '@shared/components/config-dialogo/descarte';
                 }
               </div>
 
+              <!-- Insólitus e Título já são só do Mestre -->
+              @if (tipo() === 'VANTAGEM' || tipo() === 'DESVANTAGEM') {
+                <div class="col-12 flex align-items-center justify-content-between gap-3 p-0 mb-3" style="min-height: 44px">
+                  <div class="flex flex-column gap-1">
+                    <label for="soDeItem" class="font-semibold">Só por item</label>
+                    <small id="soDeItem-apoio" class="text-color-secondary">Não aparece para o jogador comprar. Chega por item ou pelo Mestre.</small>
+                  </div>
+                  <p-toggleswitch class="flex-shrink-0" inputId="soDeItem" formControlName="soDeItem" ariaDescribedBy="soDeItem-apoio" />
+                </div>
+              }
+
               @if (tipo() === 'DESVANTAGEM') {
                 <div class="col-12 flex align-items-center justify-content-between gap-3 p-0 mb-3" style="min-height: 44px">
                   <label for="permiteEscolhaJogador" class="font-semibold">O jogador pode escolher na criação</label>
@@ -912,6 +923,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       tipoVantagem:        ['VANTAGEM'],
       permiteEscolhaJogador: [false],
       pontosDevolvidos:    [0],
+      soDeItem:            [false],
     });
   }
 
@@ -1023,6 +1035,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       tipoVantagem: tipo,
       permiteEscolhaJogador: item?.permiteEscolhaJogador ?? false,
       pontosDevolvidos: item?.pontosDevolvidos ?? 0,
+      soDeItem: item?.soDeItem ?? false,
     });
     this.formulaCusto.set(tipo === 'VANTAGEM' ? (item?.formulaCusto ?? '') : '');
     this.formulaValida.set(true);
@@ -1122,6 +1135,8 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       formulaCusto: this.tipo() === 'VANTAGEM' ? bruto.formulaCusto.trim() : '0',
       tipoVantagem: this.tipo(),
       pontosDevolvidos: bruto.pontosDevolvidos ?? 0,
+      // escondido em Insólitus e Título: a marca não vai junto
+      soDeItem: (this.tipo() === 'VANTAGEM' || this.tipo() === 'DESVANTAGEM') && !!bruto.soDeItem,
     };
     const criando = !this.editMode();
     const operation$ = criando
