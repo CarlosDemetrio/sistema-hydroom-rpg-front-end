@@ -390,6 +390,10 @@ export interface FichaVantagemResponse {
   pontosDevolvidos?: number;
   /** Vazia quando a vantagem não dá dado */
   dados?: DadoVantagem[];
+  /** Nomes dos itens equipados que dão ou elevam isto; vazia ou ausente quando nenhum */
+  pelosItens?: string[];
+  /** O nível sem os itens; nulo quando a vantagem só vem de um */
+  nivelComprado?: number | null;
 }
 
 /** Um dado que evolui com vantagens; `proximo*` é nulo quando não há o que subir. */
@@ -558,6 +562,8 @@ export interface FichaEstadoCombate {
 
 /** Habilidade como vem no estado de combate */
 export interface HabilidadeEstado {
+  /** Nomes dos itens equipados que dão ou elevam isto; vazia ou ausente quando nenhum */
+  pelosItens?: string[];
   id: number;
   nome: string;
   danoEfeito: string | null;

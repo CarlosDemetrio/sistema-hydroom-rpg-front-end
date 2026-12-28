@@ -1,3 +1,4 @@
+import type { PedidoDadiva, TipoDadiva } from '@shared/components/campos-dadiva/dadiva';
 import { Carga } from './carga.model';
 import { AlvoAjuste } from './ficha.model';
 import { ImagemCadastro } from './imagem-cadastro.model';
@@ -42,6 +43,8 @@ export interface FichaItemResponse {
   efeitos?: string[];
   /** Só deste personagem */
   efeitosProprios?: ItemEfeitoProprio[];
+  /** Vantagem, condição ou habilidade que o Mestre deu só a este exemplar */
+  dadivas?: FichaItemDadiva[];
   /** Vem só com o item equipado e inteiro */
   dados?: { nome: string | null; dado: string }[];
   podeEquipar?: boolean;
@@ -193,4 +196,14 @@ export const CATEGORIA_ICONE: Record<string, string> = {
 
 export function getCategoriaIcone(categoria?: string): string {
   return CATEGORIA_ICONE[categoria ?? ''] ?? 'pi pi-box';
+}
+
+/** Insólitus que a pessoa não conhece chega só com o texto, sem id nem nome */
+export interface FichaItemDadiva extends PedidoDadiva {
+  id: number;
+  tipo: TipoDadiva;
+  texto: string;
+  vantagemAlvoNome?: string | null;
+  condicaoAlvoNome?: string | null;
+  habilidadeAlvoNome?: string | null;
 }
