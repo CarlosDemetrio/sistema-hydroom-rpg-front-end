@@ -81,6 +81,16 @@ describe('TempoRealService', () => {
     expect(tempo.conectado()).toBe(true);
   });
 
+  it('item recebido muda o que se pode ver nas regras: `segredosMudaram` ouve "itens"', () => {
+    const vistos: unknown[] = [];
+    tempo.segredosMudaram().subscribe((e) => vistos.push(e.parte));
+    tempo.ligar();
+    atual().abrir();
+    atual().manda({ tipo: 'ficha', jogoId: 1, fichaId: 4, parte: 'itens' });
+    atual().manda({ tipo: 'ficha', jogoId: 1, fichaId: 4, parte: 'estado' });
+    expect(vistos).toEqual(['itens']);
+  });
+
   it('ignora o evento da própria aba', () => {
     const partes = ouvir();
     tempo.ligar();

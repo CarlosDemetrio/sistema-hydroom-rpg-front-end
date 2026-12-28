@@ -14,6 +14,7 @@ import { ContextService } from '@core/services/context.service';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
 import { PainelLeituraService } from '../../../../../mestre/pages/dashboard/painel-leitura.service';
 import { PainelVidaComponent } from '../../../../../mestre/pages/dashboard/painel-vida.component';
+import { pelosItens, soDoItem } from '@shared/utils/pelos-itens';
 
 interface Leitura {
   estado: FichaEstadoCombate | null;
@@ -139,7 +140,9 @@ export class CompanheirosComponent implements OnChanges, OnDestroy {
 
   protected condicao(c: FichaCondicao): string {
     const nome = c.acumulos > 1 ? `${c.nome} (×${c.acumulos})` : c.nome;
-    return `${nome}, ${ateQuando(c.duracaoTipo, c.rodadasRestantes)}`;
+    const doItem = pelosItens(c.pelosItens);
+    if (soDoItem(c.id)) return `${nome}. ${doItem}. Sai ao desequipar.`;
+    return `${nome}, ${ateQuando(c.duracaoTipo, c.rodadasRestantes)}${doItem ? `. ${doItem}` : ''}`;
   }
 
   protected reler(id: number): void {

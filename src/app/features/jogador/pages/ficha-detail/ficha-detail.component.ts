@@ -533,7 +533,7 @@ const ALVOS_DE_AJUSTE = ['ATRIBUTO', 'APTIDAO', 'BONUS', 'VIDA', 'ESSENCIA', 'AM
                               [rascunho]="ficha()!.status === 'RASCUNHO'"
                               [encerrada]="ficha()!.status === 'MORTA' || ficha()!.status === 'ABANDONADA'"
                               [alvos]="alvosAjuste()!"
-                              (inventarioAlterado)="relerResumo()"
+                              (inventarioAlterado)="aoMudarInventario()"
                             />
                           } @placeholder {
                             <p-skeleton height="10rem" />
@@ -1767,13 +1767,21 @@ export class FichaDetailComponent implements OnInit {
     });
   }
 
-  protected relerResumo(calado = false): void {
+  /** Item equipado empresta vantagem, condição e habilidade: o que já está montado relê */
+  protected aoMudarInventario(): void {
+    this.estadoMudou.update((n) => n + 1);
+    this.relerResumo(false, (resumo) => this.abaVantagens()?.relerDeFora(this.ficha()!, resumo));
+  }
+
+  protected relerResumo(calado = false, depois?: (resumo: FichaResumo) => void): void {
     const id = this.fichaId();
     if (!id || this.travada()) return;
     const n = ++this.pedidoResumo;
     this.fichasApiService.getFichaResumo(id).pipe(emSilencio(calado)).subscribe({
       next: (resumo) => {
-        if (id === this.fichaId() && n === this.pedidoResumo) this.resumo.set(resumo);
+        if (id !== this.fichaId() || n !== this.pedidoResumo) return;
+        this.resumo.set(resumo);
+        depois?.(resumo);
       },
       error: () => {},
     });

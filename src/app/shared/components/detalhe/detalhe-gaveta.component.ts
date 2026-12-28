@@ -81,7 +81,7 @@ const MONTADORES: Partial<Record<TipoDetalhe, Montador>> = {
 /** A tela de Configurações de cada tipo que é alvo de ligação */
 const CADASTRO: Partial<Record<TipoDetalhe, string>> = {
   vantagem: 'vantagens', badalar: 'badalares', raca: 'racas', classe: 'classes', aptidao: 'aptidoes',
-  tipoAptidao: 'tipos-aptidao', item: 'itens', habilidade: 'habilidades',
+  tipoAptidao: 'tipos-aptidao', item: 'itens', habilidade: 'habilidades', condicao: 'condicoes',
 };
 
 /** O que o registro não traz e é pedido à parte */
@@ -99,6 +99,7 @@ function registroDe(dados: DadosRegras | null, { tipo, id }: Ligacao): { id: num
     tipoAptidao: dados?.tiposAptidao,
     item: dados?.itens as ItemConfigResumo[] | undefined,
     habilidade: dados?.habilidades as HabilidadeConfig[] | undefined,
+    condicao: dados?.condicoes as { id: number; nome: string }[] | undefined,
   };
   const lista = listas[tipo];
   return lista?.find((r) => r.id === id);

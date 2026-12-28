@@ -149,6 +149,25 @@ describe('FichaDetailComponent: uma rajada, uma releitura', () => {
   });
 });
 
+describe('FichaDetailComponent: equipar ou desequipar neste aparelho', () => {
+  afterEach(() => { TestBed.resetTestingModule(); canais.length = 0; });
+
+  it('relê o resumo, as vantagens já abertas e o que escuta o estado (habilidades)', () => {
+    const t = montar();
+    TestBed.tick();
+    const relerDeFora = vi.fn();
+    t.tela['abaVantagens'] = () => ({ relerDeFora });
+    const antes = t.tela['estadoMudou']();
+    t.api.getFichaResumo.mockClear();
+
+    t.tela['aoMudarInventario']();
+
+    expect(t.api.getFichaResumo).toHaveBeenCalledOnce();
+    expect(relerDeFora).toHaveBeenCalledWith(t.tela['ficha'](), t.tela['resumo']());
+    expect(t.tela['estadoMudou']()).toBe(antes + 1);
+  });
+});
+
 describe('FichaDetailComponent: o Mestre faz renascer com o jogador na tela', () => {
   afterEach(() => { vi.useRealTimers(); TestBed.resetTestingModule(); canais.length = 0; });
 

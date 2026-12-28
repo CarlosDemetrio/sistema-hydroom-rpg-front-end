@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { forkJoin, Observable } from 'rxjs';
 import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
@@ -7,10 +8,20 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
 import { SelectModule } from 'primeng/select';
+import { SelectButtonModule } from 'primeng/selectbutton';
 
-import { ItemEfeitoProprio, ItemEfeitoProprioDto } from '@core/models/ficha-item.model';
+import { CondicaoConfig } from '@core/models/condicao.model';
+import { FichaItemDadiva, ItemEfeitoProprio, ItemEfeitoProprioDto } from '@core/models/ficha-item.model';
+import { HabilidadeConfig } from '@core/models/habilidade-config.model';
+import { VantagemConfig } from '@core/models/vantagem-config.model';
 import { AlvoAjuste } from '@core/models/ficha.model';
+import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichaItemService } from '@core/services/api/ficha-item.service';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { CamposDadivaComponent } from '@shared/components/campos-dadiva/campos-dadiva.component';
+import {
+  conferirDadiva, Dadiva, dadivaDe, dadivaVazia, ErroDadiva, pedidoDaDadiva, TipoDadiva,
+} from '@shared/components/campos-dadiva/dadiva';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { AlvosAjuste } from '../../ficha-ajustes/ficha-ajustes.component';
 import { soSinalDeMenos } from '@shared/sinal-de-menos';
@@ -30,14 +41,16 @@ const LISTA_DO_ALVO: Partial<Record<AlvoAjuste, 'atributos' | 'aptidoes' | 'bonu
   BONUS: 'bonus',
 };
 
-/** Efeito próprio de um item: o mesmo molde do diálogo de ajuste do Mestre. */
+type OQueDar = 'BONUS' | TipoDadiva;
+
+/** Efeito próprio de um item: bônus (o mesmo molde do ajuste do Mestre) ou o que ele empresta. */
 @Component({
   selector: 'app-ficha-item-efeito-dialog',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     VOLTAR_FECHA, FormsModule, ButtonModule, DialogModule, InputNumberModule, InputTextModule,
-    MessageModule, SelectModule,
+    MessageModule, SelectModule, SelectButtonModule, CamposDadivaComponent,
   ],
   styles: `
     ::ng-deep .efeito-item .p-button,
@@ -59,6 +72,17 @@ const LISTA_DO_ALVO: Partial<Record<AlvoAjuste, 'atributos' | 'aptidoes' | 'bonu
       appendTo="body"
     >
       <div class="flex flex-column gap-3">
+        @if (opcoesDeDar().length > 1) {
+          <p-selectbutton [fluid]="true" [options]="opcoesDeDar()" optionLabel="rotulo" optionValue="id"
+            [allowEmpty]="false" ariaLabel="O que dar" [ngModel]="dar()" (ngModelChange)="escolherDar($event)" />
+        }
+        @if (tipoDadiva(); as tipo) {
+          <app-campos-dadiva [tipo]="tipo" [valor]="dadiva()" (valorChange)="mudarDadiva($event)" [vantagens]="vantagens()"
+            [condicoes]="condicoes()" [habilidades]="habilidades()" [carregado]="listasLidas()" [erro]="erroDadiva()" />
+          @if (erro()) {
+            <p-message severity="error">{{ erro() }}</p-message>
+          }
+        } @else {
         <div class="flex flex-column gap-2">
           <label for="efeito-alvo" class="font-semibold">Em quê</label>
           <p-select inputId="efeito-alvo" class="w-full" [options]="tipos()" optionLabel="rotulo" optionValue="id"
@@ -92,10 +116,11 @@ const LISTA_DO_ALVO: Partial<Record<AlvoAjuste, 'atributos' | 'aptidoes' | 'bonu
         @if (falta()) {
           <small class="text-color-secondary">{{ falta() }}</small>
         }
+        }
       </div>
       <ng-template #footer>
         <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="fechar()" />
-        <p-button label="Salvar efeito" [loading]="salvando()" [disabled]="!!falta() || salvando()"
+        <p-button label="Salvar efeito" [loading]="salvando()" [disabled]="(!tipoDadiva() && !!falta()) || salvando()"
           (onClick)="salvar()" />
       </ng-template>
     </p-dialog>
@@ -103,9 +128,12 @@ const LISTA_DO_ALVO: Partial<Record<AlvoAjuste, 'atributos' | 'aptidoes' | 'bonu
 })
 export class FichaItemEfeitoDialogComponent {
   private readonly service = inject(FichaItemService);
+  private readonly configApi = inject(ConfigApiService);
+  private readonly partes = inject(PartesJogoService);
 
   fichaId = input.required<number>();
   alvos = input.required<AlvosAjuste>();
+  jogoId = input<number | null>(null);
   salvo = output<void>();
 
   protected readonly aberto = signal(false);
@@ -113,6 +141,33 @@ export class FichaItemEfeitoDialogComponent {
   protected readonly form = signal<Formulario>(EM_BRANCO);
   protected readonly salvando = signal(false);
   protected readonly erro = signal('');
+
+  protected readonly dar = signal<OQueDar>('BONUS');
+  protected readonly dadiva = signal(dadivaVazia());
+  protected readonly erroDadiva = signal<ErroDadiva | null>(null);
+  protected readonly vantagens = signal<VantagemConfig[]>([]);
+  protected readonly condicoes = signal<CondicaoConfig[]>([]);
+  protected readonly habilidades = signal<HabilidadeConfig[]>([]);
+  protected readonly listasLidas = signal(false);
+  protected readonly tipoDadiva = computed(() => {
+    const dar = this.dar();
+    return dar === 'BONUS' ? null : dar;
+  });
+  /** O que já foi dado não vira bônus: é outro cadastro. O tipo dele continua à vista com a parte desligada. */
+  private readonly gravado = signal<OQueDar | null>(null);
+  protected readonly opcoesDeDar = computed(() => {
+    const jogoId = this.jogoId();
+    const da = this.partes.ligada('ITENS_QUE_DAO', jogoId);
+    const todas: { id: OQueDar; rotulo: string; serve: boolean }[] = [
+      { id: 'BONUS', rotulo: 'Bônus', serve: this.editando() === null },
+      { id: 'DA_VANTAGEM', rotulo: 'Vantagem', serve: da },
+      { id: 'DA_CONDICAO', rotulo: 'Condição', serve: da && this.partes.ligada('CONDICOES', jogoId) },
+      { id: 'DA_HABILIDADE', rotulo: 'Habilidade', serve: da && this.partes.ligada('HABILIDADES', jogoId) },
+    ];
+    const gravado = this.gravado();
+    if (gravado === 'BONUS') return todas.filter((o) => o.id === 'BONUS');
+    return todas.filter((o) => o.serve || o.id === gravado);
+  });
   private itemId = 0;
   /** Muda ao abrir e fechar: resposta de outra abertura não mexe no diálogo */
   private abertura = 0;
@@ -146,10 +201,15 @@ export class FichaItemEfeitoDialogComponent {
     return f.nome.trim() ? '' : 'Dê um nome ao efeito.';
   });
 
-  abrir(itemId: number, efeito: ItemEfeitoProprio | null): void {
+  abrir(itemId: number, efeito: ItemEfeitoProprio | null, dadiva: FichaItemDadiva | null = null): void {
     this.abertura++;
     this.itemId = itemId;
-    this.editando.set(efeito?.id ?? null);
+    this.editando.set(efeito?.id ?? dadiva?.id ?? null);
+    this.gravado.set(dadiva?.tipo ?? (efeito ? 'BONUS' : null));
+    this.dar.set(dadiva?.tipo ?? 'BONUS');
+    this.dadiva.set(dadiva ? dadivaDe(dadiva) : dadivaVazia());
+    this.erroDadiva.set(null);
+    if (!efeito) this.lerListas();
     this.form.set(efeito
       ? { alvo: efeito.alvo, alvoConfigId: efeito.alvoConfigId, valor: efeito.valor, nome: efeito.nome }
       : EM_BRANCO);
@@ -162,6 +222,42 @@ export class FichaItemEfeitoDialogComponent {
     this.abertura++;
     this.aberto.set(false);
     this.salvando.set(false);
+  }
+
+  private lerListas(): void {
+    const jogoId = this.jogoId();
+    if (!jogoId || !this.partes.ligada('ITENS_QUE_DAO', jogoId)) return;
+    const n = this.abertura;
+    this.listasLidas.set(false);
+    forkJoin({
+      vantagens: this.configApi.listVantagens(jogoId),
+      condicoes: this.configApi.listCondicoes(jogoId),
+      habilidades: this.configApi.listHabilidades(jogoId),
+    }).subscribe({
+      next: ({ vantagens, condicoes, habilidades }) => {
+        if (n !== this.abertura) return;
+        this.vantagens.set(vantagens);
+        this.condicoes.set(condicoes);
+        this.habilidades.set(habilidades);
+        this.listasLidas.set(true);
+      },
+      error: () => {
+        if (n === this.abertura) this.erro.set('Não foi possível carregar as listas. Feche e abra de novo.');
+      },
+    });
+  }
+
+  protected escolherDar(dar: OQueDar): void {
+    this.dar.set(dar);
+    this.dadiva.set(dadivaVazia());
+    this.erroDadiva.set(null);
+    this.erro.set('');
+  }
+
+  protected mudarDadiva(dadiva: Dadiva): void {
+    this.dadiva.set(dadiva);
+    this.erroDadiva.set(null);
+    this.erro.set('');
   }
 
   protected mudar(parte: Partial<Formulario>): void {
@@ -183,7 +279,10 @@ export class FichaItemEfeitoDialogComponent {
   }
 
   protected salvar(): void {
-    if (this.falta() || this.salvando()) return;
+    if (this.salvando()) return;
+    const tipo = this.tipoDadiva();
+    if (tipo) return this.salvarDadiva(tipo);
+    if (this.falta()) return;
     const f = this.form();
     const dto: ItemEfeitoProprioDto = {
       alvo: f.alvo!,
@@ -192,11 +291,25 @@ export class FichaItemEfeitoDialogComponent {
       nome: f.nome.trim(),
     };
     const id = this.editando();
+    this.enviar(id === null
+      ? this.service.criarEfeito(this.fichaId(), this.itemId, dto)
+      : this.service.atualizarEfeito(this.fichaId(), this.itemId, id, dto));
+  }
+
+  private salvarDadiva(tipo: TipoDadiva): void {
+    const falta = conferirDadiva(tipo, this.dadiva(), this.vantagens());
+    this.erroDadiva.set(falta);
+    if (falta) return;
+    const dto = { tipo, ...pedidoDaDadiva(tipo, this.dadiva()) };
+    const id = this.editando();
+    this.enviar(id === null
+      ? this.service.criarDadiva(this.fichaId(), this.itemId, dto)
+      : this.service.atualizarDadiva(this.fichaId(), this.itemId, id, dto));
+  }
+
+  private enviar(pedido: Observable<unknown>): void {
     const n = this.abertura;
     this.salvando.set(true);
-    const pedido = id === null
-      ? this.service.criarEfeito(this.fichaId(), this.itemId, dto)
-      : this.service.atualizarEfeito(this.fichaId(), this.itemId, id, dto);
     pedido.subscribe({
       next: () => {
         if (n === this.abertura) this.fechar();

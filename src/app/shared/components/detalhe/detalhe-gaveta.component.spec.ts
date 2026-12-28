@@ -376,3 +376,27 @@ describe('DetalheGavetaComponent: habilidades da classe', () => {
     expect(tela.textContent).toContain('Um golpe.');
   });
 });
+
+describe('DetalheGavetaComponent: ligação do item para a condição', () => {
+  it('a condição da lista abre o detalhe dela', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: TelaCelular, useValue: { celular: signal(false), larga: signal(true), muitoLarga: signal(false) } },
+        { provide: PartesJogoService, useValue: { modoCusto: () => 'TOTAL', ligada: () => true } },
+        {
+          provide: FonteDetalheService,
+          useValue: { regras: () => of({ classes: [{ id: 1, nome: 'Guerreiro' }],
+            condicoes: [{ id: 9, nome: 'Enfurecido', efeitos: [] }] }), comecaCom: () => of([]) },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(DetalheGavetaComponent);
+    setInput(fixture.componentInstance, 'jogoId', 1);
+    setInput(fixture.componentInstance, 'tipo', 'classe');
+    setInput(fixture.componentInstance, 'linhas', [{ id: 1, nome: 'Guerreiro' }]);
+    setInput(fixture.componentInstance, 'itens', [{ id: 1, nome: 'Guerreiro' }]);
+    setInput(fixture.componentInstance, 'indice', 0);
+    TestBed.tick();
+    expect((fixture.componentInstance as any).abre({ tipo: 'condicao', id: 9 })).toBe(true);
+  });
+});

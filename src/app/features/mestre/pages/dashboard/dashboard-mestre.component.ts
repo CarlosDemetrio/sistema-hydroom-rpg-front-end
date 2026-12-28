@@ -74,6 +74,7 @@ import { InfluenciaNaMesaComponent } from '../influencia/influencia-na-mesa.comp
 import { PainelCondicoesComponent } from './painel-condicoes.component';
 import { PainelVidaComponent } from './painel-vida.component';
 import { FichaCondicao, ateQuando } from '@core/models/condicao.model';
+import { pelosItens, soDoItem } from '@shared/utils/pelos-itens';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { SESSAO_ACABOU } from '@features/jogador/pages/ficha-detail/components/prospeccao/prospeccao.textos';
 
@@ -777,7 +778,12 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
                     <li class="flex align-items-center gap-2">
                       <span class="quadrado" [style.background-color]="c.cor" aria-hidden="true"></span>
                       <span class="font-semibold" style="overflow-wrap: anywhere">{{ c.titulo }}</span>
-                      <span class="text-sm text-color-secondary">{{ c.quando }}</span>
+                      @if (c.quando) {
+                        <span class="text-sm text-color-secondary">{{ c.quando }}</span>
+                      }
+                      @if (c.origem) {
+                        <span class="text-sm text-color-secondary">{{ c.origem }}</span>
+                      }
                     </li>
                   }
                 </ul>
@@ -1540,7 +1546,8 @@ export class DashboardMestreComponent {
       condicoes.map((c) => ({
         ...c,
         titulo: c.acumulos > 1 ? `${c.nome} ×${c.acumulos}` : c.nome,
-        quando: ateQuando(c.duracaoTipo, c.rodadasRestantes),
+        quando: soDoItem(c.id) ? '' : ateQuando(c.duracaoTipo, c.rodadasRestantes),
+        origem: soDoItem(c.id) ? `${pelosItens(c.pelosItens)}. Sai ao desequipar.` : pelosItens(c.pelosItens),
       })),
     ])));
 

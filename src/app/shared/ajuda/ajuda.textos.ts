@@ -540,7 +540,7 @@ export const AJUDA = {
   },
   'sessao.condicoes': {
     titulo: 'Condições',
-    texto: 'É o que o personagem está sofrendo ou recebendo agora. Os números da ficha já contam esses efeitos, e eles voltam quando a condição sai.',
+    texto: 'É o que o personagem está sofrendo ou recebendo agora. Os números da ficha já contam esses efeitos, e eles voltam quando a condição sai. A que vem de um item equipado diz o nome dele e sai quando o item é desequipado.',
     exemplo: 'Vigor 15 com "Vigor −5" fica 10.',
   },
   'painel.dano': {
