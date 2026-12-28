@@ -63,6 +63,13 @@ describe('LinhaDaJogadaComponent', () => {
     expect(linha({ ...base, dados, ajuste: 0 }).conta).toBe('d20 17 + d6 4 (Dado da ascensão) + 6');
   });
 
+  it('dado com o nome do próprio tipo não repete', () => {
+    const dados = [{ faces: 20, valor: 17 }, { faces: 10, valor: 9, nome: 'd10' }, { faces: 6, valor: 4, nome: ' D6 ' }];
+    const conta = linha({ ...base, tipo: 'LIVRE' as const, bonus: 0, ajuste: 0, dados }).conta!;
+    expect(conta).toContain('d20 17 + d10 9 + d6 4');
+    expect(conta).not.toContain('(');
+  });
+
   it('d100 e d1000 em dados livres: o número inteiro', () => {
     const livre = { ...base, tipo: 'LIVRE' as const, bonus: 0, ajuste: 0 };
     expect(linha({ ...livre, dados: [{ faces: 100, valor: 47 }] }).conta).toBe('d100 47');
