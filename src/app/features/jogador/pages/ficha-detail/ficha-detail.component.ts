@@ -1793,13 +1793,6 @@ export class FichaDetailComponent implements OnInit {
     afterNextRender(() => this.voltarFecha.depois(() => this.onTabChange('mochila')), { injector: this.injetorDaTela });
   }
 
-  /** Equipar empresta e tira vantagem e habilidade: as abas já montadas releem */
-  protected aoMudarInventario(): void {
-    this.relerResumo();
-    this.estadoMudou.update((n) => n + 1);
-    this.abaVantagens()?.reler();
-  }
-
   /** Ajuste ou Sorte: resumo, atributos e aptidões mudam juntos */
   protected aoMudarNumeros(): void {
     const id = this.fichaId();
