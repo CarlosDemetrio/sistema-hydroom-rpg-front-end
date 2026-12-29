@@ -512,7 +512,7 @@ const ALVOS_DE_AJUSTE = ['ATRIBUTO', 'APTIDAO', 'BONUS', 'VIDA', 'ESSENCIA', 'AM
                             [isMestre]="isMestre()"
                             [ativa]="abaAtiva() === 'vantagens'"
                             (vantagensAlteradas)="relerResumo()"
-                            (verItem)="onTabChange('mochila')"
+                            (verItem)="verNaMochila()"
                           />
                         }
                       }
@@ -1778,6 +1778,11 @@ export class FichaDetailComponent implements OnInit {
       },
       error: () => {},
     });
+  }
+
+  /** Da gaveta da vantagem: ela tem entrada no histórico e sai antes de o endereço mudar */
+  protected verNaMochila(): void {
+    afterNextRender(() => this.voltarFecha.depois(() => this.onTabChange('mochila')), { injector: this.injetorDaTela });
   }
 
   /** Equipar empresta e tira vantagem e habilidade: as abas já montadas releem */

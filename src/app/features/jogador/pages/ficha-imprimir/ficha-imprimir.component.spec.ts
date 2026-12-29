@@ -454,7 +454,7 @@ describe('(FE-189) a folha diz o que vem pelo item', () => {
     });
     expect(t.bloco('vantagens')).toContain('nível 2 · pelo item Anel da Força');
     expect(t.texto()).toContain('Enfurecido (pelo item Anel da Força)');
-    expect(t.bloco('habilidades')).toContain('pelos itens Anel da Força e Botas');
+    expect(t.bloco('habilidades')).toContain('3 de essência · pelos itens Anel da Força e Botas');
     expect(t.bloco('equipado')).toContain('Dá a condição Enfurecido');
   });
 });

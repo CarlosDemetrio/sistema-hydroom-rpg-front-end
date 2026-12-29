@@ -292,7 +292,7 @@ import { ComoImprimirComponent, ESTILO_DA_PREVIA, PreviaImpressao } from './prev
                   <ul class="verbetes" data-linhas>
                     @for (v of grupo.lista; track v.id) {
                       <li data-parte-se>
-                        <div class="cabeca" data-nome><strong>{{ v.nome }}</strong>&ngsp;<span class="apoio">nível {{ v.nivel }}{{ v.peloItem ? ' · ' + v.peloItem : '' }}</span></div>
+                        <div class="cabeca" data-nome><strong>{{ v.nome }}</strong>&ngsp;<span class="apoio">nível {{ v.nivel }}</span>@if (v.peloItem) {<span class="apoio pelo">&ngsp;· {{ v.peloItem }}</span>}</div>
                         <div class="faz">@for (linha of v.faz; track $index) { <p>{{ linha }}</p> }</div>
                       </li>
                     }
@@ -311,7 +311,7 @@ import { ComoImprimirComponent, ESTILO_DA_PREVIA, PreviaImpressao } from './prev
                     <div class="cabeca" data-nome>
                       <strong>{{ h.nome }}</strong>&ngsp;
                       @if (f.comCusto && h.custoEssencia) { <span class="apoio">{{ h.custoEssencia }} de essência</span> }
-                      @if (h.peloItem) { <span class="apoio">{{ h.peloItem }}</span> }
+                      @if (h.peloItem) { <span class="apoio pelo">{{ f.comCusto && h.custoEssencia ? ' · ' : '' }}{{ h.peloItem }}</span> }
                     </div>
                     <div class="faz">
                       @if (h.danoEfeito) { <p class="destaque">{{ h.danoEfeito }}</p> }

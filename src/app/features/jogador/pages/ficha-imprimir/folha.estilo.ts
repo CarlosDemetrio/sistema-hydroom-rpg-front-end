@@ -161,6 +161,8 @@ export const ESTILO_DA_FOLHA = `
   .papel .verbetes .cabeca { grid-column: 1; min-width: 0; overflow-wrap: anywhere; }
   .papel .verbetes .cabeca strong { font-size: 12pt; font-weight: 600; line-height: 1.2; }
   .papel .verbetes .cabeca .apoio { white-space: nowrap; }
+  /* O nome do item é comprido: quebra em vez de passar para a coluna do texto */
+  .papel .verbetes .cabeca .apoio.pelo { white-space: normal; }
   .papel .verbetes .faz { grid-column: 2; min-width: 0; overflow-wrap: anywhere; }
   .papel .verbetes .faz p { white-space: pre-line; }
   .papel .verbetes .destaque { font-weight: 600; }
