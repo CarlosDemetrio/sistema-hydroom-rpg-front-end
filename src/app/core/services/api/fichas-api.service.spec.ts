@@ -75,6 +75,17 @@ describe('FichasApiService', () => {
     httpMock.verify();
   });
 
+  describe('favoritarAptidao', () => {
+    it('(FE-239) PUT na aptidão da ficha, sem o aviso global', () => {
+      service.favoritarAptidao(1, 13, false).subscribe();
+      const req = httpMock.expectOne(`${BASE_URL}/fichas/1/aptidoes/13/favorita`);
+      expect(req.request.method).toBe('PUT');
+      expect(req.request.body).toEqual({ favorita: false });
+      expect(req.request.context.get(SKIP_ERROR_INTERCEPTOR)).toBe(true);
+      req.flush(null);
+    });
+  });
+
   describe('listCompanheiros', () => {
     it('GET com o dono, sem o aviso global', () => {
       let lidos: Ficha[] | undefined;

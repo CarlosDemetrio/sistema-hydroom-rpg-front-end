@@ -18,13 +18,14 @@ import {
   ViewChild,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { ConfirmationService } from 'primeng/api';
 import { AutoFocusModule } from 'primeng/autofocus';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
 import { InputNumberModule } from 'primeng/inputnumber';
+import { RadioButtonModule } from 'primeng/radiobutton';
 import { MessageModule } from 'primeng/message';
 import { ProgressBarModule } from 'primeng/progressbar';
 import { SkeletonModule } from 'primeng/skeleton';
@@ -55,13 +56,23 @@ import { CorpoComponent } from '@shared/components/corpo/corpo.component';
 import { bloqueioDoGolpe, previaDoGolpe, restanteDaParte, textoDoGolpe } from '@shared/components/corpo/golpe';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { ItensSemCatalogo } from './itens-sem-catalogo.service';
-import { FichaCondicao, ateQuando, comSinal as sinal } from '@core/models/condicao.model';
+import { CondicaoAplicavel, DuracaoCondicao, FichaCondicao, ateQuando, comSinal as sinal } from '@core/models/condicao.model';
+import { lerDado, textoDoDado } from '@core/calculo/dado-do-texto';
+import type { Mao } from '@core/calculo/sorteio';
+import { RolagensService } from '@core/services/rolagens.service';
+import { IconeDadoComponent } from '@shared/components/dado/icone-dado.component';
 import { Observable } from 'rxjs';
 import { menos } from '@shared/sinal-de-menos';
 import { pelosItens, soDoItem } from '@shared/utils/pelos-itens';
 import { numeroDoBonus } from '@shared/components/acoes-do-numero/acoes-do-numero.component';
 
 const CICLO_MS = 30_000;
+
+const QUANTO_DURA: { valor: DuracaoCondicao; rotulo: string }[] = [
+  { valor: 'RODADAS', rotulo: 'Por algumas rodadas' },
+  { valor: 'ATE_DESCANSAR', rotulo: 'Até descansar' },
+  { valor: 'ATE_RETIRAR', rotulo: 'Até retirar' },
+];
 
 type Recurso = 'vida' | 'essencia';
 type Modo = 'tirar' | 'somar';
@@ -141,9 +152,11 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
     CorpoComponent,
     DialogModule,
     GAVETA,
+    IconeDadoComponent,
     InputNumberModule,
     MessageModule,
     ProgressBarModule,
+    RadioButtonModule,
     SkeletonModule,
     TagModule,
   ],
@@ -193,7 +206,12 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
               </dl>
             }
             @if (aptidoes().length) {
-              <h4 class="subtitulo">Aptidões</h4>
+              <div class="flex align-items-center gap-1">
+                <h4 class="subtitulo">Aptidões</h4>
+                @if (e.aptidoesFavoritas) {
+                  <app-ajuda chave="sessao.favoritas" />
+                }
+              </div>
               <ul class="lista">
                 @for (a of ultimas(); track a.configId) {
                   <li class="aptidao">
@@ -408,7 +426,8 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                   @for (d of e.dados; track $index) {
                     <div>
                       <dt>{{ d.nome || d.origem }}@if (d.origem && d.nome) {<span class="block text-sm text-color-secondary">{{ d.origem }}</span>}</dt>
-                      <dd>{{ d.dado }}</dd>
+                      <dd>@if (maoDo(d.dado); as mao) {<ng-container
+                          *ngTemplateOutlet="botaoDeDado; context: { mao: mao, texto: d.dado, nome: d.nome || d.origem }" />} @else {{{ d.dado }}}</dd>
                     </div>
                   }
                 </dl>
@@ -438,7 +457,13 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                           <span class="block">{{ h.nome }}</span>
                         }
                         @if (h.danoEfeito) {
-                          <span class="efeito">{{ h.danoEfeito }}</span>
+                          @if (maoDo(h.danoEfeito); as mao) {
+                            <span class="block">
+                              <ng-container *ngTemplateOutlet="botaoDeDado; context: { mao: mao, texto: h.danoEfeito, nome: h.nome }" />
+                            </span>
+                          } @else {
+                            <span class="efeito">{{ h.danoEfeito }}</span>
+                          }
                         }
                         @if (pelosItens(h.pelosItens); as origem) {
                           <span class="block text-sm text-color-secondary">{{ origem }}</span>
@@ -515,10 +540,12 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                       Restaurar tudo
                     </button>
                   }
-                  <button pButton type="button" class="alvo" severity="secondary" [outlined]="true"
-                    [disabled]="parado()" (click)="pedirCurarTudo()">
-                    Curar tudo
-                  </button>
+                  @if (curaTudo()) {
+                    <button pButton type="button" class="alvo" severity="secondary" [outlined]="true"
+                      [disabled]="parado()" (click)="pedirCurarTudo()">
+                      Curar tudo
+                    </button>
+                  }
                   <button pButton type="button" class="alvo" severity="secondary" [outlined]="true"
                     [disabled]="parado()" (click)="pedirZerarVida()">
                     Zerar a vida
@@ -571,7 +598,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
             rotulo="Ações da sessão">
             <div estado class="linha">
               <!-- invisível, e não removido: a linha não muda de altura nem o resto de lugar -->
-              <span class="resumo">
+              <span class="resumo" [class.vazio]="vidaAVista() && (!temEssencia() || essenciaAVista())">
                 <span [class.no-cartao]="vidaAVista()">
                   <i class="pi pi-heart" aria-hidden="true"></i><span class="so-leitor">Vida</span> {{ e.vidaAtual }}/{{ e.vidaTotal }}
                 </span>
@@ -691,11 +718,57 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
             @if (erroCondicao()) {
               <p class="perdidos" role="alert">{{ erroCondicao() }}</p>
             }
-            @for (a of aplicaveis(); track a.condicaoId) {
-              <button pButton type="button" class="alvo" severity="secondary" [outlined]="true"
-                [disabled]="enviandoCondicao()" (click)="aplicarCondicao(a.condicaoId)">
-                {{ a.nome }}
+            @if (condicaoVista(); as c) {
+              <button pButton type="button" class="alvo voltar-as-condicoes align-self-start gap-2" severity="secondary"
+                [text]="true" [disabled]="enviandoCondicao()" (click)="voltarAsCondicoes()">
+                <i class="pi pi-arrow-left" aria-hidden="true"></i> Voltar às condições
               </button>
+              <h3 class="m-0 text-xl font-semibold">{{ c.nome }}</h3>
+              @if (c.descricao) {
+                <p class="m-0 descricao-condicao">{{ c.descricao }}</p>
+              }
+              @if (c.efeitos?.length || c.danoPorRodada) {
+                <span class="efeitos">
+                  @for (ef of c.efeitos; track $index) {
+                    <span [class.perda]="ef.valor < 0" [class.ganho]="ef.valor > 0">{{ ef.alvoNome }} {{ sinalDe(ef.valor) }}</span>
+                  }
+                  @if (c.danoPorRodada) {
+                    <span class="perda">{{ c.danoPorRodada }} de dano por rodada</span>
+                  }
+                </span>
+              }
+              <div class="flex flex-column" role="radiogroup" aria-labelledby="sessao-quanto-dura">
+                <span id="sessao-quanto-dura" class="font-semibold">Quanto dura</span>
+                @for (d of quantoDura; track d.valor) {
+                  <label class="duracao flex align-items-center gap-2" [for]="'sessao-duracao-' + d.valor">
+                    <p-radiobutton name="sessao-duracao" [inputId]="'sessao-duracao-' + d.valor" [value]="d.valor" [ngModel]="duracao()"
+                      [ngModelOptions]="{ standalone: true }" [disabled]="enviandoCondicao()" (onClick)="duracao.set(d.valor)" />
+                    <span>{{ d.rotulo }}</span>
+                  </label>
+                }
+              </div>
+              @if (duracao() === 'RODADAS') {
+                <div class="flex flex-column gap-2">
+                  <label for="sessao-rodadas">Quantas rodadas</label>
+                  <p-inputnumber inputId="sessao-rodadas" inputmode="numeric" [min]="1" [max]="99" [useGrouping]="false"
+                    [ngModel]="rodadas()" (ngModelChange)="rodadas.set($event)" (onInput)="rodadas.set(comoNumero($event.value))"
+                    styleClass="w-full" inputStyleClass="campo w-full" />
+                </div>
+              }
+              @if (faltamRodadas()) {
+                <p class="m-0 aviso" id="sessao-falta-rodadas">Diga por quantas rodadas.</p>
+              }
+              <button pButton type="button" class="alvo" [disabled]="enviandoCondicao() || faltamRodadas()"
+                [attr.aria-describedby]="faltamRodadas() ? 'sessao-falta-rodadas' : null" (click)="aplicarVista(c)">
+                Aplicar {{ c.nome }}
+              </button>
+            } @else {
+              @for (a of aplicaveis(); track a.condicaoId) {
+                <button pButton type="button" class="alvo" severity="secondary" [outlined]="true"
+                  [attr.data-condicao]="a.condicaoId" [disabled]="enviandoCondicao()" (click)="verCondicao(a)">
+                  {{ a.nome }}
+                </button>
+              }
             }
           </div>
         </ng-template>
@@ -708,7 +781,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
 
       @if (aptidoes().length) {
         <app-gaveta-de-testes [comLigacao]="comLigacao()" titulo="Aptidões" [resumo]="resumo()" [jogoId]="jogoDaFicha()!" [aberta]="testesAbertos()"
-          (usou)="usarAptidao($event)" (fechar)="fecharTestes()" />
+          [favoritas]="estrelas()" (favoritar)="favoritar($event)" (usou)="usarAptidao($event)" (fechar)="fecharTestes()" />
       }
     } @else if (fila()?.erroLeitura()) {
       <div class="sessao">
@@ -747,6 +820,14 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
           </button>
         }
       </div>
+    </ng-template>
+
+    <!-- só monta a mão e leva aos Dados: quem rola é a pessoa, e nada muda na ficha -->
+    <ng-template #botaoDeDado let-mao="mao" let-texto="texto" let-nome="nome">
+      <button pButton type="button" class="alvo dano gap-2" severity="secondary" [outlined]="true"
+        [attr.aria-label]="rotuloDoDado(mao, nome)" (click)="montarDado(mao)">
+        <app-icone-dado [faces]="mao.grupos.at(-1).faces" /><span>{{ texto }}</span>
+      </button>
     </ng-template>
 
     <ng-template #passos let-recurso="recurso" let-nome="nome">
@@ -872,6 +953,10 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
     .habilidade .efeito { display: block; font-size: 1.25rem; font-weight: 700; }
     .habilidade .custo, .habilidade [id^='falta-'] { display: block; font-size: 0.875rem; }
     .habilidade .custo i { color: var(--app-essencia); }
+    .dano { font-size: 1.25rem; font-weight: 700; text-align: left; max-width: 100%; }
+    .dados dd { min-width: 0; }
+    .duracao { min-height: 44px; cursor: pointer; }
+    .descricao-condicao { white-space: pre-line; }
     .habilidade .descricao { margin: 0.25rem 0 0; white-space: pre-line; color: var(--app-text-secondary); }
     .condicao {
       display: flex;
@@ -911,7 +996,8 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
     .linha-fixa { position: sticky; bottom: 0; }
     .linha-fixa:has(button, span:not(:empty)) { background: var(--app-bg-solid); }
 
-    .no-cartao { visibility: hidden; }
+    /* Fora do fluxo: o que já está no cartão não empurra a mensagem para a direita */
+    .linha .resumo.vazio, .no-cartao { position: absolute; visibility: hidden; }
 
     /* O contorno do Aura some nos temas de primária clara; a cor do texto já é legível em todos */
     :host ::ng-deep app-barra-acoes .secundaria { border-color: currentColor; }
@@ -1200,8 +1286,75 @@ export class FichaSessaoTabComponent {
   protected readonly ultimas = computed(() => {
     this.usos();
     const porId = new Map(this.aptidoes().map((a) => [a.configId, a]));
-    return this.ultimasUsadas.ids(this.fichaId(), this.porTotal(), this.lugaresDeAptidao()).map((id) => porId.get(id)!);
+    return this.ultimasUsadas
+      .ids(this.fichaId(), this.porTotal(), this.lugaresDeAptidao(), this.favoritas() ?? [])
+      .map((id) => porId.get(id)!);
   });
+
+  // ---- favoritas ----
+  /** Toques que o estado lido ainda não mostra */
+  private readonly marcas = signal<ReadonlyMap<number, boolean>>(new Map());
+  private readonly marcando = new Set<number>();
+  /** Nulo com servidor antigo */
+  private readonly favoritas = computed(() => {
+    const lidas = this.estado()?.aptidoesFavoritas;
+    if (!lidas) return null;
+    const marcas = this.marcas();
+    const novas = [...marcas].filter(([id, favorita]) => favorita && !lidas.includes(id)).map(([id]) => id);
+    return [...lidas.filter((id) => marcas.get(id) !== false), ...novas];
+  });
+  /** Sem internet ou só leitura, sem estrela */
+  protected readonly estrelas = computed(() =>
+    this.somenteLeitura() || this.situacao() === 'sem-conexao' || this.fila()?.leituraFalhou() ? null : this.favoritas());
+
+  private marcar(id: number, favorita: boolean | null): void {
+    this.marcas.update((antes) => {
+      const marcas = new Map(antes);
+      if (favorita === null) marcas.delete(id);
+      else marcas.set(id, favorita);
+      return marcas;
+    });
+  }
+
+  protected favoritar({ id, favorita }: { id: number; favorita: boolean }): void {
+    const fila = this.fila();
+    if (!fila || this.marcando.has(id)) return;
+    this.marcando.add(id);
+    this.marcar(id, favorita);
+    this.fichasApi.favoritarAptidao(this.fichaId(), id, favorita).subscribe({
+      next: () => {
+        this.marcando.delete(id);
+        if (this.fila() === fila) fila.lerDeNovo();
+      },
+      error: (e: { error?: { message?: string } }) => {
+        this.marcando.delete(id);
+        if (this.fila() === fila) this.marcar(id, null);
+        this.toast.error(e.error?.message ?? 'Não deu para guardar a favorita. Confira a conexão.');
+      },
+    });
+  }
+
+  // ---- o dado do texto ----
+  private readonly rolagens = inject(RolagensService);
+  private readonly router = inject(Router);
+  private readonly podeRolar = computed(() => {
+    const jogoId = this.jogoDaFicha();
+    return !!jogoId && this.partes.ligada('ROLAR_DADOS', jogoId);
+  });
+
+  protected maoDo(texto: string | null): Mao | null {
+    return this.podeRolar() ? lerDado(texto) : null;
+  }
+
+  protected rotuloDoDado(mao: Mao, nome: string): string {
+    return `Rolar ${textoDoDado(mao)}, dano de ${nome}`;
+  }
+
+  protected montarDado(mao: Mao): void {
+    this.rolagens.mao.set(mao);
+    this.rolagens.ultima.set(null);
+    void this.router.navigate(['/dados']);
+  }
 
   protected readonly testesAbertos = signal(false);
   protected readonly aptidaoAberta = signal<number | null>(null);
@@ -1266,6 +1419,8 @@ export class FichaSessaoTabComponent {
     executar: () => this.abrirDialogo('vida', 'somar'),
   }));
   private readonly motivoParado = computed(() => (this.parado() ? 'Resolva o aviso acima' : undefined));
+  /** Só o `false` do servidor tira o botão do jogador */
+  protected readonly curaTudo = computed(() => this.isMestre() || this.estado()?.podeCurarTudo !== false);
   protected readonly motivoRestaurar = computed(() => {
     if (this.parado()) return 'Resolva o aviso acima';
     if (this.situacao() === 'sem-conexao') return 'Sem conexão';
@@ -1288,9 +1443,11 @@ export class FichaSessaoTabComponent {
         desabilitada: this.motivoRestaurar(), executar: () => this.pedirRestauracao(),
       });
     }
+    if (this.curaTudo()) {
+      acoes.push({ id: 'curar-tudo', rotulo: 'Curar tudo', icone: 'pi pi-heart-fill', desabilitada: this.motivoParado(),
+        executar: () => this.pedirCurarTudo() });
+    }
     acoes.push(
-      { id: 'curar-tudo', rotulo: 'Curar tudo', icone: 'pi pi-heart-fill', desabilitada: this.motivoParado(),
-        executar: () => this.pedirCurarTudo() },
       { id: 'zerar', rotulo: 'Zerar a vida', icone: 'pi pi-times-circle', desabilitada: this.motivoParado(),
         executar: () => this.pedirZerarVida() },
       ...condicao,
@@ -1359,6 +1516,15 @@ export class FichaSessaoTabComponent {
     effect(() => {
       const id = this.fichaId();
       untracked(() => this.abrir(id));
+    });
+
+    // O que o estado já mostra deixa de ser marca local, e o outro aparelho volta a valer
+    effect(() => {
+      const lidas = this.estado()?.aptidoesFavoritas;
+      if (!lidas) return;
+      untracked(() => {
+        for (const [id, favorita] of this.marcas()) if (lidas.includes(id) === favorita) this.marcar(id, null);
+      });
     });
 
     // Cada leitura do estado com item novo confere a mochila; falhando, a próxima tenta de novo
@@ -1452,6 +1618,9 @@ export class FichaSessaoTabComponent {
     this.escolhendoCondicao.set(false);
     this.enviandoCondicao.set(false);
     this.erroCondicao.set('');
+    this.condicaoAberta.set(null);
+    this.marcas.set(new Map());
+    this.marcando.clear();
     this.atributos.set([]);
     this.aviso.set('');
 
@@ -1577,13 +1746,55 @@ export class FichaSessaoTabComponent {
 
   protected abrirCondicoes(): void {
     this.erroCondicao.set('');
+    this.condicaoAberta.set(null);
     this.escolhendoCondicao.set(true);
   }
 
   /** Fora da fila de vida: sem rede mostra o erro e não repete sozinho */
-  protected aplicarCondicao(condicaoId: number): void {
+  protected aplicarCondicao(condicaoId: number, duracaoTipo?: DuracaoCondicao, rodadas?: number | null): void {
     this.novaAcao(false);
-    this.mudarCondicao(this.fichasApi.aplicarCondicao(this.fichaId(), { condicaoId }));
+    this.mudarCondicao(this.fichasApi.aplicarCondicao(this.fichaId(),
+      { condicaoId, ...(duracaoTipo && { duracaoTipo }), ...(rodadas && { rodadas }) }));
+  }
+
+  // ---- ver a condição antes de aplicar ----
+  protected readonly quantoDura = QUANTO_DURA;
+  protected readonly sinalDe = sinal;
+  private readonly condicaoAberta = signal<number | null>(null);
+  /** Saiu da lista, volta para a lista */
+  protected readonly condicaoVista = computed(() =>
+    this.aplicaveis().find((a) => a.condicaoId === this.condicaoAberta()) ?? null);
+  protected readonly duracao = signal<DuracaoCondicao>('RODADAS');
+  protected readonly rodadas = signal<number | null>(null);
+  protected readonly faltamRodadas = computed(() => this.duracao() === 'RODADAS' && !((this.rodadas() ?? 0) >= 1));
+
+  protected verCondicao(condicao: CondicaoAplicavel): void {
+    // Servidor antigo não diz o que ela faz: aplica direto
+    if (!condicao.duracaoTipo) return this.aplicarCondicao(condicao.condicaoId);
+    this.erroCondicao.set('');
+    this.duracao.set(condicao.duracaoTipo);
+    this.rodadas.set(condicao.duracaoRodadas ?? null);
+    this.condicaoAberta.set(condicao.condicaoId);
+    this.focarNaGaveta('.voltar-as-condicoes');
+  }
+
+  protected voltarAsCondicoes(): void {
+    const id = this.condicaoAberta();
+    this.condicaoAberta.set(null);
+    this.focarNaGaveta(`[data-condicao="${id}"]`);
+  }
+
+  /** A gaveta é anexada ao corpo da página, fora deste elemento */
+  private focarNaGaveta(seletor: string): void {
+    setTimeout(() => this.elemento.nativeElement.ownerDocument.querySelector<HTMLElement>(seletor)?.focus());
+  }
+
+  protected aplicarVista(condicao: CondicaoAplicavel): void {
+    const tipo = this.duracao();
+    const rodadas = tipo === 'RODADAS' ? this.rodadas() : null;
+    const mudou = tipo !== condicao.duracaoTipo || (tipo === 'RODADAS' && rodadas !== condicao.duracaoRodadas);
+    if (mudou) this.aplicarCondicao(condicao.condicaoId, tipo, rodadas);
+    else this.aplicarCondicao(condicao.condicaoId);
   }
 
   protected retirarCondicao(id: number): void {
