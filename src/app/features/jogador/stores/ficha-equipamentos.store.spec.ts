@@ -316,7 +316,7 @@ describe('FichaEquipamentosStore', () => {
     const pedido = { itemConfigId: 1, quantidade: 1, forcarAdicao: false, forma: 'COMPREI' as const, compraId: 'c1' };
 
     it('409 quer dizer que já foi: fecha, avisa e relê', () => {
-      mockService.adicionar.mockReturnValue(throwError(() => ({ status: 409 })));
+      mockService.adicionar.mockReturnValue(throwError(() => ({ status: 409, error: { message: 'Esta compra já foi registrada.' } })));
       const onSuccess = vi.fn();
       store.abrirDialogAdicionar();
       store.adicionar(10, pedido, onSuccess);
@@ -325,6 +325,20 @@ describe('FichaEquipamentosStore', () => {
       expect(onSuccess).toHaveBeenCalledTimes(1);
       expect(toast.error).not.toHaveBeenCalled();
       expect(mockService.listarInventario).toHaveBeenCalledWith(10);
+    });
+
+    it('409 de duas gravações juntas: nada foi comprado, a janela fica e diz para tentar de novo', () => {
+      const message = 'Outra mudança aconteceu ao mesmo tempo. Tente de novo.';
+      mockService.adicionar.mockReturnValue(throwError(() => ({ status: 409, error: { message } })));
+      const onSuccess = vi.fn();
+      const aoFalhar = vi.fn();
+      store.abrirDialogAdicionar();
+      store.adicionar(10, pedido, onSuccess, aoFalhar);
+      expect(onSuccess).not.toHaveBeenCalled();
+      expect(aoFalhar).toHaveBeenCalledTimes(1);
+      expect(store.dialogAdicionarAberto()).toBe(true);
+      expect(store.salvando()).toBe(false);
+      expect(toast.error).toHaveBeenCalledWith(message);
     });
 
     it('recusa: a janela fica e a frase do servidor aparece', () => {

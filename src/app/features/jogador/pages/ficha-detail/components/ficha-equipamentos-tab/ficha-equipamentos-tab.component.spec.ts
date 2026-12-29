@@ -392,7 +392,7 @@ describe('FichaEquipamentosTabComponent', () => {
   it('comprado: o aviso diz o preço e o dinheiro é relido', async () => {
     Object.assign(api, { adicionar: vi.fn(() => of(item({ id: 9, nome: 'Adaga' }))) });
     const t = await montar();
-    const id = TestBed.inject(ComprasPendentes).id('10:item:1:1', 'Adaga comprada por 60 de Prata.');
+    const id = TestBed.inject(ComprasPendentes).id('10:item:1:1', 'Compra feita: Adaga por 60 de Prata.');
     // viewChild não liga em JIT
     const reler = vi.fn();
     (t.fixture.componentInstance as any).carteira = () => ({ reler });
@@ -401,7 +401,7 @@ describe('FichaEquipamentosTabComponent', () => {
       itemConfigId: 1, quantidade: 1, forcarAdicao: false, forma: 'COMPREI', compraId: id });
     await t.atualizar();
 
-    expect(toast.success).toHaveBeenCalledWith('Adaga comprada por 60 de Prata.');
+    expect(toast.success).toHaveBeenCalledWith('Compra feita: Adaga por 60 de Prata.');
     expect(reler).toHaveBeenCalledTimes(1);
   });
 

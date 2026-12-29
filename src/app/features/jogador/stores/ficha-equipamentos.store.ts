@@ -117,6 +117,9 @@ export function toViewModel(item: FichaItemResponse): FichaItemViewModel {
 // Store
 // ---------------------------------------------------------------------------
 
+/** A frase do servidor para um `compraId` que já entrou */
+const COMPRA_REPETIDA = 'Esta compra já foi registrada.';
+
 export const FichaEquipamentosStore = signalStore(
   withState(initialState),
 
@@ -354,8 +357,8 @@ export const FichaEquipamentosStore = signalStore(
             patchState(store, { salvando: false });
             aoFalhar?.();
           };
-          // Repetição de uma compra que já entrou
-          if (compra && status === 409) return feito();
+          // Repetição de uma compra que já entrou; o outro 409 é choque de gravação, e nada foi comprado
+          if (compra && status === 409 && (erro as HttpErrorResponse).error?.message === COMPRA_REPETIDA) return feito();
           // Os outros erros o interceptor já avisou, e nada foi gravado
           if (status !== 0 && !servidorFora(status)) {
             // O da sessão vencida (401) ele avisa mesmo na compra

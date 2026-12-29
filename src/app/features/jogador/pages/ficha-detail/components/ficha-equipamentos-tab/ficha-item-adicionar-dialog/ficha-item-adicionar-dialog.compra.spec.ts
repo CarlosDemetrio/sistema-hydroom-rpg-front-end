@@ -180,7 +180,7 @@ describe('Adicionar item: comprar ou ganhar', () => {
     await t.tocar('Comprar');
     await t.tocar('Comprar');
     expect(t.pedidos[1].compraId).toBe(t.pedidos[0].compraId);
-    expect(TestBed.inject(ComprasPendentes).concluir(t.pedidos[0].compraId)).toBe('Adaga comprada por 60 de Prata.');
+    expect(TestBed.inject(ComprasPendentes).concluir(t.pedidos[0].compraId)).toBe('Compra feita: Adaga por 60 de Prata.');
     await t.tocar('Comprar');
     expect(t.pedidos[2].compraId).not.toBe(t.pedidos[0].compraId);
   });
@@ -205,6 +205,16 @@ describe('Adicionar item: comprar ou ganhar', () => {
     expect(botao('Comprar')!.disabled).toBe(true);
     await t.tocar('Comprar');
     expect(t.pedidos).toHaveLength(0);
+    expect(tela()).not.toContain('Troque as outras moedas');
+  });
+
+  it('sem saldo na moeda do preço, mas com outra: manda trocar', async () => {
+    const bolsa = prata(20);
+    carteira = { ...bolsa, moedas: [...bolsa.moedas, { ...bolsa.moedas[0], moedaId: 3, nome: 'Ouro', precoCatalogo: false, quantidade: 5 }] };
+    const t = await montar();
+    await t.escolher('Adaga');
+    await t.trocar('Comprei');
+    expect(tela()).toContain('Faltam 40 de Prata. Troque as outras moedas no Dinheiro.');
   });
 
   it('servidor antigo: sem "Comprei" e sem campos novos', async () => {

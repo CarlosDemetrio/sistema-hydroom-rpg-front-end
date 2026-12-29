@@ -724,7 +724,7 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
       nome: kit.nome,
       itens: kit.pecas.reduce((soma, p) => soma + p.quantidade, 0),
       ...(conta?.cobra
-        ? { compra: this.compra(`kit:${kit.id}`, `${kit.nome} comprado por ${NUMERO.format(conta.total)} de ${conta.moeda}.`) }
+        ? { compra: this.compra(`kit:${kit.id}`, `Compra feita: ${kit.nome} por ${NUMERO.format(conta.total)} de ${conta.moeda}.`) }
         : {}),
     });
   }
@@ -776,13 +776,14 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
     const cobra = pagando || this.forma() === 'COMPREI';
     if (!cobra) return { ...nada, escolhe: true, cobra, impedimento: '' };
     const tem = moeda.quantidade;
+    const temOutra = lida!.moedas.some((m) => m !== moeda && m.quantidade > 0);
     const quemTem = this.isMestre() ? 'O personagem tem' : 'Você tem';
     const sobra = !pagando && tem >= total ? ` Sobram ${NUMERO.format(tem - total)}.` : '';
     return {
       escolhe: !pagando,
       cobra,
       frase: `Custa ${NUMERO.format(total)} de ${moeda.nome}. ${quemTem} ${NUMERO.format(tem)}.${sobra}`,
-      impedimento: tem < total ? `Faltam ${NUMERO.format(total - tem)} de ${moeda.nome}.` : '',
+      impedimento: tem < total ? `Faltam ${NUMERO.format(total - tem)} de ${moeda.nome}.${temOutra ? ' Troque as outras moedas no Dinheiro.' : ''}` : '',
       total,
       moeda: moeda.nome,
     };
@@ -1034,7 +1035,7 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
       notas: this.notas() || undefined,
       forcarAdicao: false,
       ...(conta?.cobra
-        ? this.compra(`item:${item.id}:${quantidade}`, `${item.nome} comprada por ${NUMERO.format(conta.total)} de ${conta.moeda}.`)
+        ? this.compra(`item:${item.id}:${quantidade}`, `Compra feita: ${item.nome} por ${NUMERO.format(conta.total)} de ${conta.moeda}.`)
         : {}),
     });
   }
