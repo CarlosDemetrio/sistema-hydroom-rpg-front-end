@@ -665,6 +665,12 @@ export class FichasApiService {
   // ===== Condições temporárias =====
   // Sem o aviso global: a tela mostra o motivo onde a pessoa tocou e nada se repete sozinho
 
+  /** PUT /api/v1/fichas/{id}/aptidoes/{aptidaoConfigId}/favorita — até 4 por ficha */
+  favoritarAptidao(fichaId: number, aptidaoConfigId: number, favorita: boolean): Observable<void> {
+    return this.http.put<void>(
+      `${this.baseUrl}/fichas/${fichaId}/aptidoes/${aptidaoConfigId}/favorita`, { favorita }, semAvisoGlobal());
+  }
+
   aplicarCondicao(fichaId: number, dto: AplicarCondicaoDto): Observable<FichaCondicao> {
     return this.http.post<FichaCondicao>(`${this.baseUrl}/fichas/${fichaId}/condicoes`, dto, semAvisoGlobal())
       .pipe(timeout(LIMITE_DA_CONDICAO));
