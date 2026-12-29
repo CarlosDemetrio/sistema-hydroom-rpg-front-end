@@ -76,6 +76,12 @@ const sobra = (n: number, tipo: string) =>
       </p>
     }
 
+    <app-aviso-carga class="block mt-2" [carga]="carga()" [comLinha]="true" />
+
+    @if (pendencias() || excessos().length || faltaNoKit()) {
+      <h3 class="text-xl font-semibold mt-3 mb-0">{{ naEdicao() ? 'Falta para salvar' : 'Falta para finalizar' }}</h3>
+    }
+
     @if (pendencias()) {
       <p-message severity="warn" styleClass="w-full mt-2">
         <div class="flex flex-wrap align-items-center gap-2">
@@ -89,8 +95,6 @@ const sobra = (n: number, tipo: string) =>
         </div>
       </p-message>
     }
-
-    <app-aviso-carga class="block mt-2" [carga]="carga()" [comLinha]="true" />
 
     @for (e of excessos(); track e.nome) {
       <p-message severity="warn" styleClass="w-full mt-2">
@@ -116,8 +120,12 @@ const sobra = (n: number, tipo: string) =>
       </p-message>
     }
 
+    @if (sobras().length) {
+      <h3 class="text-xl font-semibold mt-3 mb-0">Pode deixar para depois</h3>
+    }
+
     @for (aviso of sobras(); track aviso.tipo) {
-      <p-message severity="warn" styleClass="w-full mt-2">
+      <p-message severity="secondary" styleClass="w-full mt-2">
         <div class="flex flex-wrap align-items-center gap-2">
           <span>{{ aviso.texto }}</span>
           <p-button
