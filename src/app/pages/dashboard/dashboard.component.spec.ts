@@ -68,7 +68,8 @@ describe('DashboardComponent (Home)', () => {
   it('Jogador sem jogo aprovado: leva à busca de jogos', async () => {
     await abrir({ nome: 'J', email: 'j@t', role: 'JOGADOR', jogos: [jogo(1, 'JOGADOR', 'PENDENTE')] });
 
-    expect(screen.getByText('Encontre um jogo e peça para entrar')).toBeTruthy();
+    expect(screen.getByText('Entre em um jogo')).toBeTruthy();
+    expect(screen.getByText('Alguns jogos pedem a aprovação do Mestre. Depois de entrar, você já cria a ficha.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Criar jogo' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Encontrar jogo' }));
     expect(router.navigate).toHaveBeenCalledWith(['/jogador/jogos']);

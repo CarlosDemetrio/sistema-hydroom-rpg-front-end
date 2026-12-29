@@ -550,7 +550,7 @@ export const AJUDA = {
   },
   'jogador.jogos': {
     titulo: 'Entrar em um jogo',
-    texto: 'Peça para entrar e aguarde o Mestre aprovar. Depois de aprovado, você cria o personagem.',
+    texto: 'Toque em entrar. Alguns jogos pedem a aprovação do Mestre; nos outros, você entra na hora. Depois, crie o personagem.',
   },
   'criacao.quemE': {
     titulo: 'Quem é',

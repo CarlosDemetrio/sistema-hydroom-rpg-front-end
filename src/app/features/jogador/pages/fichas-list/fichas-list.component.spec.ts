@@ -180,16 +180,15 @@ describe('FichasListComponent', () => {
     });
   });
 
-  it('o menu da ficha leva a editar', async () => {
+  it('"Editar" leva à edição', async () => {
     const tela = await montar();
 
-    tela.tocar('Ações de Aria');
-    fireEvent.click(screen.getByText('Editar'));
+    tela.tocar('Editar Aria');
 
     expect(tela.router.navigate).toHaveBeenCalledWith(['/jogador/fichas', 1, 'edit']);
   });
 
-  it('ficha morta ou abandonada vai para o fim, com etiqueta e sem menu', async () => {
+  it('ficha morta ou abandonada vai para o fim, com etiqueta e sem botão', async () => {
     const { container } = await montar({
       fichas: [
         { ...base, id: 3, nome: 'Caído', status: 'MORTA' },
@@ -202,7 +201,7 @@ describe('FichasListComponent', () => {
     expect(nomes).toEqual(['Aria', 'Caído', 'Sumido']);
     expect(screen.getByText('Morta')).toBeTruthy();
     expect(screen.getByText('Abandonada')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Ações de Caído' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Editar Caído' })).toBeNull();
   });
 
   it('mostra os NPCs liberados, mas não a ficha de outro jogador nem de outro jogo', async () => {
@@ -218,7 +217,7 @@ describe('FichasListComponent', () => {
     expect(screen.getByText('NPC · Aliado')).toBeTruthy();
     expect(screen.queryByText('Alheia')).toBeNull();
     expect(screen.queryByText('Antiga')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Ações de Ferreiro' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Editar Ferreiro' })).toBeNull();
   });
 
   it('busca só aparece com mais de 6 fichas', async () => {
@@ -266,9 +265,7 @@ describe('FichasListComponent', () => {
   });
 
   it('não oferece excluir ficha', async () => {
-    const tela = await montar();
-
-    tela.tocar('Ações de Aria');
+    await montar();
 
     expect(screen.queryByText(/Excluir|Deletar/)).toBeNull();
   });
@@ -380,7 +377,8 @@ describe('FichasListComponent', () => {
   it('a ação da ficha tem texto, como nas outras listas', async () => {
     await montar();
 
-    expect(screen.getByRole('button', { name: 'Ações de Aria' }).textContent?.trim()).toBe('Ações');
+    expect(screen.getByRole('button', { name: 'Editar Aria' }).textContent?.trim()).toBe('Editar');
+    expect(screen.queryByRole('button', { name: /Ações/ })).toBeNull();
   });
 
   it('o título e o "Nova ficha" ficam na faixa do topo', async () => {
@@ -389,7 +387,7 @@ describe('FichasListComponent', () => {
     const faixa = container.querySelector('app-faixa')!;
     expect(faixa.querySelector('h1')!.textContent?.trim()).toBe('Minhas fichas');
     const botoes = [...faixa.querySelectorAll('[acoes] button')].map((b) => b.textContent?.trim());
-    expect(botoes).toContain('Baixar ficha vazia');
+    expect(botoes).toContain('Ficha vazia para imprimir');
     expect(botoes.at(-1)).toBe('Nova ficha');
   });
 
