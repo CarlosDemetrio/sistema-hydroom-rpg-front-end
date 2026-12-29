@@ -1347,7 +1347,7 @@ export class FichaSessaoTabComponent {
   }
 
   protected rotuloDoDado(mao: Mao, nome: string): string {
-    return `Rolar ${textoDoDado(mao)}, dano de ${nome}`;
+    return `Rolar ${textoDoDado(mao)}: ${nome}`;
   }
 
   protected montarDado(mao: Mao): void {

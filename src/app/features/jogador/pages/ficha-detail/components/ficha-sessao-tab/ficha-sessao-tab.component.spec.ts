@@ -374,10 +374,10 @@ describe('FichaSessaoTabComponent', () => {
   it('(FE-239) o dano vira botão: monta a mão, apaga a rolagem de antes e abre os Dados sem rolar', async () => {
     const t = await montar({ inicial: comDados() });
     const navegar = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
-    expect(screen.getByRole('button', { name: 'Rolar 3d6, dano de Baforada' }).textContent).toContain('3D6');
+    expect(screen.getByRole('button', { name: 'Rolar 3d6: Baforada' }).textContent).toContain('3D6');
     // Conta que o texto não resolve continua texto
-    expect(screen.queryByRole('button', { name: /dano de Golpe giratório/ })).toBeNull();
-    t.clicar('Rolar 2d6, dano de Corte de Vidro');
+    expect(screen.queryByRole('button', { name: /Rolar .*Golpe giratório/ })).toBeNull();
+    t.clicar('Rolar 2d6: Corte de Vidro');
     expect(rolagens.mao()).toEqual({ grupos: [{ faces: 6, quantos: 2 }], soma: 0, vale: 'todos' });
     expect(rolagens.ultima()).toBeNull();
     expect(navegar).toHaveBeenCalledWith(['/dados']);
