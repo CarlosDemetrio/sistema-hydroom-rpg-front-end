@@ -20,6 +20,7 @@ import { Parte } from './partes.catalogo';
 export type { Parte } from './partes.catalogo';
 
 export type EvolucaoCompanheiro = 'NIVEL_DO_DONO' | 'XP_PROPRIO';
+export type ModoPegarItem = 'LIVRE' | 'PAGANDO' | 'SO_O_MESTRE';
 
 export interface RegrasDoJogo {
   usaDanoPorMembro?: boolean;
@@ -45,6 +46,13 @@ export interface RegrasDoJogo {
   jogadoresPassamItens?: boolean;
   /** O requisito de nível do item vale pelo maior nível já alcançado; servidor antigo não manda */
   renascidoCumpreNivelDoItem?: boolean;
+  /** O que o jogador faz sozinho; servidor antigo não manda nenhum dos seis */
+  jogadorRedistribuiPontos?: boolean;
+  modoPegarItem?: ModoPegarItem;
+  jogadorSomaDinheiro?: boolean;
+  jogadorCuraTudo?: boolean;
+  jogadorVeItensDoMestre?: boolean;
+  numeroSorteTravado?: boolean;
   /** Quem põe a habilidade na ficha; servidor antigo não manda */
   entregaHabilidade?: EntregaHabilidade;
   /** Dica de mesa online aberta; só a leitura das regras traz, o pacote não */
@@ -70,6 +78,9 @@ interface Guardado {
   influencia?: boolean;
   badalares?: boolean;
   mesaOnline?: boolean;
+  redistribui?: boolean;
+  pegar?: ModoPegarItem;
+  sorteTravada?: boolean;
 }
 
 const PREFIXO = 'regras:';
@@ -152,6 +163,21 @@ export class PartesJogoService {
   /** Sem resposta, ou no servidor antigo, vale o de antes: não recupera */
   subirRecupera(jogoId?: number | null): boolean {
     return this.doJogo(jogoId).recupera === true;
+  }
+
+  /** Jogador tira ponto já distribuído; sem resposta, tira */
+  redistribui(jogoId?: number | null): boolean {
+    return this.doJogo(jogoId).redistribui !== false;
+  }
+
+  /** Como o jogador pega item; sem resposta, livre */
+  modoPegarItem(jogoId?: number | null): ModoPegarItem {
+    return this.doJogo(jogoId).pegar ?? 'LIVRE';
+  }
+
+  /** Só o Mestre muda o número da sorte escolhido; sem resposta, não trava */
+  numeroSorteTravado(jogoId?: number | null): boolean {
+    return this.doJogo(jogoId).sorteTravada === true;
   }
 
   /** Faces do dado dos testes; nulo com a parte desligada. Sem resposta, d20 */
@@ -272,6 +298,9 @@ export class PartesJogoService {
       influencia: r.partes?.INFLUENCIA === true ? true : undefined,
       badalares: r.partes?.BADALARES === true ? true : undefined,
       mesaOnline: r.partes?.MESA_ONLINE === true ? true : undefined,
+      redistribui: r.jogadorRedistribuiPontos === false ? false : undefined,
+      pegar: r.modoPegarItem,
+      sorteTravada: r.numeroSorteTravado === true ? true : undefined,
     };
     this.lidas.update((antes) => ({ ...antes, [jogoId]: guardado }));
     // Sem o campo (pacote de regras, servidor antigo), a dica fica como está

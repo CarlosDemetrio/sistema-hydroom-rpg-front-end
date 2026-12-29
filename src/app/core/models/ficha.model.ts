@@ -490,6 +490,8 @@ export interface ProspeccaoUsoResponse {
   anulaErro?: boolean;
   /** false: a sessão do dado acabou e reverter não o devolve */
   devolve?: boolean;
+  /** Para que o dado foi usado */
+  motivo?: string | null;
 }
 
 /**
@@ -508,6 +510,8 @@ export interface ConcederProspeccaoRequest {
 export interface UsarProspeccaoRequest {
   dadoProspeccaoConfigId: number;
   anulaErro?: boolean;
+  /** Até 100 letras */
+  motivo?: string;
 }
 
 // ==================== ESTADO DE COMBATE ====================
@@ -558,6 +562,10 @@ export interface FichaEstadoCombate {
   condicoes?: FichaCondicao[];
   /** O que quem pediu pode aplicar nesta ficha */
   aplicaveis?: CondicaoAplicavel[];
+  /** false: neste jogo só o Mestre cura tudo; servidor antigo não manda */
+  podeCurarTudo?: boolean;
+  /** Ids de `aptidaoConfig` marcadas como favoritas */
+  aptidoesFavoritas?: number[];
 }
 
 /** Habilidade como vem no estado de combate */

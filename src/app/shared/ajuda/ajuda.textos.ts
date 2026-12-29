@@ -434,6 +434,36 @@ export const AJUDA = {
     texto: 'Ligado, cada jogador passa o que é seu para personagem ou companheiro do jogo, sem aprovação. Desligado, só o Mestre passa.',
     exemplo: 'ligado, quem tem 10 flechas passa 3 para o arqueiro.',
   },
+  'config.regras.redistribuiPontos': {
+    titulo: 'Redistribuir pontos',
+    texto: 'Ligado, o jogador tira ponto de um atributo ou aptidão para pôr em outro. Desligado, depois de finalizar ele só sobe, e você continua podendo mudar tudo.',
+    exemplo: 'desligado, quem pôs 3 em Força não passa 1 para Agilidade.',
+  },
+  'config.regras.modoPegarItem': {
+    titulo: 'Como pegar item',
+    texto: 'Livre, o jogador diz se ganhou ou comprou. Pagando, ele só compra, e o valor sai do dinheiro dele. Só o Mestre, ele não adiciona item.',
+    exemplo: 'pagando, uma Adaga de 60 deixa quem tinha 100 com 40.',
+  },
+  'config.regras.somaDinheiro': {
+    titulo: 'Somar dinheiro',
+    texto: 'Ligado, o jogador anota o dinheiro que recebeu. Desligado, ele só gasta e troca, e quem põe é você.',
+    exemplo: 'desligado, o saque do baú entra pela sua mão.',
+  },
+  'config.regras.curaTudo': {
+    titulo: 'Curar tudo',
+    texto: 'Ligado, o jogador enche tudo num toque na Sessão. Desligado, ele ainda cura um valor por vez.',
+    exemplo: 'desligado, depois da poção ele soma 8 de vida.',
+  },
+  'config.regras.itensDoMestre': {
+    titulo: 'Itens que só o Mestre dá',
+    texto: 'Ligado, o jogador vê esses itens no catálogo, trancados. Desligado, eles somem para ele, menos os que ele já tem e os do equipamento inicial.',
+    exemplo: 'desligado, a espada lendária só aparece para quem a recebeu.',
+  },
+  'config.regras.sorteTravada': {
+    titulo: 'Travar o número da sorte',
+    texto: 'Ligado, depois da primeira escolha e fora do rascunho, só você muda o número.',
+    exemplo: 'ligado, quem escolheu o 8 não troca para o 12 depois da criação.',
+  },
   'config.regras.atributoVida': {
     titulo: 'Atributo da vida',
     texto: 'O total dele entra na vida de cada personagem. Também entra na essência, na média com o atributo da essência.',
@@ -655,9 +685,14 @@ export const AJUDA = {
     texto: 'É um bônus de talento ou favor anotado na aptidão.',
     exemplo: '+1 em Furtividade.',
   },
+  'ficha.item.comprei': {
+    titulo: 'Comprei ou ganhei',
+    texto: 'Comprei tira o preço do seu dinheiro e anota no extrato. Ganhei põe o item na mochila sem descontar nada.',
+    exemplo: 'comprar uma Adaga de 60 com 100 deixa 40.',
+  },
   'ficha.numeroSorte': {
     titulo: 'Número da sorte',
-    texto: 'Quando ele sai no d20, acontece um milagre. O Mestre conta qual.',
+    texto: 'Quando ele sai no d20, acontece um milagre. O Mestre conta qual. O Mestre pode travar a troca.',
     exemplo: 'Com o 8 escolhido, tirar 8 no d20.',
   },
   'ficha.vida': {
@@ -699,6 +734,16 @@ export const AJUDA = {
     titulo: 'Membros do corpo',
     texto: 'Toque na parte atingida para anotar o dano. Com dano igual ou maior que a vida dela, o membro fica perdido. O golpe tira no máximo o que resta na parte; fogo, queda e veneno vão em Corpo todo.',
     exemplo: 'braço com 9 e 9 de dano: perdido.',
+  },
+  'sessao.favoritas': {
+    titulo: 'Aptidões favoritas',
+    texto: 'Marque a estrela para a aptidão ficar à mão na Sessão. São até 4 por personagem.',
+    exemplo: 'com Furtividade marcada, ela aparece no topo em qualquer aparelho.',
+  },
+  'config.vantagens.requisitoBonus': {
+    titulo: 'Requisito de bônus',
+    texto: 'A vantagem só é comprada com o bônus no valor mínimo. Itens equipados e efeitos passageiros não contam.',
+    exemplo: 'com Raciocínio 3 e mais 2 de um anel, o requisito 5 não passa.',
   },
   'sessao.prospeccao': {
     titulo: 'Dados de prospecção',

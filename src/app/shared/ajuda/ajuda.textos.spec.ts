@@ -70,13 +70,19 @@ const CHAVES_DO_AJUDA_MD = [
   'config.regras.atributoVida',
   'config.regras.carga',
   'config.regras.carga.penalidade',
+  'config.regras.curaTudo',
   'config.regras.danoAfetaVida',
   'config.regras.danoMembro',
   'config.regras.entradaComAprovacao',
   'config.regras.escada',
+  'config.regras.itensDoMestre',
   'config.regras.jogadoresPassamItens',
   'config.regras.modoCusto',
+  'config.regras.modoPegarItem',
+  'config.regras.redistribuiPontos',
   'config.regras.renascidoCumpreNivelDoItem',
+  'config.regras.somaDinheiro',
+  'config.regras.sorteTravada',
   'config.regras.tela',
   'config.sigla',
   'config.tipoAptidao.tela',
@@ -95,6 +101,7 @@ const CHAVES_DO_AJUDA_MD = [
   'config.vantagem.quemPode',
   'config.vantagem.tela',
   'config.vantagem.tipoEfeito',
+  'config.vantagens.requisitoBonus',
   'conflito.regras',
   'conflito.tela',
   'criacao.aparencia',
@@ -118,6 +125,7 @@ const CHAVES_DO_AJUDA_MD = [
   'ficha.gloria',
   'ficha.habilidades',
   'ficha.impeto',
+  'ficha.item.comprei',
   'ficha.nivel',
   'ficha.numeroSorte',
   'ficha.pontos',
@@ -155,6 +163,7 @@ const CHAVES_DO_AJUDA_MD = [
   'sessao.combate',
   'sessao.condicoes',
   'sessao.essencia',
+  'sessao.favoritas',
   'sessao.membros',
   'sessao.prospeccao',
   'sessao.vida',
@@ -208,5 +217,9 @@ describe('AJUDA', () => {
     for (const chave of ['config.membro.tela', 'sessao.membros'] as const) {
       expect((AJUDA[chave] as AjudaTexto).texto).toContain('tira no máximo o que resta na parte');
     }
+  });
+
+  it('(FE-238) o número da sorte avisa que o Mestre pode travar', () => {
+    expect((AJUDA['ficha.numeroSorte'] as AjudaTexto).texto).toContain('O Mestre pode travar');
   });
 });
