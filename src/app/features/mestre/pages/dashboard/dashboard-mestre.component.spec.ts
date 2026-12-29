@@ -148,6 +148,7 @@ interface Opcoes {
   /** A parte "Mesa online"; sem isto, desligada */
   mesa?: 'fechada' | 'aberta';
   devolve?: boolean;
+  motivo?: string;
   /** Fichas que já renasceram */
   renascidos?: number[];
   desligadas?: string[];
@@ -232,7 +233,7 @@ async function montar(opcoes: Opcoes = {}) {
   };
   const prospeccaoApi = {
     listarPendentesJogo: vi.fn(() =>
-      of([{ usoId: 7, fichaId: 1, personagemNome: 'Aria', dadoNome: '1 d6', devolve: opcoes.devolve }]),
+      of([{ usoId: 7, fichaId: 1, personagemNome: 'Aria', dadoNome: '1 d6', devolve: opcoes.devolve, motivo: opcoes.motivo }]),
     ),
     confirmar: vi.fn(() => of({})),
     reverter: vi.fn(() => of({})),
@@ -941,6 +942,11 @@ describe('DashboardMestreComponent', () => {
   it('dado de sessão encerrada: o Painel avisa que ele não volta', async () => {
     await montar({ devolve: false });
     expect(screen.getByText('A sessão desse dado já acabou: ele não volta.')).toBeTruthy();
+  });
+
+  it('o pedido à espera diz para que o dado foi usado', async () => {
+    await montar({ motivo: 'arrombar a porta' });
+    expect(screen.getByText('arrombar a porta')).toBeTruthy();
   });
 
   it('confirma e devolve o uso de prospecção sem abrir a ficha', async () => {

@@ -482,7 +482,12 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
                 }
                 @for (uso of usos(); track uso.usoId) {
                   <li class="flex flex-wrap align-items-center gap-2 py-2 border-bottom-1 surface-border">
-                    <span class="flex-1 font-semibold" style="min-width: 10rem; overflow-wrap: anywhere">{{ uso.personagemNome }} usou {{ uso.dadoNome }}</span>
+                    <span class="flex-1 flex flex-column" style="min-width: 10rem; overflow-wrap: anywhere">
+                      <span class="font-semibold">{{ uso.personagemNome }} usou {{ uso.dadoNome }}</span>
+                      @if (uso.motivo) {
+                        <span class="text-sm text-color-secondary">{{ uso.motivo }}</span>
+                      }
+                    </span>
                     @if (uso.devolve === false) {
                       <span class="w-full text-sm text-color-secondary">{{ sessaoAcabou }}</span>
                     }

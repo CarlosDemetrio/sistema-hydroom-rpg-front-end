@@ -160,16 +160,91 @@ describe('ProspeccaoComponent', () => {
     const t = await montar();
     api.usar.mockReturnValue(of(uso()));
     t.clicar('Usar Dado de sorte');
-    expect(t.pergunta.atual!.message).toBe('Usar 1 Dado de sorte? Só o Mestre pode devolver.');
+    expect(document.body.textContent).toContain('Usar 1 Dado de sorte? Só o Mestre pode devolver.');
     expect(api.usar).not.toHaveBeenCalled();
 
     api.listarSaldo.mockReturnValue(of([d6(1)]));
     api.listarUsos.mockReturnValue(of([uso()]));
-    t.pergunta.atual!.accept!();
-    t.atualizar();
+    t.clicar('Usar');
     expect(api.usar).toHaveBeenCalledWith(3, { dadoProspeccaoConfigId: 10 });
     expect(t.texto()).toContain('1 disponível');
     expect(toast.info).toHaveBeenCalledWith('Dado de sorte usado. Aguardando o Mestre.');
+  });
+
+  const campo = () => document.querySelector<HTMLInputElement>('#prospeccao-motivo');
+  const escrever = (t: { atualizar: () => void }, texto: string) => {
+    fireEvent.input(campo()!, { target: { value: texto } });
+    t.atualizar();
+  };
+
+  it('"Para quê?" vai junto, sem espaços sobrando; o campo aceita 100 letras e não abre o teclado', async () => {
+    const t = await montar();
+    api.usar.mockReturnValue(of(uso()));
+    t.clicar('Usar Dado de sorte');
+    expect(campo()!.maxLength).toBe(100);
+    expect(document.activeElement).not.toBe(campo());
+
+    escrever(t, '  arrombar a porta ');
+    t.clicar('Usar');
+
+    expect(api.usar).toHaveBeenCalledWith(3, { dadoProspeccaoConfigId: 10, motivo: 'arrombar a porta' });
+    expect(campo()).toBeNull();
+  });
+
+  it('Enter confirma uma vez', async () => {
+    const t = await montar();
+    api.usar.mockReturnValue(new Subject());
+    t.clicar('Usar Dado de sorte');
+    fireEvent.keyDown(campo()!, { key: 'Enter' });
+    fireEvent.keyDown(campo()!, { key: 'Enter' });
+
+    expect(api.usar).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancelar não envia, e o próximo pedido nasce em branco', async () => {
+    const t = await montar();
+    t.clicar('Usar Dado de sorte');
+    escrever(t, 'fugir');
+    t.clicar('Cancelar');
+    expect(api.usar).not.toHaveBeenCalled();
+    expect(campo()).toBeNull();
+
+    t.clicar('Usar Dado de sorte');
+    expect(campo()!.value).toBe('');
+  });
+
+  it('a falha mantém o diálogo e o que foi escrito', async () => {
+    const t = await montar();
+    api.usar.mockReturnValue(throwError(() => new Error('recusado')));
+    t.clicar('Usar Dado de sorte');
+    escrever(t, 'fugir');
+    t.clicar('Usar');
+
+    expect(campo()!.value).toBe('fugir');
+  });
+
+  it('o histórico mostra para que foi', async () => {
+    const t = await montar({ usos: [uso({ motivo: 'arrombar a porta' })] });
+    expect(t.texto()).toContain('arrombar a porta');
+  });
+
+  it.each(['MORTA', 'ABANDONADA'])('ficha %s: o jogador não usa nem desfaz', async (status) => {
+    const comGanho = { ...d6(2), ganhasNaSessao: 1, maximoNaSessao: 6 };
+    Object.assign(api, { ganhos: vi.fn(() => of([{ id: 7, dadoNome: 'd6', criadoEm: '2026-12-25T21:10:00', desfeito: false }])) });
+    const t = await montar({ saldo: [comGanho] });
+    expect(t.botao('Usar Dado de sorte')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Desfazer/, hidden: true })).not.toBeNull();
+
+    setSignalInput(t.component, 'status', status);
+    t.atualizar();
+    expect(screen.queryByRole('button', { name: 'Usar Dado de sorte' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Desfazer/, hidden: true })).toBeNull();
+
+    setSignalInput(t.component, 'isMestre', true);
+    t.atualizar();
+    expect(t.botao('Usar Dado de sorte')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Desfazer/, hidden: true })).not.toBeNull();
+    delete (api as Record<string, unknown>)['ganhos'];
   });
 
   it('o botão "Usar" trava durante a chamada e a falha não repete o aviso', async () => {
@@ -177,8 +252,7 @@ describe('ProspeccaoComponent', () => {
     const resposta = new Subject<ProspeccaoUsoResponse>();
     api.usar.mockReturnValue(resposta);
     t.clicar('Usar Dado de sorte');
-    t.pergunta.atual!.accept!();
-    t.atualizar();
+    t.clicar('Usar');
     expect(t.botao('Usar Dado de sorte').disabled).toBe(true);
     resposta.error(new Error('recusado'));
     t.atualizar();

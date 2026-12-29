@@ -16,6 +16,7 @@ import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
 import { FieldsetModule } from 'primeng/fieldset';
 import { InputNumberModule } from 'primeng/inputnumber';
+import { InputTextModule } from 'primeng/inputtext';
 import { SelectModule } from 'primeng/select';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
@@ -62,6 +63,7 @@ const ESTADOS: Record<ProspeccaoUsoStatus, { rotulo: string; cor: 'warn' | 'succ
     DialogModule,
     FieldsetModule,
     InputNumberModule,
+    InputTextModule,
     SelectModule,
     SkeletonModule,
     TagModule,
@@ -117,7 +119,7 @@ const ESTADOS: Record<ProspeccaoUsoStatus, { rotulo: string; cor: 'warn' | 'succ
                     <span class="apoio block">somem no fim da sessão</span>
                   }
                 </span>
-                @if (d.quantidade > 0) {
+                @if (d.quantidade > 0 && !soLeitura()) {
                   <span class="flex flex-column align-items-end">
                     <button pButton type="button" class="alvo" [outlined]="true"
                       [attr.aria-label]="'Usar ' + d.dadoNome" [disabled]="!online() || usando()"
@@ -194,7 +196,7 @@ const ESTADOS: Record<ProspeccaoUsoStatus, { rotulo: string; cor: 'warn' | 'succ
                   <span [class.line-through]="g.desfeito">Tirou 20 · {{ quando(g.criadoEm) }}</span>
                   @if (g.desfeito) {
                     <span class="apoio">Desfeito</span>
-                  } @else {
+                  } @else if (!soLeitura()) {
                     <button pButton type="button" class="alvo ml-auto" [text]="true"
                       [attr.aria-label]="'Desfazer o 20 de ' + quando(g.criadoEm)"
                       [disabled]="!online() || desfazendo()" (click)="desfazer(g.id)">
@@ -205,7 +207,12 @@ const ESTADOS: Record<ProspeccaoUsoStatus, { rotulo: string; cor: 'warn' | 'succ
               }
               @for (u of usos(); track u.usoId) {
                 <li class="flex-wrap">
-                  <strong>{{ u.dadoNome }}{{ u.anulaErro ? ' · anulou um erro crítico' : '' }}</strong>
+                  <span class="flex flex-column min-w-0">
+                    <strong>{{ u.dadoNome }}{{ u.anulaErro ? ' · anulou um erro crítico' : '' }}</strong>
+                    @if (u.motivo) {
+                      <span class="apoio motivo">{{ u.motivo }}</span>
+                    }
+                  </span>
                   <p-tag [value]="estados[u.status].rotulo" [severity]="estados[u.status].cor" />
                   <span class="apoio">{{ quando(u.criadoEm) }}</span>
                   @if (isMestre() && u.status === 'PENDENTE') {
@@ -269,6 +276,31 @@ const ESTADOS: Record<ProspeccaoUsoStatus, { rotulo: string; cor: 'warn' | 'succ
       </ng-template>
     </p-dialog>
 
+    <!-- Sem foco automático no campo: no celular o teclado só abre se a pessoa tocar nele -->
+    <p-dialog header="Usar dado" [visible]="usoPedido() !== null" (visibleChange)="$event || usoPedido.set(null)"
+      [modal]="true" [draggable]="false" [resizable]="false" [focusOnShow]="false"
+      [position]="celular() ? 'bottom' : 'center'"
+      [style]="{ width: celular() ? '100vw' : '28rem', margin: celular() ? '0' : '' }">
+      @if (usoPedido(); as pedido) {
+        <div class="flex flex-column gap-3">
+          <p class="m-0">Usar 1 {{ pedido.dado.dadoNome }}? Só o Mestre pode devolver.</p>
+          <div class="flex flex-column gap-2">
+            <label for="prospeccao-motivo">Para quê? (opcional)</label>
+            <input pInputText id="prospeccao-motivo" class="campo w-full" maxlength="100" autocomplete="off"
+              [ngModel]="motivo()" (ngModelChange)="motivo.set($event)" (keydown.enter)="confirmarUso()" />
+          </div>
+        </div>
+      }
+      <ng-template #footer>
+        <button pButton type="button" class="alvo" severity="secondary" [text]="true" (click)="usoPedido.set(null)">
+          Cancelar
+        </button>
+        <button pButton type="button" class="alvo" [disabled]="!online() || usando()" (click)="confirmarUso()">
+          Usar
+        </button>
+      </ng-template>
+    </p-dialog>
+
     <p-confirmdialog [style]="{ width: '24rem' }" />
   `,
   styles: [`
@@ -287,6 +319,7 @@ const ESTADOS: Record<ProspeccaoUsoStatus, { rotulo: string; cor: 'warn' | 'succ
     .titulo { margin: 0; font-size: 1.125rem; font-weight: 600; }
     .alvo { min-height: 44px; min-width: 44px; justify-content: center; touch-action: manipulation; }
     .apoio { color: var(--app-text-secondary); }
+    .motivo { overflow-wrap: anywhere; }
 
     .lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
     .faixa { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; width: 100%; }
@@ -339,6 +372,8 @@ export class ProspeccaoComponent {
   private readonly configuracao = inject(FichaBusinessService);
   protected readonly online = signal(navigator.onLine);
   protected readonly usando = signal(false);
+  protected readonly usoPedido = signal<{ fichaId: number; dado: ProspeccaoSaldo } | null>(null);
+  protected readonly motivo = signal('');
   protected readonly resolvendo = signal<number | null>(null);
 
   protected readonly concedendo = signal(false);
@@ -403,6 +438,7 @@ export class ProspeccaoComponent {
       this.semResposta.set(null);
       this.limparAvisos();
       this.concedendo.set(false);
+      this.usoPedido.set(null);
     }
     this.erro.set(false);
     // A leitura anterior é abandonada: resposta atrasada não sobrescreve a nova
@@ -446,6 +482,10 @@ export class ProspeccaoComponent {
   /** Rascunho, morta e abandonada não ganham com o 20 */
   protected readonly registra = computed(
     () => !this.companheiro() && !['RASCUNHO', 'MORTA', 'ABANDONADA'].includes(this.status() ?? ''));
+
+  /** Ficha encerrada: o jogador só lê */
+  protected readonly soLeitura = computed(
+    () => !this.isMestre() && ['MORTA', 'ABANDONADA'].includes(this.status() ?? ''));
 
   protected noMaximo(d: ProspeccaoSaldo): boolean {
     return !!d.maximoNaSessao && (d.ganhasNaSessao ?? 0) >= d.maximoNaSessao;
@@ -539,15 +579,14 @@ export class ProspeccaoComponent {
   // ---- usar ----
 
   protected pedirUso(dado: ProspeccaoSaldo): void {
-    const fichaId = this.fichaId();
-    this.confirmacao.confirm({
-      header: 'Usar dado',
-      message: `Usar 1 ${dado.dadoNome}? Só o Mestre pode devolver.`,
-      acceptLabel: 'Usar',
-      rejectLabel: 'Cancelar',
-      rejectButtonStyleClass: 'p-button-text p-button-secondary',
-      accept: () => this.usar(fichaId, dado),
-    });
+    this.motivo.set('');
+    this.usoPedido.set({ fichaId: this.fichaId(), dado });
+  }
+
+  /** O diálogo só fecha com a resposta certa: na falha, o que foi escrito fica */
+  protected confirmarUso(): void {
+    const pedido = this.usoPedido();
+    if (pedido) this.usar(pedido.fichaId, pedido.dado);
   }
 
   protected pedirAnulacao(dado: ProspeccaoSaldo): void {
@@ -566,13 +605,16 @@ export class ProspeccaoComponent {
     if (this.usando() || !this.online()) return;
     this.limparAvisos();
     this.usando.set(true);
+    const motivo = anulaErro ? '' : this.motivo().trim();
     // Sem fila: o servidor confere o saldo na hora
     this.api.usar(fichaId, {
       dadoProspeccaoConfigId: dado.dadoProspeccaoConfigId,
       ...(anulaErro ? { anulaErro } : {}),
+      ...(motivo ? { motivo } : {}),
     }).subscribe({
       next: () => {
         this.usando.set(false);
+        this.usoPedido.set(null);
         this.toast.info(anulaErro
           ? 'Erro crítico anulado. Aguardando o Mestre.'
           : `${dado.dadoNome} usado. Aguardando o Mestre.`);

@@ -49,6 +49,8 @@ const ARRASTO = 40;
           </div>
         }
       </div>
+    } @else if (carregado()) {
+      <p class="p-3 m-0 text-color-secondary">O Mestre ainda não mostrou imagens.</p>
     }
 
     <p-dialog
@@ -93,6 +95,8 @@ export class FichaTravadaComponent {
   protected foto = computed(() => miniaturaDoAvatar(this.ficha()));
   protected imagens = signal<FichaImagem[]>([]);
   protected falhou = signal(false);
+  /** A primeira leitura já respondeu: só então dá para dizer que não há imagem */
+  protected carregado = signal(false);
   private abertaId = signal<number | null>(null);
   protected posicao = computed(() => this.imagens().findIndex((i) => i.id === this.abertaId()));
   /** A imagem que o Mestre recolheu some da tela ampliada também */
@@ -111,7 +115,10 @@ export class FichaTravadaComponent {
   protected carregar(): void {
     this.falhou.set(false);
     this.fichas.loadImagens(this.ficha().id).pipe(emSilencio()).subscribe({
-      next: (imagens) => this.imagens.set(imagens),
+      next: (imagens) => {
+        this.imagens.set(imagens);
+        this.carregado.set(true);
+      },
       error: () => this.falhou.set(this.imagens().length === 0),
     });
   }

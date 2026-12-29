@@ -49,4 +49,6 @@ export interface AtualizarImagemDto {
   titulo?: string;
   ordemExibicao?: number;
   soDoMestre?: boolean;
+  /** Só promove: a imagem vira o retrato, e o anterior volta para a galeria. */
+  tipoImagem?: 'AVATAR';
 }

@@ -497,4 +497,70 @@ describe('FichaGaleriaTabComponent', () => {
     expect(c['imagemExpandida']()!.titulo).toBe('Novo');
     expect(c['tituloEmEdicao']()).toBeNull();
   });
+
+  describe('usar como retrato', () => {
+    const abrir = (id: number, opcoes: { userId?: number; extra?: Partial<FichaImagem> } = {}) => {
+      if (opcoes.extra) {
+        service['loadImagens'].mockReturnValue(
+          of([imagem(1, { tipoImagem: 'AVATAR' }), imagem(2, opcoes.extra)]),
+        );
+      }
+      const tela = montar({ userId: opcoes.userId });
+      tela.c['abrirImagem'](tela.c['imagens']().find((i) => i.id === id)!);
+      tela.fixture.detectChanges();
+      return tela;
+    };
+    const noDialogo = (rotulo: string) =>
+      Array.from(document.body.querySelectorAll<HTMLButtonElement>('.p-dialog button'))
+        .find((b) => b.textContent!.trim() === rotulo);
+    afterEach(() => (document.body.innerHTML = ''));
+
+    it('envia o tipo, e só ela fica como retrato', () => {
+      service['atualizarImagem'].mockReturnValue(of(imagem(2, { tipoImagem: 'AVATAR' })));
+      const { fixture, c } = abrir(2);
+
+      noDialogo('Usar como retrato')!.click();
+      fixture.detectChanges();
+
+      expect(service['atualizarImagem']).toHaveBeenCalledWith(42, 2, { tipoImagem: 'AVATAR' });
+      expect(c['imagens']().map((i) => [i.id, i.tipoImagem])).toEqual([[1, 'GALERIA'], [2, 'AVATAR']]);
+      expect(TestBed.inject(ToastService).success).toHaveBeenCalledWith('Retrato trocado.');
+      expect(document.body.textContent).toContain('É o retrato do personagem.');
+      expect(noDialogo('Usar como retrato')).toBeUndefined();
+    });
+
+    it('servidor antigo devolve a imagem como estava: não diz que trocou', () => {
+      service['atualizarImagem'].mockReturnValue(of(imagem(2)));
+      const { c } = abrir(2);
+
+      c['usarComoRetrato']();
+
+      expect(c['imagens']().map((i) => i.tipoImagem)).toEqual(['AVATAR', 'GALERIA']);
+      expect(TestBed.inject(ToastService).success).not.toHaveBeenCalled();
+      expect(TestBed.inject(ToastService).error).toHaveBeenCalledWith('Não foi possível trocar o retrato.');
+    });
+
+    it('no retrato, diz que é o retrato e não há o botão', () => {
+      abrir(1);
+      expect(document.body.textContent).toContain('É o retrato do personagem.');
+      expect(noDialogo('Usar como retrato')).toBeUndefined();
+    });
+
+    it('quem não edita não vê o botão', () => {
+      abrir(2, { userId: 99 });
+      expect(noDialogo('Usar como retrato')).toBeUndefined();
+    });
+
+    it('imagem só do Mestre: botão parado, com o motivo', () => {
+      abrir(2, { extra: { soDoMestre: true } });
+      expect(noDialogo('Usar como retrato')!.disabled).toBe(true);
+      expect(document.body.textContent).toContain('Mostre aos jogadores antes.');
+    });
+
+    it('a seção e a escolha do envio dizem "Retrato"', () => {
+      const { fixture, c } = montar();
+      expect(el(fixture).querySelector('h3')!.textContent).toBe('Retrato');
+      expect(c['tipoOptions']).toContainEqual({ label: 'Retrato', value: 'AVATAR' });
+    });
+  });
 });
