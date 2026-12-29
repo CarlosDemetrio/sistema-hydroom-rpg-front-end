@@ -154,18 +154,20 @@ export class FichaBusinessService {
     const juntos = conhecida ? !npcTravado(conhecida) || mestre : jaAbertaPorInteiro;
     // O Mestre pode ter retirado o acesso ao NPC depois do que se sabe aqui
     const podeTerTravado = conhecida ? conhecida.isNpc && !mestre : true;
-    const ficha$ = this.fichasApi.getFicha(fichaId);
+    // A tela já diz "Ficha indisponível": o aviso no topo repetiria
+    const context = new HttpContext().set(SEM_AVISO_DE_RECUSA, true);
+    const ficha$ = this.fichasApi.getFicha(fichaId, context);
     const dados$: Observable<FichaCompletaData> = !juntos
       ? ficha$.pipe(
           switchMap((ficha) =>
             npcTravado(ficha)
               ? of({ ficha, resumo: null })
-              : this.fichasApi.getFichaResumo(fichaId).pipe(map((resumo) => ({ ficha, resumo }))),
+              : this.fichasApi.getFichaResumo(fichaId, context).pipe(map((resumo) => ({ ficha, resumo }))),
           ),
         )
       : podeTerTravado
-        ? this.juntosTolerandoRetirada(fichaId, ficha$)
-        : forkJoin({ ficha: ficha$, resumo: this.fichasApi.getFichaResumo(fichaId) });
+        ? this.juntosTolerandoRetirada(fichaId, ficha$, context)
+        : forkJoin({ ficha: ficha$, resumo: this.fichasApi.getFichaResumo(fichaId, context) });
     return dados$.pipe(
       tap(({ ficha }) => {
         this.fichasStore.updateFichaInState(fichaId, ficha);
@@ -175,8 +177,9 @@ export class FichaBusinessService {
   }
 
   /** Os dois juntos; a recusa do resumo só vale como erro se a ficha não voltar travada */
-  private juntosTolerandoRetirada(fichaId: number, ficha$: Observable<Ficha>): Observable<FichaCompletaData> {
-    const context = new HttpContext().set(SEM_AVISO_DE_RECUSA, true);
+  private juntosTolerandoRetirada(
+    fichaId: number, ficha$: Observable<Ficha>, context: HttpContext,
+  ): Observable<FichaCompletaData> {
     const resumo$ = this.fichasApi.getFichaResumo(fichaId, context).pipe(
       map((resumo) => ({ resumo, recusa: null })),
       catchError((erro: HttpErrorResponse) =>
