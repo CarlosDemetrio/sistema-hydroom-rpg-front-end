@@ -53,12 +53,24 @@ export function kitComMudanca(kit: KitInicial, dto: SalvarKitDto | null): KitIni
 const juntar = (nomes: string[]) =>
   nomes.length > 1 ? `${nomes.slice(0, -1).join(', ')} e ${nomes.at(-1)}` : (nomes[0] ?? '');
 
+const NOME_DA_CATEGORIA: Record<string, string> = { ARMA: 'a arma', ARMADURA: 'a armadura', ACESSORIO: 'o acessório' };
+
+/** "a arma", quando todas as opções do grupo são da mesma categoria conhecida */
+function nomeDaEscolha(grupo: KitInicial['grupos'][number]): string | undefined {
+  const [primeira, ...outras] = grupo.opcoes.map((o) => o.categoria ?? '');
+  return outras.every((c) => c === primeira) ? NOME_DA_CATEGORIA[primeira ?? ''] : undefined;
+}
+
 /** Vazio quando não falta escolher nada */
 export function textoDoQueFalta(kit: KitInicial | null): string {
   if (!kit?.temKit || kit.pulado) return '';
-  const faltam = kit.grupos
-    .filter((g) => g.escolhidoId === null)
-    .map((g) => `grupo ${g.grupo} de ${g.origemNome}`);
+  const grupos = kit.grupos.filter((g) => g.escolhidoId === null);
+  const nomes = grupos.map(nomeDaEscolha);
+  const faltam = grupos.map((g, i) => {
+    const nome = nomes[i];
+    if (!nome) return `grupo ${g.grupo} de ${g.origemNome}`;
+    return nomes.indexOf(nome) === nomes.lastIndexOf(nome) ? nome : `${nome} (grupo ${g.grupo})`;
+  });
   return faltam.length ? `Falta escolher: ${juntar(faltam)}.` : '';
 }
 

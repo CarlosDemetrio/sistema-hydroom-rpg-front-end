@@ -244,9 +244,9 @@ describe('AparenciaCamposComponent', () => {
     });
   });
 
-  describe('"Preencher pela raça" (FE-122)', () => {
-    const botao = (el: HTMLElement) =>
-      [...el.querySelectorAll('button')].find((b) => b.textContent!.includes('Preencher pela raça'));
+  describe('"Sortear pela raça" (FE-244)', () => {
+    const botao = (el: HTMLElement, rotulo = 'Sortear') =>
+      [...el.querySelectorAll('button')].find((b) => b.textContent!.includes(rotulo));
     const completa = raca(4, 'Ferro', {
       alturaMin: 150,
       alturaMax: 150,
@@ -254,18 +254,72 @@ describe('AparenciaCamposComponent', () => {
       idadeMax: 30,
       coresOlhos: ['cinza'],
     });
+    const faixa = raca(5, 'Cobre', {
+      alturaMin: 150,
+      alturaMax: 160,
+      idadeMin: 30,
+      idadeMax: 40,
+      coresOlhos: ['cinza'],
+    });
+    const tocar = async (t: Awaited<ReturnType<typeof montar>>, rotulo: string) => {
+      botao(t.el, rotulo)!.click();
+      t.fixture.detectChanges();
+      await t.atualizar({ valor: t.ultimo() });
+    };
 
-    it('um toque, uma emissão só, e diz o que preencheu', async () => {
+    it('um toque, uma emissão só, e diz o que sorteou', async () => {
       const t = await montar({ raca: completa, isNpc: true });
 
-      botao(t.el)!.click();
+      botao(t.el, 'Sortear pela raça')!.click();
       t.fixture.detectChanges();
 
       expect(t.emitido).toHaveBeenCalledTimes(1);
       expect(t.ultimo()).toEqual({ ...APARENCIA_VAZIA, altura: 150, idade: 30, olhos: 'cinza' });
       expect(t.el.querySelector('[role=status]')!.textContent).toContain(
-        'Preenchido: altura, idade e olhos.',
+        'Sorteado: altura, idade e olhos. Você pode mudar.',
       );
+      // Um valor só em cada campo: o botão continua, e o resultado é igual
+      await t.atualizar({ valor: t.ultimo() });
+      await tocar(t, 'Sortear de novo');
+      expect(t.ultimo()).toEqual({ ...APARENCIA_VAZIA, altura: 150, idade: 30, olhos: 'cinza' });
+    });
+
+    it('sorteia de novo quantas vezes quiser e nunca muda o que foi digitado', async () => {
+      const t = await montar({ raca: faixa, valor: { ...APARENCIA_VAZIA, olhos: 'verdes' } });
+      const sorteio = vi.spyOn(Math, 'random').mockReturnValue(0);
+
+      await tocar(t, 'Sortear pela raça');
+      expect(t.ultimo()).toMatchObject({ altura: 150, idade: 30, olhos: 'verdes' });
+      sorteio.mockReturnValue(0.999);
+      await tocar(t, 'Sortear de novo');
+
+      expect(t.ultimo()).toMatchObject({ altura: 160, idade: 40, olhos: 'verdes' });
+      expect(t.emitido).toHaveBeenCalledTimes(2);
+      sorteio.mockRestore();
+    });
+
+    it('o que a pessoa mudou à mão depois do sorteio fica', async () => {
+      const t = await montar({ raca: faixa });
+      const sorteio = vi.spyOn(Math, 'random').mockReturnValue(0);
+      await tocar(t, 'Sortear pela raça');
+
+      t.c.mudar('idade', 33);
+      await t.atualizar({ valor: t.ultimo() });
+      sorteio.mockReturnValue(0.999);
+      await tocar(t, 'Sortear de novo');
+
+      expect(t.ultimo()).toMatchObject({ altura: 160, idade: 33 });
+      expect(t.el.querySelector('[role=status]')!.textContent).toContain('Sorteado: altura e olhos. Você pode mudar.');
+      sorteio.mockRestore();
+    });
+
+    it('trocar de raça mantém o sorteado como valor da pessoa', async () => {
+      const t = await montar({ raca: completa });
+      await tocar(t, 'Sortear pela raça');
+
+      await t.atualizar({ raca: faixa });
+
+      expect(botao(t.el)).toBeUndefined();
     });
 
     it('some quando não há o que preencher e sem raça', async () => {
@@ -281,5 +335,17 @@ describe('AparenciaCamposComponent', () => {
       await t.atualizar({ raca: livre });
       expect(botao(t.el)).toBeUndefined();
     });
+  });
+
+  it('jogador com cor em lista lê que outra se pede ao Mestre (FE-244)', async () => {
+    const frase = 'Só aparecem as cores da raça. Quer outra? Peça ao Mestre.';
+    const t = await montar();
+    expect(t.texto()).toContain(frase);
+
+    await t.atualizar({ isMestre: true });
+    expect(t.texto()).not.toContain(frase);
+
+    await t.atualizar({ isMestre: false, raca: livre });
+    expect(t.texto()).not.toContain(frase);
   });
 });

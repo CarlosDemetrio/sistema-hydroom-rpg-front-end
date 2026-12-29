@@ -215,7 +215,7 @@ const juntar = (nomes: string[]) =>
             <ng-template #item let-r>
               <div class="flex flex-column" style="white-space: normal">
                 <span class="font-semibold">{{ r.nome }}</span>
-                <span class="text-sm text-color-secondary">{{ resumoRaca(r) }}</span>
+                <span class="text-sm text-color-secondary">{{ r.resumo }}</span>
               </div>
             </ng-template>
           </p-select>
@@ -451,10 +451,19 @@ export class StepIdentificacaoComponent {
   descricaoLocal = signal<string | null>(null);
   aparenciaLocal = signal<Aparencia>(APARENCIA_VAZIA);
 
-  protected readonly resumoRaca = resumoDaRaca;
   protected readonly resumoClasse = resumoDaClasse;
   /** O leitor de tela fala o rótulo da opção: ele leva junto o que ela dá */
-  protected readonly racasNaLista = computed(() => this.racas().map((r) => comLeitura(r, resumoDaRaca(r))));
+  protected readonly racasNaLista = computed(() => {
+    const soCom = this.soComOMestre();
+    return [...this.racas()]
+      .sort((a, b) => Number(soCom.has(a.id)) - Number(soCom.has(b.id)))
+      .map((r) => comLeitura(r, soCom.has(r.id) ? `Só com o Mestre · ${resumoDaRaca(r)}` : resumoDaRaca(r)));
+  });
+  /** Raças que o jogador não consegue levar adiante sozinho */
+  private readonly soComOMestre = computed(() => new Set(
+    this.isMestre() || !this.classesFiltradas().length ? [] : this.racas()
+      .filter((r) => !classesParaEscolher(this.classesFiltradas(), r, false, null).length)
+      .map((r) => r.id)));
   protected readonly classesNaLista = computed(() => this.permitidas().map((c) => comLeitura(c, resumoDaClasse(c))));
   protected readonly avisos = AVISO_EXCLUIDO;
   protected readonly excluidos = signal<ReadonlySet<Referencia>>(new Set());

@@ -11,6 +11,7 @@ import { Route } from '@angular/router';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, withRouterConfig } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
+import { ConfirmationService } from 'primeng/api';
 import { ButtonDirective, ButtonIcon, ButtonLabel } from 'primeng/button';
 import { Menu } from 'primeng/menu';
 import { Dialog } from 'primeng/dialog';
@@ -345,6 +346,13 @@ describe('Saída da criação (Router e interceptor de verdade)', () => {
     c.irPara(5);
     await assentar();
     responderCarga(http);
+    // Sem template não há janela: responde o convite do retrato com "Agora não"
+    vi.spyOn((c as any).injector.get(ConfirmationService) as ConfirmationService, 'confirm').mockImplementation(
+      function (this: ConfirmationService, pedido) {
+        pedido.reject?.();
+        return this;
+      },
+    );
     c.concluir();
     http.expectOne((r) => r.url.endsWith('/completar')).flush(ficha);
     await assentar();

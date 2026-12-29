@@ -189,6 +189,15 @@ function resumoDoQueVeio(
           />
         }
       </app-barra-saldo>
+      @if (pesoDoKit() && podeVerItens()) {
+        <p-message severity="info" styleClass="w-full mt-2">
+          <div class="flex flex-wrap align-items-center gap-2">
+            <span>Os itens iniciais pesam mais do que o personagem carrega. Veja o que veio neles.</span>
+            <p-button label="Ver itens iniciais" severity="secondary" [outlined]="true"
+              [style]="{ minHeight: '44px' }" (onClick)="verItens.emit()" />
+          </div>
+        </p-message>
+      }
       @if (aviso(); as texto) {
         <p class="text-color-secondary">{{ texto }}</p>
       }
@@ -300,6 +309,13 @@ export class StepAtributosComponent {
   semConferencia = input(false);
 
   atributosChanged = output<FichaAtributoEditavel[]>();
+  /** Sem o passo Equipamentos não há para onde levar */
+  readonly podeVerItens = input(true);
+  readonly verItens = output<void>();
+  /** O kit pesa mais do que o personagem carrega */
+  protected readonly pesoDoKit = computed(() => this.itensDoKit()
+    && (this.calculo()?.atributos ?? []).some(
+      (a) => a.origens?.some((o) => o.origem === 'CONDICAO' && o.nome === 'Excesso de peso')));
 
   protected readonly tela = inject(TelaCelular);
   protected readonly aberto = signal<{ tipo: 'atributo' | 'bonus'; id: number } | null>(null);
