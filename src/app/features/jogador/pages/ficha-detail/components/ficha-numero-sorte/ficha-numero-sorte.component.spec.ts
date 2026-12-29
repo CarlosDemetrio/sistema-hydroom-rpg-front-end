@@ -12,7 +12,7 @@ import { AjudaComponent } from '@shared/ajuda';
 import { FichaNumeroSorteComponent } from './ficha-numero-sorte.component';
 
 // O Vitest daqui não compila input() e output(): o registro é feito à mão
-for (const nome of ['fichaId', 'jogoId', 'numero', 'encerrada']) {
+for (const nome of ['fichaId', 'jogoId', 'numero', 'encerrada', 'podeTravar']) {
   Input({ isSignal: true, alias: nome } as Input)(FichaNumeroSorteComponent.prototype, nome);
 }
 
@@ -39,7 +39,7 @@ class CampoStub implements ControlValueAccessor {
   registerOnTouched(): void { return; }
 }
 
-async function montar({ numero = null as number | null, encerrada = false, faces = 20 as number | null, falha = false } = {}) {
+async function montar({ numero = null as number | null, encerrada = false, faces = 20 as number | null, falha = false, travado = false, podeTravar = false } = {}) {
   const definirNumeroSorte = vi.fn(() =>
     falha ? throwError(() => ({ error: { message: 'Escolha um número de 1 a 20.' } })) : of({}));
   const mudou = vi.fn();
@@ -48,11 +48,11 @@ async function montar({ numero = null as number | null, encerrada = false, faces
     add: { imports: [AjudaStub, CampoStub] },
   });
   const tela = await render(FichaNumeroSorteComponent, {
-    inputs: { fichaId: 3, jogoId: 10, numero, encerrada },
+    inputs: { fichaId: 3, jogoId: 10, numero, encerrada, podeTravar },
     on: { mudou },
     providers: [
       { provide: FichasApiService, useValue: { definirNumeroSorte } },
-      { provide: PartesJogoService, useValue: { dadoDosTestes: () => faces } },
+      { provide: PartesJogoService, useValue: { dadoDosTestes: () => faces, numeroSorteTravado: () => travado } },
     ],
   });
   const tocar = (name: string) => {
@@ -93,6 +93,28 @@ describe('FichaNumeroSorteComponent', () => {
   it('ficha encerrada só lê', async () => {
     await montar({ numero: 8, encerrada: true });
     expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('travado e já escolhido: o jogador só lê, e lê por quê', async () => {
+    const { tela } = await montar({ numero: 8, travado: true, podeTravar: true });
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(tela.container.textContent).toContain('Só o Mestre muda.');
+  });
+
+  it('travado, sem número: a primeira escolha passa, com o aviso', async () => {
+    const { tocar } = await montar({ travado: true, podeTravar: true });
+    tocar('Definir');
+    expect(screen.getByText('Depois de salvar, só o Mestre muda.')).toBeTruthy();
+  });
+
+  it.each([
+    ['o Mestre ou o rascunho', true, false],
+    ['o jogo sem trava', false, true],
+  ])('%s muda como antes, sem aviso', async (_caso, travado, podeTravar) => {
+    const { tocar } = await montar({ numero: 8, travado, podeTravar });
+    tocar('Mudar');
+    expect(screen.queryByText('Depois de salvar, só o Mestre muda.')).toBeNull();
+    expect(screen.queryByText('Só o Mestre muda.')).toBeNull();
   });
 
   it('dado desligado: nada aparece', async () => {

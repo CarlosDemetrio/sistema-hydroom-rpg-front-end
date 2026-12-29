@@ -331,6 +331,16 @@ describe('FichaAjustesComponent: Glória', () => {
     expect(cartoes(container)).toEqual([]);
   });
 
+  it.each([
+    [false, true],
+    [true, false],
+  ])('sem feito no ciclo, mestre=%s: diz quem registra só ao jogador=%s', async (mestre, diz) => {
+    const t = await montar({ mestre, painel: true, alvos: COM_BONUS, gloria: { noCiclo: 0, maximo: 10, total: 0 } });
+
+    expect(t.texto()).toContain('Nenhum feito neste ciclo.');
+    expect(t.texto().includes('O Mestre registra os feitos.')).toBe(diz);
+  });
+
   it('com erro na leitura, não há cartão de Glória', async () => {
     const { container } = await montar({ mestre: true, alvos: COM_BONUS, falha: true });
     expect(cartoes(container).map((c) => c.titulo)).toEqual(['Ajustes do Mestre']);

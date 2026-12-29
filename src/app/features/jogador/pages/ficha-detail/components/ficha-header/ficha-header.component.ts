@@ -257,6 +257,8 @@ export class FichaHeaderComponent {
   /** No celular, vida e essência no topo; a aba Sessão já mostra grande */
   mostrarVida = input<boolean>(true);
   podeEditar = input<boolean>(false);
+  /** Falso na ficha só para leitura: some só o "Editar" */
+  mexe = input<boolean>(true);
   podeReabrir = input<boolean>(false);
   podeDeletar = input<boolean>(false);
   podeDuplicar = input<boolean>(false);
@@ -307,7 +309,7 @@ export class FichaHeaderComponent {
     // Sem XP próprio, o XP de um companheiro vem do dono
     const recebeXp = !this.companheiro() || this.xpProprio();
     const comuns: MenuItem[] = [
-      { visible: this.podeEditar(), label: 'Editar', icon: 'pi pi-pencil', command: () => this.editarClick.emit() },
+      { visible: this.podeEditar() && this.mexe(), label: 'Editar', icon: 'pi pi-pencil', command: () => this.editarClick.emit() },
       // No celular o topo não tem escudo: é este o caminho até as imagens
       { visible: this.podeEditar(), label: 'Retrato e imagens', icon: 'pi pi-image', command: () => this.retratoClick.emit() },
       { visible: this.podeReabrir(), label: 'Reabrir criação', icon: 'pi pi-lock-open', command: () => this.reabrirClick.emit() },

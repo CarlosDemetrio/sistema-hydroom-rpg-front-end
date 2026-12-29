@@ -239,3 +239,23 @@ describe('StepAtributosComponent', () => {
     expect(t.texto()).toContain('Ainda não conferido pelo servidor.');
   });
 });
+
+describe('StepAtributosComponent: só o Mestre tira ponto (FE-241)', () => {
+  const lista = [atributo(1, { base: 3 }), atributo(2, { base: 1 })];
+
+  it('o gravado é o mínimo; o que subiu agora ainda volta, e a frase muda', async () => {
+    const t = await montar({ atributos: lista, pontosDisponiveis: 4, gravados: new Map([[1, 3], [2, 0]]) });
+
+    expect(botao('Diminuir Atributo 1').disabled).toBe(true);
+    expect(botao('Diminuir Atributo 2').disabled).toBe(false);
+    expect(t.texto()).toContain('Sem pontos para aumentar. Neste jogo, só o Mestre tira pontos já distribuídos.');
+    expect(t.texto()).not.toContain('diminua outro');
+  });
+
+  it('sem gravados, como antes', async () => {
+    const t = await montar({ atributos: lista, pontosDisponiveis: 4 });
+
+    expect(botao('Diminuir Atributo 1').disabled).toBe(false);
+    expect(t.texto()).toContain('Para subir um, diminua outro.');
+  });
+});

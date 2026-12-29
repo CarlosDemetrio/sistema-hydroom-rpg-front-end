@@ -30,6 +30,8 @@ export interface ItemDistribuivel {
   /** Pontos que a pessoa distribui */
   valor: number;
   minimo: number;
+  /** O mínimo é o que está gravado, e não se tira ponto para pôr em outro */
+  soSobe?: boolean;
   /** Pontos já presos no item (nível): contam no teto, não são editáveis */
   fixo: number;
   detalhe?: string;
@@ -354,7 +356,9 @@ export class DistribuidorPontosComponent {
     if (this.semLimite() || this.restantes() > 0 || !this.itens().length) return null;
     return this.restantes() < 0
       ? 'Passou do total: agora só dá para diminuir.'
-      : 'Sem pontos para aumentar. Para subir um, diminua outro.';
+      : this.itens().some((i) => i.soSobe)
+        ? 'Sem pontos para aumentar. Neste jogo, só o Mestre tira pontos já distribuídos.'
+        : 'Sem pontos para aumentar. Para subir um, diminua outro.';
   });
 
   protected noTeto(item: ItemDistribuivel): boolean {

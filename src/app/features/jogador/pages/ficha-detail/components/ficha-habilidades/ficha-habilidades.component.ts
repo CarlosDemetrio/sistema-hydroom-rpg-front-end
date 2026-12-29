@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -50,6 +51,7 @@ import { EditarNoCadastroComponent } from '@shared/components/editar-no-cadastro
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     EditarNoCadastroComponent,
+    NgTemplateOutlet,
     VOLTAR_FECHA,
     FormsModule, AjudaComponent, ButtonModule, ConfirmDialogModule, DialogModule, EmptyStateComponent,
     InputNumberModule, InputTextModule, MenuModule, MessageModule, SelectModule, SelectButtonModule,
@@ -91,7 +93,8 @@ import { EditarNoCadastroComponent } from '@shared/components/editar-no-cadastro
                         </span>
                       }
                       @if (n.habilidade.descricao) {
-                        <span class="block text-sm text-color-secondary descricao">{{ n.habilidade.descricao }}</span>
+                        <ng-container [ngTemplateOutlet]="texto" [ngTemplateOutletContext]="{
+                          $implicit: n.habilidade.descricao, chave: 'nova' + n.habilidade.id, nome: n.habilidade.nome }" />
                       }
                       @if (n.habilidade.nivelMinimo) {
                         <span class="block text-sm text-color-secondary">Chegou no nível {{ n.habilidade.nivelMinimo }}</span>
@@ -148,7 +151,8 @@ import { EditarNoCadastroComponent } from '@shared/components/editar-no-cadastro
                       </span>
                     }
                     @if (h.descricao) {
-                      <span class="block text-sm text-color-secondary descricao">{{ h.descricao }}</span>
+                      <ng-container [ngTemplateOutlet]="texto" [ngTemplateOutletContext]="{
+                        $implicit: h.descricao, chave: 'ficha' + h.id, nome: h.nome }" />
                     }
                     @if (h.propria && !soDoItem(h.id)) {
                       <span class="block text-sm text-color-secondary">Só deste personagem</span>
@@ -199,6 +203,18 @@ import { EditarNoCadastroComponent } from '@shared/components/editar-no-cadastro
       </section>
     }
 
+    <!-- A descrição começa fechada; uma aberta por vez, como na Sessão -->
+    <ng-template #texto let-descricao let-chave="chave" let-nome="nome">
+      <button type="button" class="abre text-sm text-color-secondary" [attr.aria-expanded]="lida() === chave"
+        [attr.aria-label]="'Descrição de ' + nome" (click)="lida.set(lida() === chave ? null : chave)">
+        <i [class]="lida() === chave ? 'pi pi-chevron-up' : 'pi pi-chevron-down'" aria-hidden="true"></i>
+        Descrição
+      </button>
+      @if (lida() === chave) {
+        <span class="block text-sm text-color-secondary descricao">{{ descricao }}</span>
+      }
+    </ng-template>
+
     <p-menu #menu [popup]="true" appendTo="body" [model]="acoes()" />
 
     <p-dialog [header]="editando() === null ? 'Adicionar habilidade' : 'Editar habilidade'" [visible]="aberto()"
@@ -223,7 +239,7 @@ import { EditarNoCadastroComponent } from '@shared/components/editar-no-cadastro
                 <label for="habilidade-do-jogo" class="font-semibold">Habilidade</label>
                 <p-select inputId="habilidade-do-jogo" class="w-full" [options]="disponiveis()" optionLabel="nome"
                   optionValue="id" placeholder="Escolha" appendTo="body" [filter]="true" filterBy="nome"
-                  [loading]="catalogo() === null" emptyMessage="Este personagem já tem todas as do jogo"
+                  [loading]="catalogo() === null" [emptyMessage]="semDisponiveis()"
                   [ngModel]="escolhidoId()" (ngModelChange)="escolhidoId.set($event)">
                   <ng-template let-o pTemplate="item">
                     <div class="quebra">
@@ -334,6 +350,8 @@ import { EditarNoCadastroComponent } from '@shared/components/editar-no-cadastro
     .nome { display: block; min-height: 44px; padding: 0; border: 0; background: none; color: inherit;
       font-family: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
     button.nome:not(.text-xl) { font-size: 1rem; }
+    .abre { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 0; border: 0;
+      background: none; font-family: inherit; cursor: pointer; }
     :host ::ng-deep .p-button { min-height: 44px; }
   `,
 })
@@ -375,6 +393,8 @@ export class FichaHabilidadesComponent {
   protected readonly habilidades = signal<FichaHabilidade[] | null>(null);
   protected readonly falhou = signal(false);
   protected readonly tirando = signal<number | null>(null);
+  /** Qual descrição está aberta */
+  protected readonly lida = signal<string | null>(null);
   protected readonly acoes = signal<MenuItem[]>([]);
 
   protected readonly aberto = signal(false);
@@ -462,6 +482,14 @@ export class FichaHabilidadesComponent {
       && (!c.classeIds?.length || c.classeIds.includes(this.classeId()!))
       && (!c.nivelMinimo || (podeDeNivel && c.nivelMinimo <= this.nivel())));
   });
+  /** "Já tem todas" só quando é verdade: o resto ainda não chegou ao nível ou é de outra classe */
+  protected readonly semDisponiveis = computed(() => {
+    const tem = this.naFicha();
+    const catalogo = this.catalogo() ?? [];
+    return catalogo.length && catalogo.every((c) => tem.has(c.id))
+      ? 'Este personagem já tem todas as do jogo'
+      : 'Nenhuma disponível agora. As próximas chegam com o nível.';
+  });
   protected readonly escolhida = computed(() =>
     this.disponiveis().find((c) => c.id === this.escolhidoId()) ?? null);
 
@@ -494,6 +522,7 @@ export class FichaHabilidadesComponent {
           this.fichaCarregada = id;
           this.habilidades.set(null);
           this.tirando.set(null);
+          this.lida.set(null);
           this.pondo.set(null);
           this.erroAoPor.set('');
           this.detalheId.set(null);

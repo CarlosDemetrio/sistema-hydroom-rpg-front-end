@@ -211,9 +211,10 @@ import { numeroDoBonus } from '@shared/components/acoes-do-numero/acoes-do-numer
       }
 
       @if (ficha(); as f) {
-        @if (resumo().numeroSorte !== undefined && podeEditar() && !npcDeOutro()) {
+        @if (resumo().numeroSorte !== undefined && (podeEditar() || veNumeroSorte()) && !npcDeOutro()) {
           <app-ficha-numero-sorte [fichaId]="f.id" [jogoId]="f.jogoId" [numero]="resumo().numeroSorte!"
-            [encerrada]="f.status === 'MORTA' || f.status === 'ABANDONADA'" (mudou)="ajustesAlterados.emit()" />
+            [encerrada]="f.status === 'MORTA' || f.status === 'ABANDONADA'"
+            [podeTravar]="!isMestre() && f.status !== 'RASCUNHO'" (mudou)="ajustesAlterados.emit()" />
         }
       }
 
@@ -392,6 +393,8 @@ export class FichaResumoTabComponent {
   readonly xpCorrigido = output<void>();
   readonly aparencia = input<AparenciaResposta | null>(null);
   readonly podeEditar = input(false);
+  /** O dono vê o número mesmo com a ficha só para leitura */
+  readonly veNumeroSorte = input(false);
   readonly editarAparencia = output<void>();
 
   /** O XP dele vem do dono */
