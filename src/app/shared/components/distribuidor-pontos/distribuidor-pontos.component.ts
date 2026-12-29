@@ -354,8 +354,9 @@ export class DistribuidorPontosComponent {
   /** O saldo trava todos os "+" juntos: o motivo é dito uma vez, em cima da lista */
   protected readonly semPontos = computed(() => {
     if (this.semLimite() || this.restantes() > 0 || !this.itens().length) return null;
+    const preso = this.itens().every((i) => i.soSobe && i.valor <= i.minimo);
     return this.restantes() < 0
-      ? 'Passou do total: agora só dá para diminuir.'
+      ? preso ? 'Neste jogo, só o Mestre tira pontos já distribuídos.' : 'Passou do total: agora só dá para diminuir.'
       : this.itens().some((i) => i.soSobe)
         ? 'Sem pontos para aumentar. Neste jogo, só o Mestre tira pontos já distribuídos.'
         : 'Sem pontos para aumentar. Para subir um, diminua outro.';

@@ -61,6 +61,7 @@ const comSinal = (n: number) => (n > 0 ? `+${n}` : menos(n));
         tipo="aptidão"
         [vitais]="vitais()"
         [semLimite]="semLimite()"
+        [soSobe]="!!gravados()"
       />
       @if (!semLimite() && pontosDisponiveis() === 0) {
         <p class="text-color-secondary">Você não tem pontos para distribuir agora.</p>

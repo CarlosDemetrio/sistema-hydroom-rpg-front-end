@@ -176,6 +176,7 @@ function resumoDoQueVeio(
         [teto]="teto()"
         [vitais]="vitais()"
         [semLimite]="semLimite()"
+        [soSobe]="!!gravados()"
       >
         <app-ajuda ajuda chave="criacao.atributos" [valores]="{ teto: teto() }" />
         @if (tela.celular() && bonus().length) {

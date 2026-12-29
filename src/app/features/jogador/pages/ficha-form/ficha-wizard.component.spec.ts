@@ -2775,6 +2775,13 @@ describe('FichaWizardComponent: ficha encerrada e pontos presos (FE-241)', () =>
     expect(t.atributos?.size).toBe(2);
   });
 
+  it('pontos presos e passou do total: o aviso manda ao Mestre, menos nas vantagens', () => {
+    const { c } = montar({ id: '7', redistribui: false, ficha: { status: 'ATIVA' } as never });
+    c.irPara(2);
+    (c.atributos as unknown as { restantes: () => number }).restantes = () => -2;
+    expect(c.excessos().map((e) => e.texto)).toContain('Passou 2 pontos de atributo. O que já estava salvo, só o Mestre tira.');
+  });
+
   it.each([
     ['rascunho', { redistribui: false, ficha: { status: 'RASCUNHO' } as never }],
     ['o Mestre', { redistribui: false, mestre: true, ficha: { status: 'ATIVA' } as never }],

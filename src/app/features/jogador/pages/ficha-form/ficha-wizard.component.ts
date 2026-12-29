@@ -1285,7 +1285,9 @@ export class FichaWizardComponent implements OnInit {
       .map(([nome, passo, tipo, sobra]) => ({
         nome,
         passo: this.chaves().indexOf(passo) + 1,
-        texto: `Retire ${-sobra} ${sobra === -1 ? 'ponto' : 'pontos'} de ${tipo}.`,
+        texto: this.pontosPresos() && passo !== 'vantagens'
+          ? `Passou ${-sobra} ${sobra === -1 ? 'ponto' : 'pontos'} de ${tipo}. O que já estava salvo, só o Mestre tira.`
+          : `Retire ${-sobra} ${sobra === -1 ? 'ponto' : 'pontos'} de ${tipo}.`,
       }));
   });
 
