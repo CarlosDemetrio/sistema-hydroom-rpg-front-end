@@ -299,6 +299,8 @@ export class StepAtributosComponent {
   limitadorAtributo = input.required<number | null>();
   vitais = input<Vital[]>([]);
   isMestre = input(false);
+  /** Base gravada, quando o jogador não pode tirar ponto; nulo deixa tirar */
+  readonly gravados = input<ReadonlyMap<number, number> | null>(null);
   semNiveis = input(false);
   semLimite = input(false);
   /** A ficha calculada com o que está na tela; sem ela, só os atributos */
@@ -332,7 +334,8 @@ export class StepAtributosComponent {
       nome: a.atributoNome,
       sigla: a.atributoAbreviacao,
       valor: a.base,
-      minimo: 0,
+      minimo: this.gravados()?.get(a.atributoConfigId) ?? 0,
+      soSobe: !!this.gravados(),
       fixo: a.nivel ?? 0,
     })),
   );

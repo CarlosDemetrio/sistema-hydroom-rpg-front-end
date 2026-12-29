@@ -1,4 +1,5 @@
-import { ChangeDetectorRef } from '@angular/core';
+import { ChangeDetectorRef, DebugElement } from '@angular/core';
+import { By } from '@angular/platform-browser';
 import { Component, Input, Output, signal, ɵSIGNAL as SIGNAL } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -69,6 +70,7 @@ interface Opcoes {
   niveis?: NivelConfig[];
   isMestre?: boolean;
   podeEditar?: boolean;
+  veNumeroSorte?: boolean;
   parte?: 'tudo' | 'numeros' | 'personagem';
   /** Faces do dado dos testes; sem isso o jogo não usa dado */
   dado?: number;
@@ -111,6 +113,7 @@ class SorteStub {
   @Input() jogoId?: number;
   @Input() numero?: number | null;
   @Input() encerrada?: boolean;
+  @Input() podeTravar?: boolean;
 }
 
 async function montar(o: Opcoes = {}) {
@@ -148,6 +151,7 @@ async function montar(o: Opcoes = {}) {
   setSignalInput(c, 'isMestre', o.isMestre ?? false);
   if (o.niveis) setSignalInput(c, 'niveis', o.niveis);
   if (o.podeEditar) setSignalInput(c, 'podeEditar', true);
+  if (o.veNumeroSorte) setSignalInput(c, 'veNumeroSorte', true);
   if (o.parte) setSignalInput(c, 'parte', o.parte);
   r.fixture.detectChanges();
   return { ...r, carregar, texto: () => (r.container.textContent ?? '').replace(/\s+/g, ' ') };
@@ -463,5 +467,34 @@ describe('FichaResumoTabComponent: barra de XP', () => {
     expect(barra(t.container)).toBeUndefined();
     expect(t.texto()).not.toContain('Faltam');
     expect(t.texto()).not.toContain('Nível máximo');
+  });
+});
+
+describe('FichaResumoTabComponent: número da sorte na ficha só para leitura (FE-241)', () => {
+  const sorte = (r: { fixture: { debugElement: DebugElement } }) =>
+    r.fixture.debugElement.query(By.directive(SorteStub))?.componentInstance as SorteStub | undefined;
+
+  it('sem poder editar, o dono continua vendo o número', async () => {
+    const r = await montar({ resumo: resumo({ numeroSorte: 8 }), veNumeroSorte: true });
+
+    expect(sorte(r)?.numero).toBe(8);
+  });
+
+  it('colega, sem editar e sem ser dono, não vê', async () => {
+    const r = await montar({ resumo: resumo({ numeroSorte: 8 }) });
+
+    expect(sorte(r)).toBeUndefined();
+  });
+
+  it.each([
+    ['jogador, ficha ativa', false, 'ATIVA', true],
+    ['jogador, rascunho', false, 'RASCUNHO', false],
+    ['Mestre', true, 'ATIVA', false],
+  ])('a trava vale para %s', async (_caso, isMestre, status, vale) => {
+    const r = await montar({
+      resumo: resumo({ numeroSorte: 8 }), podeEditar: true, isMestre, ficha: { ...ficha, status } as Ficha,
+    });
+
+    expect(sorte(r)?.podeTravar).toBe(vale);
   });
 });

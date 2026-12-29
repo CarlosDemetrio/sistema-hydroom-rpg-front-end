@@ -113,6 +113,7 @@ const aparenciaCompleta = {
 const semAparencia = { ...aparenciaCompleta, altura: null, idade: null, olhos: null, cabelo: null };
 
 interface Opcoes {
+  redistribui?: boolean;
   id?: string;
   celular?: boolean;
   npc?: boolean;
@@ -146,6 +147,7 @@ function montar(o: Opcoes = {}) {
     ligada: (p: Parte) => !desligadas().includes(p),
     reler: vi.fn(),
     carregar: vi.fn(() => of(undefined)),
+    redistribui: () => o.redistribui ?? true,
   };
   const api = {
     getAparencia: vi.fn(() => of(aparenciaCompleta)),
@@ -2737,5 +2739,50 @@ describe('editar personagem já criado (FE-211)', () => {
 
     expect(await saida).toBe(false);
     expect(t.c.formPasso1().nome).toBe('Bia');
+  });
+});
+
+describe('FichaWizardComponent: ficha encerrada e pontos presos (FE-241)', () => {
+  beforeEach(() => sessionStorage.clear());
+  afterEach(() => TestBed.resetTestingModule());
+
+  it.each(['MORTA', 'ABANDONADA'])('jogador em ficha %s volta para a ficha, com aviso', (status) => {
+    const t = montar({ id: '7', ficha: { status } as never });
+
+    expect(t.navegar).toHaveBeenCalledWith(['/jogador', 'fichas', 7], { replaceUrl: true });
+    expect(t.toast.warning).toHaveBeenCalledWith('Este personagem não recebe mais mudanças.', 'Atenção');
+    expect(t.c.formPasso1().nome).toBe('');
+  });
+
+  it('o Mestre abre a criação da ficha morta como antes', () => {
+    const t = montar({ id: '7', mestre: true, ficha: { status: 'MORTA' } as never });
+
+    expect(t.navegar).not.toHaveBeenCalled();
+    expect(t.c.formPasso1().nome).not.toBe('');
+  });
+
+  const gravados = (o: Opcoes) => {
+    const { c } = montar(o);
+    c.irPara(2);
+    c.irPara(3);
+    return { atributos: c.gravadosDeAtributo(), aptidoes: c.gravadosDeAptidao() };
+  };
+
+  it('regra desligada, ficha ativa, jogador: o gravado é o mínimo', () => {
+    const t = gravados({ id: '7', redistribui: false, ficha: { status: 'ATIVA' } as never });
+
+    expect([...t.aptidoes!]).toEqual([[9, 2]]);
+    expect(t.atributos?.size).toBe(2);
+  });
+
+  it.each([
+    ['rascunho', { redistribui: false, ficha: { status: 'RASCUNHO' } as never }],
+    ['o Mestre', { redistribui: false, mestre: true, ficha: { status: 'ATIVA' } as never }],
+    ['a regra ligada', { redistribui: true, ficha: { status: 'ATIVA' } as never }],
+  ])('%s redistribui como antes', (_caso, o) => {
+    const t = gravados({ id: '7', ...o });
+
+    expect(t.atributos).toBeNull();
+    expect(t.aptidoes).toBeNull();
   });
 });

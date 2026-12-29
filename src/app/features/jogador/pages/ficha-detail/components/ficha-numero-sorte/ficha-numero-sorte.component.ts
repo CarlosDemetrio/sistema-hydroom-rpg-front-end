@@ -25,8 +25,11 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
             <app-ajuda chave="ficha.numeroSorte" />
           </div>
           <span class="block text-xl font-semibold">{{ numero() ?? 'Ainda não definido' }}</span>
+          @if (travado() && !encerrada()) {
+            <span class="block text-sm text-color-secondary">Só o Mestre muda.</span>
+          }
         </div>
-        @if (!encerrada()) {
+        @if (!encerrada() && !travado()) {
           <p-button [label]="numero() === null ? 'Definir' : 'Mudar'" severity="secondary" [outlined]="true" (onClick)="abrir()" />
         }
       </div>
@@ -39,6 +42,9 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
             <p-inputnumber inputId="numero-da-sorte" inputmode="numeric" [min]="1" [max]="maximo"
               [ngModel]="valor()" (ngModelChange)="valor.set($event)" />
             <small class="text-color-secondary">Quando ele sai no d20, acontece um milagre. O Mestre conta qual.</small>
+            @if (trava() && numero() === null) {
+              <small class="font-semibold">Depois de salvar, só o Mestre muda.</small>
+            }
             @if (erro()) {
               <p class="m-0" role="alert" style="color: var(--app-perda)">{{ erro() }}</p>
             }
@@ -67,10 +73,14 @@ export class FichaNumeroSorteComponent {
   readonly jogoId = input.required<number>();
   readonly numero = input<number | null>(null);
   readonly encerrada = input(false);
+  /** Jogador com a ficha fora do rascunho: a regra do jogo pode travar o número */
+  readonly podeTravar = input(false);
   readonly mudou = output<void>();
 
   /** Nulo com o dado nos testes desligado */
   protected readonly faces = computed(() => this.partes.dadoDosTestes(this.jogoId()));
+  protected readonly trava = computed(() => this.podeTravar() && this.partes.numeroSorteTravado(this.jogoId()));
+  protected readonly travado = computed(() => this.numero() !== null && this.trava());
   protected readonly aberto = signal(false);
   protected readonly valor = signal<number | null>(null);
   protected readonly salvando = signal(false);
