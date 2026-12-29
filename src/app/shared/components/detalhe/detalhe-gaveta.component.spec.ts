@@ -387,8 +387,8 @@ describe('DetalheGavetaComponent: ligação do item para a condição', () => {
         {
           provide: FonteDetalheService,
           useValue: {
-            regras: () => of({ itens, condicoes: [{ id: 9, nome: 'Enfurecido', efeitos: [] }],
-              vantagens: [], habilidades: [], atributos: [], aptidoes: [], bonus: [] }),
+            regras: () => of({ itens, condicoes: [{ id: 9, nome: 'Enfurecido', efeitos: [{ alvo: 'BONUS', alvoConfigId: 4, valor: 2 }] }],
+              vantagens: [], habilidades: [], atributos: [], aptidoes: [], bonus: [{ id: 4, nome: 'B.B.A' }] }),
             item: () => of({ id: 1, nome: 'Anel da Força', nivelMinimo: 1, requisitos: [],
               efeitos: [{ id: 2, tipoEfeito: 'DA_CONDICAO', condicaoAlvoId: 9 }] }),
           },
@@ -409,5 +409,6 @@ describe('DetalheGavetaComponent: ligação do item para a condição', () => {
     atualizar();
 
     expect(tela.querySelector('h2')!.textContent!.trim()).toBe('Enfurecido');
+    expect(tela.textContent).toContain('B.B.A +2');
   });
 });
