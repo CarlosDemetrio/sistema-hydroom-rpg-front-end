@@ -12,12 +12,16 @@ export interface MoedaDaCarteira {
   cor: string;
   /** null: moeda sem valor fixo, fora da troca */
   valorBase: number | null;
+  /** É nesta moeda o preço do catálogo */
+  precoCatalogo?: boolean;
   quantidade: number;
 }
 
 export interface Carteira {
   moedas: MoedaDaCarteira[];
   podeEditar: boolean;
+  /** Quem lê pode pôr dinheiro; servidor antigo não manda (= pode, e não há compra) */
+  podeSomar?: boolean;
 }
 
 /** `id` nasce com a ação e se repete em todo reenvio: o servidor conta uma vez só */

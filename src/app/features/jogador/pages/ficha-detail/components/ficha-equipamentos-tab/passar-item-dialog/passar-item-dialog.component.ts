@@ -54,10 +54,16 @@ const TIPOS = { PERSONAGEM: 'personagem', COMPANHEIRO: 'companheiro', NPC: 'NPC'
             @if (item().quantidade > 1) {
               <div class="flex flex-column gap-1">
                 <label for="passar-quantidade" class="font-semibold">Quantidade (de {{ item().quantidade }})</label>
+                <div class="flex flex-wrap align-items-center gap-2">
                 <p-inputnumber inputId="passar-quantidade" [min]="1" [max]="item().quantidade" [useGrouping]="false"
                   [showButtons]="true" buttonLayout="horizontal" incrementButtonIcon="pi pi-plus"
                   decrementButtonIcon="pi pi-minus" inputmode="numeric" [inputStyle]="{ width: '5rem' }"
                   [ngModel]="quantidade()" (ngModelChange)="quantidade.set($event)" />
+                  <button pButton type="button" severity="secondary" [outlined]="true"
+                    (click)="quantidade.set(item().quantidade)">
+                    <span pButtonLabel>Tudo</span>
+                  </button>
+                </div>
               </div>
             }
           }
@@ -95,7 +101,6 @@ export class PassarItemDialogComponent implements OnInit {
   protected readonly erro = signal<string | null>(null);
 
   ngOnInit(): void {
-    this.quantidade.set(this.item().quantidade);
     this.service.destinos(this.fichaId()).subscribe({
       next: (d) => {
         this.opcoes.set(d.destinos.map((x) => ({ id: x.id, rotulo: `${x.nome} (${TIPOS[x.tipo]})` })));

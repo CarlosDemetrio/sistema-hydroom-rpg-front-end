@@ -78,6 +78,13 @@ const botao = (texto: string, raiz: ParentNode = document) =>
 const opcao = (nome: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => textoDe(o).includes(nome))!;
 
+/** O jogador abre em "Posso pegar": o trancado só aparece em "Todos" */
+async function verTodos(atualizar: () => Promise<void>) {
+  [...document.querySelectorAll<HTMLElement>('p-togglebutton, p-togglebutton button')]
+    .find((b) => textoDe(b).trim() === 'Todos')!.click();
+  await atualizar();
+}
+
 describe('FichaItemAdicionarDialogComponent: limites', () => {
   beforeEach(() => {
     window.matchMedia ??= (() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })) as any;
@@ -186,7 +193,7 @@ describe('FichaItemAdicionarDialogComponent', () => {
     await atualizar();
     fireEvent.click(botao('Outro item')!);
     await atualizar();
-    expect(textoDe(conteudo())).toContain('Lâmina antiga');
+    expect(opcao('Espada longa')).toBeTruthy();
     expect(botao('Adicionar à mochila')).toBeUndefined();
   });
 
@@ -349,7 +356,8 @@ describe('FichaItemAdicionarDialogComponent', () => {
   });
 
   it('para o jogador, raridade restrita diz "Só o Mestre" e não abre', async () => {
-    await montar();
+    const { atualizar } = await montar();
+    await verTodos(atualizar);
     const restrito = opcao('Lâmina antiga');
     expect(restrito.getAttribute('aria-disabled')).toBe('true');
     expect(textoDe(restrito)).toContain('Só o Mestre');
@@ -542,7 +550,7 @@ describe('FichaItemAdicionarDialogComponent: kits', () => {
   it('jogo sem kit: a janela é a de antes, sem a escolha no topo', async () => {
     api.listKits = vi.fn(() => of([]));
     await montar();
-    expect(document.querySelector('p-selectbutton')).toBeNull();
+    expect(textoDe(conteudo())).not.toContain('Kits');
     expect(opcao('Espada longa')).toBeDefined();
   });
 
@@ -745,7 +753,8 @@ describe('(FE-189) item que só o Mestre entrega', () => {
   });
 
   it('para o jogador vem trancado, com a frase', async () => {
-    await montar(false);
+    const t = await montar(false);
+    await verTodos(t.atualizar);
     expect(opcao('Anel negro').getAttribute('aria-disabled')).toBe('true');
     expect(textoDe(opcao('Anel negro'))).toContain('Só o Mestre entrega este item.');
     expect(opcao('Corda').getAttribute('aria-disabled')).not.toBe('true');

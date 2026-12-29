@@ -16,6 +16,7 @@ import {
   AdicionarFichaItemRequest,
   AdicionarFichaItemCustomizadoRequest,
   AlterarDurabilidadeRequest,
+  Compra,
 } from '@core/models/ficha-item.model';
 import { Carga } from '@core/models/carga.model';
 import { AcaoSessao } from '@core/models/ficha.model';
@@ -327,27 +328,43 @@ export const FichaEquipamentosStore = signalStore(
       /** O item novo; o kit devolve vários, alguns somados, e a releitura é que mostra */
       pedido: () => Observable<FichaItemResponse | FichaItemResponse[]>,
       onSuccess: () => void,
+      /** A compra sai sem o aviso do interceptor: quem fala é daqui */
+      compra = false,
+      aoFalhar?: () => void,
     ): void {
       if (store.salvando()) return;
       const abertura = store.abertura();
       patchState(store, { salvando: true });
       // Lido antes de enviar: sem conexão agora, o pedido não sai do aparelho
       const semConexao = navigator.onLine === false;
+      const feito = (novoItem?: FichaItemResponse | FichaItemResponse[]) => {
+        patchState(store, {
+          salvando: false,
+          ...(!novoItem || Array.isArray(novoItem) ? {} : { inventario: [...store.inventario(), novoItem] }),
+          ...(store.abertura() === abertura ? { dialogAdicionarAberto: false } : {}),
+        });
+        onSuccess();
+        ler(fichaId, true);
+      };
       pedido().subscribe({
-        next: (novoItem) => {
-          patchState(store, {
-            salvando: false,
-            ...(Array.isArray(novoItem) ? {} : { inventario: [...store.inventario(), novoItem] }),
-            ...(store.abertura() === abertura ? { dialogAdicionarAberto: false } : {}),
-          });
-          onSuccess();
-          ler(fichaId, true);
-        },
+        next: feito,
         error: (erro: unknown) => {
           const status = (erro as { status?: number }).status ?? -1;
-          const liberar = () => patchState(store, { salvando: false });
+          const liberar = () => {
+            patchState(store, { salvando: false });
+            aoFalhar?.();
+          };
+          // Repetição de uma compra que já entrou
+          if (compra && status === 409) return feito();
           // Os outros erros o interceptor já avisou, e nada foi gravado
-          if (status !== 0 && !servidorFora(status)) return liberar();
+          if (status !== 0 && !servidorFora(status)) {
+            // O da sessão vencida (401) ele avisa mesmo na compra
+            if (compra && status !== 401) {
+              const frase = (erro as HttpErrorResponse).error?.message as string | undefined;
+              injector.get(ToastService).error(frase ?? 'O servidor não aceitou.');
+            }
+            return liberar();
+          }
           if (semConexao && status === 0) {
             liberar();
             injector.get(ToastService).warning('Sem conexão. Nada foi adicionado.');
@@ -442,12 +459,12 @@ export const FichaEquipamentosStore = signalStore(
         );
       },
 
-      adicionar(fichaId: number, request: AdicionarFichaItemRequest, onSuccess: () => void): void {
-        incluir(fichaId, () => service.adicionar(fichaId, request), onSuccess);
+      adicionar(fichaId: number, request: AdicionarFichaItemRequest, onSuccess: () => void, aoFalhar?: () => void): void {
+        incluir(fichaId, () => service.adicionar(fichaId, request), onSuccess, !!request.compraId, aoFalhar);
       },
 
-      adicionarKit(fichaId: number, kitId: number, onSuccess: () => void): void {
-        incluir(fichaId, () => service.adicionarKit(fichaId, kitId), onSuccess);
+      adicionarKit(fichaId: number, kitId: number, onSuccess: () => void, compra?: Compra, aoFalhar?: () => void): void {
+        incluir(fichaId, () => service.adicionarKit(fichaId, kitId, compra), onSuccess, !!compra, aoFalhar);
       },
 
       adicionarCustomizado(

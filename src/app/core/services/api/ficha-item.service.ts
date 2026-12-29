@@ -6,6 +6,7 @@ import {
   FichaItemResponse,
   AdicionarFichaItemRequest,
   AdicionarFichaItemCustomizadoRequest,
+  Compra,
   AlterarDurabilidadeRequest,
   ItemEfeitoProprio,
   FichaItemDadiva, ItemDadivaDto, ItemEfeitoProprioDto,
@@ -45,7 +46,8 @@ export class FichaItemService {
     fichaId: number,
     request: AdicionarFichaItemRequest,
   ): Observable<FichaItemResponse> {
-    return this.http.post<FichaItemResponse>(this.base(fichaId), request, this.semAvisoDeRede());
+    return this.http.post<FichaItemResponse>(this.base(fichaId), request,
+      request.compraId ? this.semAviso() : this.semAvisoDeRede());
   }
 
   /**
@@ -65,8 +67,9 @@ export class FichaItemService {
    * POST /api/v1/fichas/{fichaId}/itens/kit
    * Entrega as peças do kit separadas; devolve os itens criados ou somados.
    */
-  adicionarKit(fichaId: number, kitId: number): Observable<FichaItemResponse[]> {
-    return this.http.post<FichaItemResponse[]>(`${this.base(fichaId)}/kit`, { kitId }, this.semAvisoDeRede());
+  adicionarKit(fichaId: number, kitId: number, compra?: Compra): Observable<FichaItemResponse[]> {
+    return this.http.post<FichaItemResponse[]>(`${this.base(fichaId)}/kit`, { kitId, ...compra },
+      compra ? this.semAviso() : this.semAvisoDeRede());
   }
 
   /**
