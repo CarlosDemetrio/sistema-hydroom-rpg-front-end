@@ -378,25 +378,36 @@ describe('DetalheGavetaComponent: habilidades da classe', () => {
 });
 
 describe('DetalheGavetaComponent: ligação do item para a condição', () => {
-  it('a condição da lista abre o detalhe dela', () => {
+  it('tocar na condição que o item dá abre o detalhe dela', () => {
+    const itens = [{ id: 1, nome: 'Anel da Força' }];
     TestBed.configureTestingModule({
       providers: [
         { provide: TelaCelular, useValue: { celular: signal(false), larga: signal(true), muitoLarga: signal(false) } },
         { provide: PartesJogoService, useValue: { modoCusto: () => 'TOTAL', ligada: () => true } },
         {
           provide: FonteDetalheService,
-          useValue: { regras: () => of({ classes: [{ id: 1, nome: 'Guerreiro' }],
-            condicoes: [{ id: 9, nome: 'Enfurecido', efeitos: [] }] }), comecaCom: () => of([]) },
+          useValue: {
+            regras: () => of({ itens, condicoes: [{ id: 9, nome: 'Enfurecido', efeitos: [] }],
+              vantagens: [], habilidades: [], atributos: [], aptidoes: [], bonus: [] }),
+            item: () => of({ id: 1, nome: 'Anel da Força', nivelMinimo: 1, requisitos: [],
+              efeitos: [{ id: 2, tipoEfeito: 'DA_CONDICAO', condicaoAlvoId: 9 }] }),
+          },
         },
       ],
     });
     const fixture = TestBed.createComponent(DetalheGavetaComponent);
+    const atualizar = () => { TestBed.tick(); fixture.detectChanges(); };
     setInput(fixture.componentInstance, 'jogoId', 1);
-    setInput(fixture.componentInstance, 'tipo', 'classe');
-    setInput(fixture.componentInstance, 'linhas', [{ id: 1, nome: 'Guerreiro' }]);
-    setInput(fixture.componentInstance, 'itens', [{ id: 1, nome: 'Guerreiro' }]);
+    setInput(fixture.componentInstance, 'tipo', 'item');
+    setInput(fixture.componentInstance, 'linhas', itens);
+    setInput(fixture.componentInstance, 'itens', itens);
     setInput(fixture.componentInstance, 'indice', 0);
-    TestBed.tick();
-    expect((fixture.componentInstance as any).abre({ tipo: 'condicao', id: 9 })).toBe(true);
+    atualizar();
+    const tela = fixture.nativeElement as HTMLElement;
+
+    [...tela.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Dá a condição Enfurecido')!.click();
+    atualizar();
+
+    expect(tela.querySelector('h2')!.textContent!.trim()).toBe('Enfurecido');
   });
 });
