@@ -17,16 +17,24 @@ describe('(FE-200) BaixarFichaVaziaComponent', () => {
     return navigate;
   };
 
-  it('um toque abre o modelo, e outro a do jogo, já pedindo a impressão', async () => {
+  const abrir = () => fireEvent.click(screen.getByRole('button', { name: 'Ficha vazia para imprimir' }));
+
+  it.each([
+    ['Deste jogo, com os nomes dele', ['/jogos', 7, 'ficha-vazia']],
+    ['Modelo em branco, para qualquer jogo', ['/fichas/vazia']],
+  ])('com jogo, o botão abre as duas opções; "%s" vai à sua rota pedindo impressão', async (opcao, rota) => {
     const navigate = await montar(7);
-    fireEvent.click(screen.getByRole('button', { name: 'Baixar ficha vazia' }));
-    expect(navigate).toHaveBeenLastCalledWith(['/fichas/vazia'], { state: { imprimir: true } });
-    fireEvent.click(screen.getByRole('button', { name: 'Ficha vazia do jogo' }));
-    expect(navigate).toHaveBeenLastCalledWith(['/jogos', 7, 'ficha-vazia'], { state: { imprimir: true } });
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    abrir();
+    expect(navigate).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByText(opcao));
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(rota, { state: { imprimir: true } });
   });
 
-  it('sem jogo escolhido, só o modelo', async () => {
-    await montar(null);
-    expect(screen.getAllByRole('button')).toHaveLength(1);
+  it('sem jogo, um toque abre o modelo', async () => {
+    const navigate = await montar(null);
+    abrir();
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(['/fichas/vazia'], { state: { imprimir: true } });
+    expect(screen.queryByText('Modelo em branco, para qualquer jogo')).toBeNull();
   });
 });

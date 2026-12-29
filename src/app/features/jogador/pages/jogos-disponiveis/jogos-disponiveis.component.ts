@@ -126,7 +126,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
         }
         <div class="grid">
           <section class="col-12 lg:col-6" aria-labelledby="meus-jogos">
-            <h2 id="meus-jogos" class="text-sm font-semibold uppercase apoio m-0">Meus jogos</h2>
+            <h2 id="meus-jogos" class="text-sm font-semibold apoio m-0">Meus jogos</h2>
 
             @if (jogos().length === 0) {
               <p>Você ainda não participa de nenhum jogo.</p>
@@ -239,7 +239,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
           </section>
 
           <section class="col-12 lg:col-6" aria-labelledby="jogos-abertos">
-            <h2 id="jogos-abertos" class="text-sm font-semibold uppercase apoio m-0">Jogos abertos</h2>
+            <h2 id="jogos-abertos" class="text-sm font-semibold apoio m-0">Jogos abertos</h2>
 
             @if (erroAbertos()) {
               <div class="flex flex-column align-items-start gap-2 py-3">
