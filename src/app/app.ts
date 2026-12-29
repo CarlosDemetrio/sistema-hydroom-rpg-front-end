@@ -7,6 +7,7 @@ import { selecionarNumeroAoFocar } from '@shared/selecionar-numero';
 import { ToastModule } from 'primeng/toast';
 import { AuthService } from '@services/auth.service';
 import { TempoRealService } from '@core/services/tempo-real/tempo-real.service';
+import { PreferenciasDaContaService } from '@core/services/preferencias-da-conta.service';
 import { InstalarService } from '@core/services/instalar.service';
 import { PassosInstalarComponent } from '@shared/components/instalar/passos-instalar.component';
 import { AvisoVersaoComponent } from '@shared/components/versao-nova/aviso-versao.component';
@@ -26,6 +27,7 @@ export class App {
     // O serviço aplica o tema salvo ao nascer; sem isto, telas sem o botão de tema
     // (configurações, login) abriam sempre no escuro.
     inject(ThemeService);
+    inject(PreferenciasDaContaService);
     ignorarRolagemParada();
     manterDentroDaTela();
     inject(DestroyRef).onDestroy(selecionarNumeroAoFocar(inject(DOCUMENT)));

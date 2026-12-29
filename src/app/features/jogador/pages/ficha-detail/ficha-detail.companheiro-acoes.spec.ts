@@ -195,14 +195,39 @@ describe('Duplicar (FE-141)', () => {
     t.fixture.detectChanges();
     expect(t.tela['novoNomeDuplicar']()).toBe('');
     expect(t.api.listCompanheiros).toHaveBeenCalledWith(10, 1);
-    expect(t.texto()).toContain('Os companheiros não vão na cópia.');
+    expect(t.texto()).toContain('Não vão: imagens, anotações e companheiros.');
   });
 
   it('sem companheiro, a janela fica como era', async () => {
     const t = await acoes({ mestre: true });
     t.tela['abrirDuplicar']();
     t.fixture.detectChanges();
-    expect(t.texto()).not.toContain('Os companheiros não vão na cópia.');
+    expect(t.texto()).toContain('Não vão: imagens, anotações.');
+    expect(t.texto()).not.toContain('e companheiros');
+  });
+
+  it('a janela diz tudo o que a cópia leva', async () => {
+    const t = await acoes({ mestre: true });
+    t.tela['abrirDuplicar']();
+    t.fixture.detectChanges();
+    const texto = t.texto().replace(/\s+/g, ' ');
+    expect(texto).toContain('A cópia começa como rascunho e leva:');
+    expect(texto).toContain('nível, XP, renascimentos e ascensões');
+    expect(texto).toContain('atributos, aptidões, vantagens e habilidades');
+    expect(texto).toContain('itens, dinheiro, títulos e dados de prospecção');
+    expect(texto).toContain('aparência e descrição');
+    expect(texto).not.toContain('Itens que só o Mestre entrega');
+  });
+
+  it('com renascimento desligado não cita renascimentos; só o jogador lê a frase do Mestre', async () => {
+    const ligada = vi.spyOn(PartesJogoService.prototype, 'ligada').mockImplementation((parte) => parte !== 'RENASCIMENTO');
+    const t = await acoes({ mestre: false });
+    t.tela['abrirDuplicar']();
+    t.fixture.detectChanges();
+    expect(t.texto()).toContain('nível, XP');
+    expect(t.texto()).not.toContain('renascimentos');
+    expect(t.texto()).toContain('Itens que só o Mestre entrega também não vão.');
+    ligada.mockRestore();
   });
 });
 

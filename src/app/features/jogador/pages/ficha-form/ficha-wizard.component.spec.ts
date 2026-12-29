@@ -133,7 +133,10 @@ function montar(o: Opcoes = {}) {
   // Finalizar pergunta antes: nos testes que não são sobre a pergunta, a pessoa confirma
   const confirmacao = {
     confirm: vi.fn((c: Confirmation) => {
-      if (c.key === 'finalizar') c.accept?.();
+      if (c.key !== 'finalizar') return;
+      // O convite do retrato usa a mesma janela: aqui a pessoa deixa para depois
+      if (c.acceptLabel === 'Finalizar') c.accept?.();
+      else c.reject?.();
     }),
   };
   const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() };
@@ -456,6 +459,15 @@ describe('Casca da criação de personagem', () => {
   });
 
   describe('retomada e títulos', () => {
+    it.each([
+      ['jogador abre a ficha pronta em "Quem é"', { id: '7', ficha: { status: 'ATIVA' } }, 1],
+      ['Mestre abre nos atributos', { id: '7', mestre: true, ficha: { status: 'ATIVA' } }, 2],
+      ['NPC abre nos atributos', { id: '7', mestre: true, ficha: { isNpc: true, status: 'ATIVA' } }, 2],
+      ['o passo do endereço vale', { id: '7', ficha: { status: 'ATIVA' }, query: { passo: '2' } }, 2],
+    ])('%s (FE-244)', (_caso, opcoes, passo) => {
+      expect(montar(opcoes).c.passo()).toBe(passo);
+    });
+
     it('rascunho completo abre nos atributos', () => {
       expect(montar({ id: '7' }).c.passo()).toBe(2);
     });
@@ -746,6 +758,40 @@ describe('Casca da criação de personagem', () => {
 
     const pergunta = (t: ReturnType<typeof montar>) =>
       t.confirmacao.confirm.mock.calls.map(([c]) => c as Confirmation).filter((c) => c.key === 'finalizar');
+
+    it.each([
+      ['accept', [['/jogador/fichas', 7], { replaceUrl: true, queryParams: { aba: 'diario', secao: 'imagens' } }]],
+      ['reject', [['/jogador/fichas', 7], { replaceUrl: true }]],
+    ] as const)('finalizar convida a pôr o retrato; %s abre a ficha (FE-244)', async (resposta, destino) => {
+      const t = montar({ id: '7' });
+      t.confirmacao.confirm.mockImplementation((c: Confirmation) => {
+        if (c.acceptLabel === 'Finalizar') c.accept?.();
+      });
+      t.c.irPara(5);
+
+      t.c.avancar();
+
+      const convite = pergunta(t)[1];
+      expect(convite.header).toBe('Aria está pronto');
+      expect(convite.message).toBe('Quer pôr um retrato agora? Dá para fazer isso depois, em Diário, Imagens.');
+      expect([convite.acceptLabel, convite.rejectLabel]).toEqual(['Pôr retrato', 'Agora não']);
+      expect(t.navegar).not.toHaveBeenCalled();
+
+      convite[resposta]!();
+
+      await vi.waitFor(() => expect(t.navegar).toHaveBeenCalledWith(...destino));
+    });
+
+    it.each([
+      [{ isNpc: true }, true],
+      [{ status: 'ATIVA' }, false],
+    ])('NPC ou edição não convidam para o retrato (%o)', (ficha, mestre) => {
+      const t = montar({ id: '7', mestre, ficha });
+      t.c.irPara(5);
+      t.c.avancar();
+
+      expect(pergunta(t).filter((c) => c.acceptLabel === 'Pôr retrato')).toHaveLength(0);
+    });
 
     it('Finalizar pergunta e só então conclui; recusar não chama o servidor', () => {
       const t = montar({ id: '7' });
@@ -1352,7 +1398,7 @@ describe('Casca da criação de personagem', () => {
           status: 422,
           error: { message: 'Aparência fora do que a raça permite', errors: { 'aparencia.olhos': 'Olhos não existe' } },
         }));
-      const { c } = montar({ id: '7', ficha: { status: 'ATIVA' }, api: { salvarAparencia } });
+      const { c } = montar({ id: '7', ficha: { status: 'ATIVA' }, query: { passo: '2' }, api: { salvarAparencia } });
       c.formPasso1.update((f) => ({ ...f, aparencia: { ...f.aparencia!, olhos: 'xadrez' } }));
 
       c.avancar();
@@ -1750,7 +1796,7 @@ describe('Passo Equipamentos (kit inicial)', () => {
     const { c, api } = comKit();
     c.irPara(6);
 
-    expect(c.principal().desabilitada).toBe('Falta escolher: grupo 1 de Guerreiro.');
+    expect(c.principal().desabilitada).toBe('Falta escolher: a arma.');
     c.concluir();
     expect(api['completar']).not.toHaveBeenCalled();
   });
@@ -2509,7 +2555,7 @@ describe('Criação: exigência recusada se conserta no passo das Aptidões', ()
 describe('editar personagem já criado (FE-211)', () => {
   beforeEach(() => sessionStorage.clear());
 
-  const editar = (o: Opcoes = {}) => montar({ id: '7', ...o, ficha: { status: 'ATIVA', ...o.ficha } });
+  const editar = (o: Opcoes = {}) => montar({ id: '7', query: { passo: '2' }, ...o, ficha: { status: 'ATIVA', ...o.ficha } });
   const mudarNome = (t: ReturnType<typeof montar>, nome = 'Bia') =>
     t.c.formPasso1.update((f) => ({ ...f, nome }));
   const emQuem = (o: Opcoes = {}) => editar({ query: { passo: '1' }, ...o });

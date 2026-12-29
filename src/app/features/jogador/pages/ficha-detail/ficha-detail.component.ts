@@ -255,6 +255,7 @@ const ALVOS_DE_AJUSTE = ['ATRIBUTO', 'APTIDAO', 'BONUS', 'VIDA', 'ESSENCIA', 'AM
           (gloriaClick)="gloriaDe.set(ficha()!.id)"
           (vidaClick)="onTabChange('sessao')"
           (editarClick)="irParaEdicao()"
+          (retratoClick)="abrirImagens()"
           [podeReabrir]="podeReabrir()"
           (reabrirClick)="abrirReabertura()"
           (deletarClick)="abrirConfirmacaoDeletar()"
@@ -753,7 +754,7 @@ const ALVOS_DE_AJUSTE = ['ATRIBUTO', 'APTIDAO', 'BONUS', 'VIDA', 'ESSENCIA', 'AM
     }
 
     <p-dialog
-      header="Duplicar Ficha"
+      header="Duplicar ficha"
       [visible]="showDuplicarDialog()"
       (visibleChange)="showDuplicarDialog.set($event)"
       [modal]="true"
@@ -762,15 +763,20 @@ const ALVOS_DE_AJUSTE = ['ATRIBUTO', 'APTIDAO', 'BONUS', 'VIDA', 'ESSENCIA', 'AM
       [style]="{ width: '30rem', maxWidth: '95vw' }"
     >
       <div class="flex flex-column gap-3">
-        <p class="text-color-secondary m-0">
-          @if (companheiro()) {
-            Cria outro companheiro igual, do mesmo dono.
-          } @else {
-            Cria uma cópia desta ficha com atributos{{ comAptidoes() ? ', aptidões' : '' }} e vantagens. A cópia começa como rascunho.
+        @if (companheiro()) {
+          <p class="text-color-secondary m-0">Cria outro companheiro igual, do mesmo dono.</p>
+        } @else {
+          <p class="m-0">A cópia começa como rascunho e leva:</p>
+          <ul class="m-0 pl-4">
+            <li>nível, XP{{ comRenascimento() ? ', renascimentos e ascensões' : '' }}</li>
+            <li>atributos{{ comAptidoes() ? ', aptidões' : '' }}, vantagens e habilidades</li>
+            <li>itens, dinheiro, títulos e dados de prospecção</li>
+            <li>aparência e descrição</li>
+          </ul>
+          <p class="m-0 text-color-secondary">Não vão: imagens, anotações{{ companheirosFicamDeFora() ? ' e companheiros' : '' }}.</p>
+          @if (!isMestre()) {
+            <p class="m-0 text-color-secondary">Itens que só o Mestre entrega também não vão.</p>
           }
-        </p>
-        @if (companheirosFicamDeFora()) {
-          <p class="m-0">Os companheiros não vão na cópia.</p>
         }
         <div class="flex flex-column gap-2">
           <label for="novoNomeDuplicar" class="font-semibold">Nome da nova ficha</label>
@@ -975,6 +981,7 @@ export class FichaDetailComponent implements OnInit {
   });
   protected readonly comProspeccao = computed(() => this.partes.ligada('PROSPECCAO', this.ficha()?.jogoId));
   protected readonly recuperaAoSubir = computed(() => this.partes.subirRecupera(this.ficha()?.jogoId));
+  protected readonly comRenascimento = computed(() => this.partes.ligada('RENASCIMENTO', this.ficha()?.jogoId));
   protected readonly comAptidoes = computed(() => this.partes.ligada('APTIDOES', this.ficha()?.jogoId));
   protected readonly valoresPontos = computed(() => ({
     pontos: this.comAptidoes() ? '3 de atributo, 3 de aptidão e 2 de vantagem' : '3 de atributo e 2 de vantagem',
@@ -1448,6 +1455,10 @@ export class FichaDetailComponent implements OnInit {
       const parte = primeira ? this.route.snapshot.queryParamMap.get('parte') : null;
       this.parte.set(PARTES.find((p) => p.id === parte)?.id ?? 'numeros');
       const primeiraDaRota = primeira;
+      // O convite do retrato, ao terminar a criação, cai direto em Imagens
+      if (primeira && pedida === 'diario' && this.route.snapshot.queryParamMap.get('secao') === 'imagens') {
+        this.secaoDoDiario.set('imagens');
+      }
       // Quem veio de "Já renasceu antes" para dar o XP do ciclo atual
       const conceder = primeira && !!this.route.snapshot.queryParamMap.get('conceder');
       if (primeira) {
@@ -1943,6 +1954,11 @@ export class FichaDetailComponent implements OnInit {
     // A gaveta tem uma entrada no histórico: primeiro ela sai, depois o endereço muda.
     // `depois` só espera essa saída se a gaveta já tiver sido desmontada
     afterNextRender(() => this.voltarFecha.depois(() => this.abrirAba(aba)), { injector: this.injetorDaTela });
+  }
+
+  protected abrirImagens(): void {
+    this.secaoDoDiario.set('imagens');
+    this.onTabChange('diario');
   }
 
   protected trocarParte(parte: Parte): void {

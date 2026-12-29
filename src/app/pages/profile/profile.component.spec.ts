@@ -35,7 +35,7 @@ describe('ProfileComponent', () => {
   let preparar: ReturnType<typeof vi.fn>;
   let router: { navigate: ReturnType<typeof vi.fn> };
   let authService: { mudancasPorEnviar: () => number; logout: ReturnType<typeof vi.fn>; currentUser: ReturnType<typeof vi.fn>;
-    setCurrentUser: ReturnType<typeof vi.fn>; getUserInfo: ReturnType<typeof vi.fn> };
+    setCurrentUser: ReturnType<typeof vi.fn>; getUserInfo: ReturnType<typeof vi.fn>; isMestre: ReturnType<typeof vi.fn> };
   let toastService: { success: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
 
   beforeEach(() => {
@@ -45,6 +45,7 @@ describe('ProfileComponent', () => {
     preparar = vi.fn(async (arquivo: File) => ({ arquivo, miniatura: new File(['m'], 'mini.jpg') }));
     router = { navigate: vi.fn() };
     authService = {
+      isMestre: vi.fn().mockReturnValue(true),
       mudancasPorEnviar: () => 0,
       logout: vi.fn().mockReturnValue(of(null)),
       currentUser: vi.fn().mockReturnValue({ id: 1, nome: 'Carlos Demétrio', email: 'carlos@test.com', imagemUrl: 'https://g/a.png' }),
@@ -308,6 +309,21 @@ describe('ProfileComponent', () => {
     expect(texto).toContain('E-mail');
     expect(texto).toContain('Tipo de conta');
     expect(texto).toContain('Situação');
+  });
+
+  it('o jogador não vê "Situação" nem "Última atualização"; o perfil termina em "Membro desde"', () => {
+    authService['isMestre'].mockReturnValue(false);
+    http.get.mockReturnValue(of({ ...mockUsuario, dataUltimaAtualizacao: '2024-02-01T10:00:00' }));
+    const texto = (montar().nativeElement as HTMLElement).textContent;
+
+    expect(texto).toContain('Membro desde');
+    expect(texto).not.toContain('Situação');
+    expect(texto).not.toContain('Última atualização');
+  });
+
+  it('o Mestre continua vendo "Última atualização"', () => {
+    http.get.mockReturnValue(of({ ...mockUsuario, dataUltimaAtualizacao: '2024-02-01T10:00:00' }));
+    expect((montar().nativeElement as HTMLElement).textContent).toContain('Última atualização');
   });
 
   it('deixa o e-mail longo quebrar em vez de estourar a tela', () => {

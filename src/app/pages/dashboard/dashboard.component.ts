@@ -44,8 +44,8 @@ import { GuiaService } from '@shared/ajuda/guia.service';
             <p-button label="Criar jogo" icon="pi pi-plus" [fluid]="true" class="w-full" [style]="alvo" (onClick)="ir('/mestre/jogos/novo')" />
           } @else {
             <i class="pi pi-search text-6xl text-primary" aria-hidden="true"></i>
-            <h1 class="text-2xl font-bold text-center m-0 text-color">Encontre um jogo e peça para entrar</h1>
-            <p class="text-center text-color-secondary m-0">O Mestre aprova o seu pedido e você já pode criar a ficha.</p>
+            <h1 class="text-2xl font-bold text-center m-0 text-color">Entre em um jogo</h1>
+            <p class="text-center text-color-secondary m-0">Alguns jogos pedem a aprovação do Mestre. Depois de entrar, você já cria a ficha.</p>
             <p-button label="Encontrar jogo" icon="pi pi-search" [fluid]="true" class="w-full" [style]="alvo" (onClick)="ir('/jogador/jogos')" />
           }
         }

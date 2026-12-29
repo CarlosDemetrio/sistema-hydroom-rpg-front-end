@@ -210,6 +210,14 @@ describe('JogosDisponiveisComponent', () => {
     expect(tela.router.navigate).toHaveBeenCalledWith(['/jogador/fichas']);
   });
 
+  it('os títulos das listas não vão em maiúsculas', async () => {
+    await montar();
+
+    for (const nome of ['Meus jogos', 'Jogos abertos']) {
+      expect(screen.getByRole('heading', { name: nome }).classList).not.toContain('uppercase');
+    }
+  });
+
   it('marca o jogo em que se está jogando', async () => {
     await montar({ meus: [meuJogo], status: 'APROVADO', jogoAtual: 1 });
 

@@ -525,6 +525,8 @@ const TOQUE_DUPLO_MS = 400;
                   <app-step-atributos
                     [atributos]="atributos.itens()"
                     [itensDoKit]="status() === 'RASCUNHO'"
+                    [podeVerItens]="!!numeracao().equipamentos"
+                    (verItens)="irPara(numeracao().equipamentos!)"
                     [pontosDisponiveis]="atributos.total()"
                     [limitadorAtributo]="limitadorAtributo()"
                     [vitais]="vitais()"
@@ -1828,8 +1830,10 @@ export class FichaWizardComponent implements OnInit {
 
   /** O primeiro passo com algo por fazer; com tudo pronto, a Revisão */
   private ondeParou(resumo: FichaResumo | null): number {
-    // Só o rascunho de jogador é retomado: ficha concluída e NPC seguem abrindo nos atributos
-    if (this.status() !== 'RASCUNHO' || this.ehNpc()) return 2;
+    // Só o rascunho é retomado. Ficha concluída abre em "Quem é" para o jogador;
+    // a do Mestre e o NPC, nos atributos
+    if (this.ehNpc()) return 2;
+    if (this.status() !== 'RASCUNHO') return this.ehMestre() ? 2 : 1;
     if (!resumo || this.pendenciasAparencia().length) return 1;
     const sobra: Partial<Record<ChavePasso, number>> = this.semLimite()
       ? {}
@@ -2242,8 +2246,8 @@ export class FichaWizardComponent implements OnInit {
   }
 
   /** Os passos saem do histórico: o "voltar" da ficha não reabre o assistente */
-  private abrirNoLugarDaCriacao(rota: (string | number)[]): void {
-    const abrir = () => void this.router.navigate(rota, { replaceUrl: true });
+  private abrirNoLugarDaCriacao(rota: (string | number)[], queryParams?: Record<string, string>): void {
+    const abrir = () => void this.router.navigate(rota, { replaceUrl: true, ...(queryParams && { queryParams }) });
     const estado = this.location.getState() as { passoCriacao?: number } | null;
     const recuo = (estado?.passoCriacao ?? 1) - 1;
     if (!recuo) {
@@ -2882,7 +2886,8 @@ export class FichaWizardComponent implements OnInit {
           const area = this.ehMestre() || this.ehNpc() ? '/mestre/fichas' : '/jogador/fichas';
           this.liberado = true;
           apagarRascunho(this.estaTela());
-          this.abrirNoLugarDaCriacao([area, id]);
+          if (this.status() === 'RASCUNHO' && !this.ehNpc()) this.convidarParaRetrato(nome, [area, id]);
+          else this.abrirNoLugarDaCriacao([area, id]);
         },
         error: (erro: ErroHttp) => {
           this.criando.set(false);
@@ -2905,6 +2910,22 @@ export class FichaWizardComponent implements OnInit {
           });
         },
       });
+  }
+
+  private convidarParaRetrato(nome: string, rota: (string | number)[]): void {
+    // A janela devolve a entrada dela no histórico antes de a ficha abrir
+    const abrir = (queryParams?: Record<string, string>) =>
+      this.voltarFecha.depois(() => this.abrirNoLugarDaCriacao(rota, queryParams));
+    this.injector.get(ConfirmationService).confirm({
+      key: 'finalizar',
+      header: `${nome} está pronto`,
+      message: 'Quer pôr um retrato agora? Dá para fazer isso depois, em Diário, Imagens.',
+      acceptLabel: 'Pôr retrato',
+      rejectLabel: 'Agora não',
+      rejectButtonProps: { severity: 'secondary', outlined: true },
+      accept: () => abrir({ aba: 'diario', secao: 'imagens' }),
+      reject: () => abrir(),
+    });
   }
 
   private saida(f: { racaId: number | null; classeId: number | null }) {

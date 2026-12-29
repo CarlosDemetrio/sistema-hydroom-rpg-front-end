@@ -18,11 +18,9 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
-import { MenuItem } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
 import { InputTextModule } from 'primeng/inputtext';
-import { MenuModule } from 'primeng/menu';
 import { SkeletonModule } from 'primeng/skeleton';
 import { TagModule } from 'primeng/tag';
 import { Subscription } from 'rxjs';
@@ -39,7 +37,6 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { EmptyStateComponent } from '@shared/components/empty-state.component';
 import { EmblemaComponent } from '@shared/components/tema/emblema.component';
 import { FaixaComponent } from '@shared/components/tema/faixa.component';
-import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 
 /** Com mais fichas que isto, aparece a busca. */
 const MINIMO_PARA_BUSCA = 6;
@@ -48,7 +45,7 @@ const MINIMO_PARA_BUSCA = 6;
   selector: 'app-fichas-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [VOLTAR_FECHA, BaixarFichaVaziaComponent, BarraAcoesComponent, ButtonModule, CardModule, EmblemaComponent, EmptyStateComponent, FaixaComponent, InputTextModule, MenuModule, NgTemplateOutlet, SkeletonModule, TagModule],
+  imports: [BaixarFichaVaziaComponent, BarraAcoesComponent, ButtonModule, CardModule, EmblemaComponent, EmptyStateComponent, FaixaComponent, InputTextModule, NgTemplateOutlet, SkeletonModule, TagModule],
   // Só PrimeFlex: a aparência é a do PrimeNG
   template: `
     <div class="p-3 md:p-5" style="max-width: 1280px">
@@ -148,13 +145,13 @@ const MINIMO_PARA_BUSCA = 6;
 
                   @if (!ficha.isNpc && canEdit(ficha)) {
                     <p-button
-                      icon="pi pi-ellipsis-v"
-                      label="Ações"
+                      icon="pi pi-pencil"
+                      label="Editar"
                       class="flex-shrink-0"
                       severity="secondary"
-                      [ariaLabel]="'Ações de ' + ficha.nome"
+                      [ariaLabel]="'Editar ' + ficha.nome"
                       [text]="true"
-                      (onClick)="abrirMenu(menu, $event, ficha)"
+                      (onClick)="editarFicha(ficha.id)"
                     />
                   }
                 </div>
@@ -222,8 +219,6 @@ const MINIMO_PARA_BUSCA = 6;
         <span class="block text-sm text-color-secondary mt-2">{{ xp(ficha) }}</span>
       }
     </ng-template>
-
-    <p-menu #menu [model]="opcoes()" [popup]="true" appendTo="body" />
   `,
   styles: ['.novos-no-mural { min-height: 48px; background: var(--p-highlight-background); font-family: inherit; }'],
 })
@@ -246,7 +241,6 @@ export class FichasListComponent {
   searchTerm = signal('');
   protected carregando = signal(false);
   protected erro = signal(false);
-  protected opcoes = signal<MenuItem[]>([]);
   private carga?: Subscription;
   private readonly fichasApi = inject(FichasApiService);
   private cargaDosCompanheiros?: Subscription;
@@ -376,17 +370,6 @@ export class FichasListComponent {
 
   protected buscar(evento: Event): void {
     this.searchTerm.set((evento.target as HTMLInputElement).value);
-  }
-
-  protected abrirMenu(
-    menu: { toggle(evento: Event): void },
-    evento: Event,
-    ficha: Ficha,
-  ): void {
-    this.opcoes.set([
-      { label: 'Editar', icon: 'pi pi-pencil', command: () => this.editarFicha(ficha.id) },
-    ]);
-    menu.toggle(evento);
   }
 
   protected verJogos(): void {

@@ -102,16 +102,18 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
           </div>
         </div>
 
-        <div class="flex flex-column gap-2">
-          <span class="text-sm font-semibold text-color-secondary">Situação</span>
-          <div>
-            <p-tag
-              [value]="usuario()?.ativo ? 'Ativo' : 'Inativo'"
-              [severity]="usuario()?.ativo ? 'success' : 'secondary'"
-              [icon]="usuario()?.ativo ? 'pi pi-check' : 'pi pi-times'"
-            ></p-tag>
+        @if (authService.isMestre()) {
+          <div class="flex flex-column gap-2">
+            <span class="text-sm font-semibold text-color-secondary">Situação</span>
+            <div>
+              <p-tag
+                [value]="usuario()?.ativo ? 'Ativo' : 'Inativo'"
+                [severity]="usuario()?.ativo ? 'success' : 'secondary'"
+                [icon]="usuario()?.ativo ? 'pi pi-check' : 'pi pi-times'"
+              ></p-tag>
+            </div>
           </div>
-        </div>
+        }
 
         <p-divider></p-divider>
 
@@ -120,7 +122,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
           <div class="text-color">{{ formatDate(usuario()?.dataCriacao) }}</div>
         </div>
 
-        @if (usuario()?.dataUltimaAtualizacao) {
+        @if (authService.isMestre() && usuario()?.dataUltimaAtualizacao) {
           <div class="flex flex-column gap-2">
             <span class="text-sm font-semibold text-color-secondary">Última atualização</span>
             <div class="text-color">{{ formatDate(usuario()?.dataUltimaAtualizacao) }}</div>
@@ -151,7 +153,7 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 })
 export class ProfileComponent implements OnInit {
   private readonly confirmacao = inject(ConfirmationService);
-  private authService = inject(AuthService);
+  protected readonly authService = inject(AuthService);
   private http = inject(HttpClient);
   private router = inject(Router);
   private toastService = inject(ToastService);

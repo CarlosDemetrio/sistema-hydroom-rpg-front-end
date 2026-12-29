@@ -665,4 +665,29 @@ describe('StepIdentificacaoComponent: classe da raça e insólita (FE-203)', () 
 
     expect(t.ultimo().classeId).toBe(2);
   });
+
+  describe('raça que o jogador não leva adiante sozinho (FE-244)', () => {
+    const comInsolita = [...classes, { ...classe(5, 'Profeta'), insolita: true }];
+    const karz = raca(4, 'Karzarcryer', [5]);
+    const semNada = raca(5, 'Anakarys', [99]);
+    const lista = [karz, raca(1, 'Humano'), semNada, raca(3, 'Anão', [1])];
+    const opcoes = (t: Awaited<ReturnType<typeof montar>>) =>
+      (t.fixture.componentInstance as any).racasNaLista() as { nome: string; resumo: string; leitura: string }[];
+
+    it('vai para o fim da lista, na ordem, com "Só com o Mestre"', async () => {
+      const t = await montar({ racas: lista, classesFiltradas: comInsolita });
+
+      expect(opcoes(t).map((r) => r.nome)).toEqual(['Humano', 'Anão', 'Karzarcryer', 'Anakarys']);
+      expect(opcoes(t)[2].resumo).toBe('Só com o Mestre · Sem bônus de atributo');
+      expect(opcoes(t)[2].leitura).toBe('Karzarcryer. Só com o Mestre, Sem bônus de atributo');
+      expect(opcoes(t)[0].resumo).toBe('Sem bônus de atributo');
+    });
+
+    it('para o Mestre nada muda', async () => {
+      const t = await montar({ racas: lista, classesFiltradas: comInsolita, isMestre: true });
+
+      expect(opcoes(t).map((r) => r.nome)).toEqual(['Karzarcryer', 'Humano', 'Anakarys', 'Anão']);
+      expect(opcoes(t)[0].resumo).toBe('Sem bônus de atributo');
+    });
+  });
 });

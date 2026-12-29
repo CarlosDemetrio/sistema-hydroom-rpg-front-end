@@ -248,7 +248,7 @@ describe('StepRevisaoComponent: equipamentos', () => {
     const emitido = vi.fn();
     r.fixture.componentInstance.escolher.subscribe(emitido);
 
-    expect(screen.getByText('Falta escolher: grupo 1 de Guerreiro.')).toBeTruthy();
+    expect(screen.getByText('Falta escolher: a arma.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Voltar e escolher' }));
     expect(emitido).toHaveBeenCalledOnce();
   });
@@ -256,7 +256,7 @@ describe('StepRevisaoComponent: equipamentos', () => {
   it('na edição, não cobra a escolha que só existe na criação', async () => {
     await criarFixture({ kit: kitDeGuerreiro(), naEdicao: true });
 
-    expect(screen.queryByText('Falta escolher: grupo 1 de Guerreiro.')).toBeNull();
+    expect(screen.queryByText('Falta escolher: a arma.')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Voltar e escolher' })).toBeNull();
   });
 
@@ -311,5 +311,45 @@ describe('StepRevisaoComponent: peso antes de concluir (FE-161)', () => {
     });
 
     expect(t.texto()).toContain('Peso 27,4 de 16 kg. Agilidade −5.');
+  });
+
+  describe('o que falta e o que pode esperar (FE-244)', () => {
+    const titulos = () => [...document.querySelectorAll('h3')].map((h) => h.textContent!.trim());
+
+    it('falta vem antes, com aviso; sobra fica para depois, neutra', async () => {
+      const t = await criarFixture({
+        pendencias: 'Falta em Quem é: altura.',
+        kit: kitDeGuerreiro(),
+        pontosAtributoNaoUsados: 2,
+      });
+
+      expect(titulos()).toEqual(['Falta para finalizar', 'Pode deixar para depois']);
+      const avisos = [...t.fixture.nativeElement.querySelectorAll('p-message')] as HTMLElement[];
+      const severidade = (texto: string) => {
+        const aviso = avisos.find((a) => a.textContent!.includes(texto))!;
+        return [aviso, ...aviso.querySelectorAll('*')].some((e) => e.classList.contains('p-message-warn'))
+          ? 'warn'
+          : 'secondary';
+      };
+      expect(severidade('Falta em Quem é')).toBe('warn');
+      expect(severidade('Falta escolher')).toBe('warn');
+      expect(severidade('Sobram 2 pontos')).toBe('secondary');
+    });
+
+    it('sem falta, o primeiro título não aparece; sem nada, nenhum', async () => {
+      await criarFixture({ pontosAtributoNaoUsados: 2 });
+      expect(titulos()).toEqual(['Pode deixar para depois']);
+
+      TestBed.resetTestingModule();
+      document.body.innerHTML = '';
+      await criarFixture();
+      expect(titulos()).toEqual([]);
+    });
+
+    it('editando, o título é "Falta para salvar"', async () => {
+      await criarFixture({ naEdicao: true, excessos: [{ nome: 'Atributos', passo: 2, texto: 'Retire 1 ponto.' }] });
+
+      expect(titulos()).toEqual(['Falta para salvar']);
+    });
   });
 });

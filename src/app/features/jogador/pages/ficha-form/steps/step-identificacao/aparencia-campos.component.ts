@@ -161,7 +161,7 @@ const FALTA: Partial<Record<CampoAparencia, string>> = {
       @if (podePreencher()) {
         <p-button
           class="ml-auto"
-          label="Preencher pela raça"
+          [label]="sorteou() ? 'Sortear de novo' : 'Sortear pela raça'"
           severity="secondary"
           [outlined]="true"
           [style]="{ 'min-height': '44px' }"
@@ -240,6 +240,9 @@ const FALTA: Partial<Record<CampoAparencia, string>> = {
         <div class="col-6">
           <ng-container *ngTemplateOutlet="campoCor; context: { cor: cor }" />
         </div>
+      }
+      @if (!isMestre() && (temLista('olhos') || temLista('cabelo'))) {
+        <small class="col-12 pt-0 text-color-secondary">Só aparecem as cores da raça. Quer outra? Peça ao Mestre.</small>
       }
     </div>
 
@@ -366,25 +369,48 @@ export class AparenciaCamposComponent {
 
   protected readonly marca = computed(() => (this.isNpc() ? '' : ' *'));
 
-  /** Há obrigatório vazio que a raça sabe preencher */
-  protected readonly podePreencher = computed(
-    () => !!this.camposPreenchiveis(sugerirAparencia(this.raca(), this.valor(), () => 0)).length,
-  );
+  /** O que o último sorteio pôs. Valor diferente do guardado foi mudado pela pessoa. */
+  private readonly sorteado = linkedSignal<number | undefined, Partial<Aparencia>>({
+    source: () => this.raca()?.id,
+    computation: () => ({}),
+  });
+  protected readonly sorteou = computed(() => !!Object.keys(this.sorteado()).length);
+
+  /** Há obrigatório vazio, ou posto por sorteio, que a raça sabe preencher */
+  protected readonly podePreencher = computed(() => {
+    const base = this.semOSorteio();
+    return !!this.camposPreenchiveis(sugerirAparencia(this.raca(), base, () => 0), base).length;
+  });
   /** Anúncio do que o botão fez; some quando a raça troca */
   protected readonly preenchido = linkedSignal({ source: () => this.raca()?.id, computation: () => '' });
 
-  private camposPreenchiveis(novo: Aparencia) {
-    return CAMPOS_OBRIGATORIOS.filter((c) => novo[c] !== this.valor()[c]);
+  private camposPreenchiveis(novo: Aparencia, base: Aparencia) {
+    return CAMPOS_OBRIGATORIOS.filter((c) => novo[c] !== base[c]);
+  }
+
+  /** O valor da tela sem o que o sorteio pôs e ninguém mudou */
+  private semOSorteio(): Aparencia {
+    const base = { ...this.atual() };
+    const sorteado = this.sorteado();
+    for (const campo of CAMPOS_OBRIGATORIOS) {
+      if (campo in sorteado && base[campo] === sorteado[campo]) {
+        Object.assign(base, { [campo]: null });
+      }
+    }
+    return base;
   }
 
   protected preencher(): void {
-    const novo = sugerirAparencia(this.raca(), this.atual());
-    const campos = this.camposPreenchiveis(novo).map((c) => ROTULOS_APARENCIA[c]);
+    const base = this.semOSorteio();
+    const novo = sugerirAparencia(this.raca(), base);
+    const postos = this.camposPreenchiveis(novo, base);
+    const campos = postos.map((c) => ROTULOS_APARENCIA[c]);
     if (!campos.length) return;
     const texto =
       campos.length > 1 ? `${campos.slice(0, -1).join(', ')} e ${campos.at(-1)}` : campos[0];
     // Antes de emitir: depois, o valor já vem preenchido e não há o que comparar
-    this.preenchido.set(`Preenchido: ${texto}.`);
+    this.preenchido.set(`Sorteado: ${texto}. Você pode mudar.`);
+    this.sorteado.set(Object.fromEntries(postos.map((c) => [c, novo[c]])));
     this.emitir(novo);
   }
 

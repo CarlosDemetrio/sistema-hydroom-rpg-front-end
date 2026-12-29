@@ -1,13 +1,31 @@
 import { render, screen, fireEvent } from '@testing-library/angular';
+import { signal } from '@angular/core';
 import { vi } from 'vitest';
 import { MessageService } from 'primeng/api';
 
 import { ThemeService } from '@services/theme.service';
 import { temaPorId } from '../../../theme/temas';
+import { PreferenciasDaContaService } from '@core/services/preferencias-da-conta.service';
 import { AparenciaComponent } from './aparencia.component';
 
 describe('Aparência', () => {
   beforeEach(() => localStorage.clear());
+
+  // Primeiro: os de baixo trocam o tema do PrimeNG, que é global e aqui não tem provedor
+  it('(FE-245) com o aparelho diferente da conta, oferece usar a da conta', async () => {
+    const diferencas = signal({ aparencia: 'claro' });
+    const usarDaConta = vi.fn(() => diferencas.set({} as never));
+    const { fixture } = await render(AparenciaComponent, {
+      providers: [MessageService, { provide: PreferenciasDaContaService, useValue: { diferencas, usarDaConta } }],
+    });
+    expect(screen.getByText('Este aparelho está diferente da sua conta.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Usar a da conta' }));
+    fixture.detectChanges();
+
+    expect(usarDaConta).toHaveBeenCalledWith(['tema', 'aparencia']);
+    expect(screen.queryByText('Este aparelho está diferente da sua conta.')).toBeNull();
+  });
 
   it('mostra as três aparências e os três temas pelo nome, e escolher troca na hora', async () => {
     const { fixture } = await render(AparenciaComponent, { providers: [MessageService] });

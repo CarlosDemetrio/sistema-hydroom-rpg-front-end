@@ -179,6 +179,31 @@ describe('StepAtributosComponent', () => {
     expect(t.texto()).toContain('Excesso de peso −2 (dos itens iniciais)');
   });
 
+  it('excesso de peso do kit avisa em cima e leva aos itens (FE-244)', async () => {
+    const c = calculo();
+    c.atributos[0].origens = [
+      { origem: 'CONDICAO', nome: 'Excesso de peso', valor: -2, insolitus: false, formula: null, atributos: null },
+    ];
+    const frase = 'Os itens iniciais pesam mais do que o personagem carrega. Veja o que veio neles.';
+    const t = await montar({ atributos: [atributo(1)], calculo: c, formulas });
+    expect(t.texto()).not.toContain(frase);
+
+    setInput(t.fixture.componentInstance, 'itensDoKit', true);
+    t.fixture.detectChanges();
+    await t.fixture.whenStable();
+    const ver = vi.fn();
+    t.fixture.componentInstance.verItens.subscribe(ver);
+
+    expect(t.texto()).toContain(frase);
+    fireEvent.click(botao('Ver itens iniciais'));
+    expect(ver).toHaveBeenCalledTimes(1);
+
+    setInput(t.fixture.componentInstance, 'calculo', calculo());
+    t.fixture.detectChanges();
+    await t.fixture.whenStable();
+    expect(t.texto()).not.toContain(frase);
+  });
+
   it('mostra quanto cada bônus mudou desde que entrou no passo', async () => {
     const t = await montar({ atributos: [atributo(1, { atributoAbreviacao: 'VIG' })], calculo: calculo(8), formulas });
 
