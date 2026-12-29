@@ -1,6 +1,8 @@
 import { computed, effect, inject, Injectable, InjectionToken, signal } from '@angular/core';
 import { usePreset } from '@primeng/themes';
+import { Subject } from 'rxjs';
 
+import type { PreferenciasDaConta } from '@core/services/preferencias-da-conta.service';
 import { desenhos } from '@shared/components/tema/desenhos';
 import { TEMA_PADRAO, TemaCarregado, temaPorId, TemaId } from '../theme/temas';
 
@@ -76,6 +78,9 @@ export class ThemeService {
 
   private pedido = 0;
 
+  /** O que a pessoa escolheu aqui; aplicar o que veio da conta não passa por aqui */
+  readonly escolhida = new Subject<PreferenciasDaConta>();
+
   constructor() {
     window.matchMedia?.('(prefers-color-scheme: dark)')
       .addEventListener?.('change', (e) => this.doAparelho.set(e.matches));
@@ -90,7 +95,7 @@ export class ThemeService {
   }
 
   /** `false` só quando o tema não baixou. */
-  async escolherTema(id: TemaId): Promise<boolean> {
+  async escolherTema(id: TemaId, daConta = false): Promise<boolean> {
     const pedido = ++this.pedido;
     try {
       const tema = await temaPorId(id).carregar();
@@ -100,16 +105,18 @@ export class ThemeService {
       desenhos.set(tema.desenhos);
       this.temaId.set(id);
       localStorage.setItem(CHAVE_TEMA, id);
+      if (!daConta) this.escolhida.next({ tema: id });
       return true;
     } catch {
       return pedido !== this.pedido;
     }
   }
 
-  escolherAparencia(aparencia: Aparencia): void {
+  escolherAparencia(aparencia: Aparencia, daConta = false): void {
     this.doAparelho.set(aparelhoEscuro());
     this.aparencia.set(aparencia);
     localStorage.setItem(CHAVE_APARENCIA, GUARDADO[aparencia]);
+    if (!daConta) this.escolhida.next({ aparencia });
   }
 
   toggleTheme(): void {

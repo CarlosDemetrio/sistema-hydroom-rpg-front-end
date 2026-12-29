@@ -3,7 +3,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, screen } from '@testing-library/angular';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ConfirmationService } from 'primeng/api';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { RolagensService } from '@core/services/rolagens.service';
 import { CurrentGameService } from '@core/services/current-game.service';
@@ -15,6 +16,7 @@ import { DadosComponent } from './dados.component';
 vi.mock('@shared/components/dado/desenho-dados', () => ({ TEM_3D: false }));
 
 describe('DadosComponent', () => {
+  beforeEach(() => localStorage.clear());
   afterEach(() => vi.restoreAllMocks());
 
   const usuario = signal<{ id: number } | null>({ id: 1 });
@@ -302,6 +304,52 @@ describe('DadosComponent', () => {
       usuario.set({ id: 2 });
       await t.esperar();
       expect(botao()).toBeNull();
+    });
+  });
+
+  describe('(FE-245) mãos guardadas', () => {
+    it('guarda com nome, limpa, e tocar no nome põe a mão sem rolar', async () => {
+      const t = await abrir();
+      await t.tocar('Juntar um d6');
+      await t.tocar('Juntar um d6');
+      await t.tocar('Guardar esta mão');
+      const nome = screen.getByLabelText('Nome') as HTMLInputElement;
+      expect(nome.value).toBe('2d6');
+      fireEvent.input(nome, { target: { value: 'Espada' } });
+      await t.esperar();
+      await t.tocar('Guardar');
+
+      expect(screen.getByText('Mãos guardadas')).toBeTruthy();
+      expect(screen.getByText('Ficam neste aparelho.')).toBeTruthy();
+      await t.tocar('Limpar');
+      await t.tocar(/^Espada/);
+
+      expect(t.servico.mao().grupos).toEqual([{ faces: 6, quantos: 2 }]);
+      expect(t.servico.ultima()).toBeNull();
+      expect(t.servico.ultimas()).toEqual([]);
+    });
+
+    it('excluir pergunta antes e tira da lista', async () => {
+      const t = await abrir();
+      t.servico.guardarComNome('Bola de fogo', { grupos: [{ faces: 6, quantos: 8 }], soma: 0, vale: 'todos' });
+      await t.esperar();
+      const confirmar = vi.spyOn(t.fixture.debugElement.injector.get(ConfirmationService), 'confirm')
+        .mockImplementation(function (this: ConfirmationService, c) { c.accept?.(); return this; });
+      await t.tocar('Excluir Bola de fogo');
+
+      expect(confirmar).toHaveBeenCalled();
+      expect(screen.queryByText('Mãos guardadas')).toBeNull();
+    });
+
+    it('na 13ª diz que precisa excluir uma antes', async () => {
+      const t = await abrir();
+      for (let i = 1; i <= 12; i++) t.servico.guardarComNome(`Mão ${i}`, { grupos: [{ faces: 4, quantos: 1 }], soma: 0, vale: 'todos' });
+      await t.tocar('Juntar um d20');
+      await t.tocar('Guardar esta mão');
+      await t.tocar('Guardar');
+
+      expect(screen.getByText('Você já tem 12 mãos guardadas. Exclua uma antes.')).toBeTruthy();
+      expect(t.servico.comNome()).toHaveLength(12);
     });
   });
 });

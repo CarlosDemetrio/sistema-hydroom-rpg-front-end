@@ -1,6 +1,9 @@
 import { ChangeDetectionStrategy, Component, ElementRef, ViewChild, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
+import { DialogModule } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { SelectButtonModule } from 'primeng/selectbutton';
 
@@ -53,7 +56,8 @@ function casas({ dados }: Rolagem): string[] {
   selector: 'app-dados',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, ButtonModule, InputTextModule, SelectButtonModule, BarraAcoesComponent, FaixaComponent, IconeDadoComponent, MesaDeDadosComponent, CorDosDadosComponent],
+  imports: [FormsModule, ButtonModule, ConfirmDialogModule, DialogModule, InputTextModule, SelectButtonModule, BarraAcoesComponent, FaixaComponent, IconeDadoComponent, MesaDeDadosComponent, CorDosDadosComponent],
+  providers: [ConfirmationService],
   styles: `
     .tela { display: flex; flex-direction: column; gap: 14px; }
     .resultado { min-height: 100px; }
@@ -61,7 +65,9 @@ function casas({ dados }: Rolagem): string[] {
     .dadinhos p-button:last-child { grid-column: span 2; }
     .dadinho { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 44px; }
     .linha { min-height: 56px; }
-    :host ::ng-deep .atalho button { min-height: 44px; }
+    .nome-da-mao { min-height: 44px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit;
+      text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+    :host ::ng-deep .atalho button, :host ::ng-deep .guardadas .p-button { min-height: 44px; }
     @media (min-width: 992px) {
       .tela { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 14px 28px; align-items: start; }
       .montar { grid-column: 2; grid-row: 1 / span 3; }
@@ -139,6 +145,12 @@ function casas({ dados }: Rolagem): string[] {
             }
           </div>
 
+          @if (quantos()) {
+            <div class="guardadas flex">
+              <p-button label="Guardar esta mão" severity="secondary" [text]="true" (onClick)="abrirGuardar()" />
+            </div>
+          }
+
           <div class="linha flex flex-wrap align-items-center justify-content-between gap-2">
             <span>Somar ao total</span>
             <span class="flex align-items-center gap-2">
@@ -161,6 +173,27 @@ function casas({ dados }: Rolagem): string[] {
             <p-button [label]="rotulo()" [fluid]="true" [disabled]="!quantos()" (onClick)="rolarAgora()" />
             @if (!quantos()) { <p class="m-0 text-sm text-center text-color-secondary">{{ semDados }}</p> }
           }
+
+          @if (guardadas().length) {
+            <div class="guardadas">
+              <h2 class="text-2xl font-semibold m-0">Mãos guardadas</h2>
+              <p class="m-0 text-sm text-color-secondary">Ficam neste aparelho.</p>
+              <ul class="list-none p-0 m-0">
+                @for (g of guardadas(); track g.nome) {
+                  <li class="flex align-items-center gap-2 py-2 border-bottom-1 surface-border">
+                    <button type="button" class="nome-da-mao flex-1 min-w-0" (click)="mudar(g.mao)">
+                      <span class="block font-semibold">{{ g.nome }}</span>
+                      @if (g.texto !== g.nome) {
+                        <span class="block text-sm text-color-secondary">{{ g.texto }}</span>
+                      }
+                    </button>
+                    <p-button label="Excluir" severity="secondary" [text]="true" [ariaLabel]="'Excluir ' + g.nome"
+                      (onClick)="pedirExclusao(g.nome)" />
+                  </li>
+                }
+              </ul>
+            </div>
+          }
         </section>
 
         @if (ultimas().length) {
@@ -182,6 +215,21 @@ function casas({ dados }: Rolagem): string[] {
       </div>
     </div>
 
+    <p-dialog header="Guardar mão" [visible]="guardando()" (visibleChange)="guardando.set($event)" [modal]="true"
+      [draggable]="false" [resizable]="false" [style]="{ width: '28rem', maxWidth: '95vw' }" appendTo="body">
+      <form class="flex flex-column gap-2" (ngSubmit)="guardar()">
+        <label for="nome-da-mao" class="font-semibold">Nome</label>
+        <input pInputText id="nome-da-mao" name="nome" maxlength="30" autocomplete="off" class="w-full"
+          [ngModel]="nome()" (ngModelChange)="nome.set($event)" />
+        <div role="alert" class="text-sm" style="color: var(--app-perda)">{{ erroAoGuardar() }}</div>
+      </form>
+      <ng-template #footer>
+        <p-button label="Cancelar" severity="secondary" [text]="true" (onClick)="guardando.set(false)" />
+        <p-button label="Guardar" (onClick)="guardar()" />
+      </ng-template>
+    </p-dialog>
+    <p-confirmdialog key="maos" [style]="{ width: 'min(28rem, 92vw)' }" />
+
     @if (escolhendo()) {
       <app-cor-dos-dados (fechar)="escolherCor(false)" />
     }
@@ -191,6 +239,7 @@ function casas({ dados }: Rolagem): string[] {
 export class DadosComponent {
   protected readonly tela = inject(TelaCelular);
   private readonly rolagens = inject(RolagensService);
+  private readonly confirmacao = inject(ConfirmationService);
   // Decoradores: a consulta por sinal não funciona nos testes (JIT)
   @ViewChild(MesaDeDadosComponent, { static: true }) private mesa!: MesaDeDadosComponent;
   @ViewChild('palco', { static: true }) private palco!: ElementRef<HTMLElement>;
@@ -209,6 +258,11 @@ export class DadosComponent {
   protected readonly lados = signal('');
   protected readonly erro = signal('');
   private readonly animando = signal(false);
+  protected readonly guardando = signal(false);
+  protected readonly nome = signal('');
+  protected readonly erroAoGuardar = signal('');
+  protected readonly guardadas = computed(() =>
+    this.rolagens.comNome().map(({ nome, mao }) => ({ nome, mao, texto: textoDaMao(mao) })));
 
   protected readonly quantos = computed(() => quantosNa(this.mao()));
   protected readonly soma = computed(() => (this.mao().soma ? comSinal(this.mao().soma) : '0'));
@@ -327,6 +381,38 @@ export class DadosComponent {
     this.outro.set(false);
     this.lados.set('');
     this.juntar(faces);
+  }
+
+  protected abrirGuardar(): void {
+    this.nome.set(textoDaMao(this.mao()).slice(0, 30));
+    this.erroAoGuardar.set('');
+    this.guardando.set(true);
+  }
+
+  protected guardar(): void {
+    const nome = this.nome().trim();
+    if (!nome) {
+      this.erroAoGuardar.set('Dê um nome à mão.');
+      return;
+    }
+    if (!this.rolagens.guardarComNome(nome, this.mao())) {
+      this.erroAoGuardar.set('Você já tem 12 mãos guardadas. Exclua uma antes.');
+      return;
+    }
+    this.guardando.set(false);
+  }
+
+  protected pedirExclusao(nome: string): void {
+    this.confirmacao.confirm({
+      key: 'maos',
+      header: 'Excluir mão',
+      message: `Excluir a mão ${nome}?`,
+      acceptLabel: 'Excluir',
+      rejectLabel: 'Cancelar',
+      acceptButtonStyleClass: 'p-button-danger',
+      rejectButtonStyleClass: 'p-button-secondary p-button-outlined',
+      accept: () => this.rolagens.excluirGuardada(nome),
+    });
   }
 
   protected mudar(parte: Partial<Mao>): void {

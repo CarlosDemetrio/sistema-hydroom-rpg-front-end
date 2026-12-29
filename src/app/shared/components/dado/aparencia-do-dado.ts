@@ -1,6 +1,8 @@
 // Cor e material dos dados de quem está usando. Sem nada do 3D: só dados e o que fica guardado no aparelho.
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { Subject } from 'rxjs';
 
+import type { PreferenciasDaConta } from '@core/services/preferencias-da-conta.service';
 import { AuthService } from '@services/auth.service';
 
 export type ModeloId = 'osso' | 'pedra' | 'metal' | 'madeira' | 'sangue' | 'noite' | 'esmeralda' | 'minha';
@@ -88,19 +90,24 @@ export function desenhoDe({ modelo, corDado, corNumero }: Aparencia): Desenho {
 }
 
 /** Só as cores de "Minha cor" vêm do que foi guardado; as dos modelos vêm da lista */
+export function deDado(valor: unknown): Aparencia | null {
+  const g = valor as Partial<Aparencia> | null | undefined;
+  const pronto = MODELOS.find((m) => m.id === g?.modelo);
+  if (pronto) return { modelo: pronto.id, corDado: pronto.corDado, corNumero: pronto.corNumero };
+  const cor = (v: unknown): v is string => typeof v === 'string' && COR.test(v);
+  if (g?.modelo === 'minha' && cor(g.corDado) && cor(g.corNumero)) {
+    return { modelo: 'minha', corDado: g.corDado, corNumero: g.corNumero };
+  }
+  return null;
+}
+
 function ler(chave: string): Aparencia {
   try {
-    const g = JSON.parse(localStorage.getItem(chave) ?? 'null') as Partial<Aparencia> | null;
-    const pronto = MODELOS.find((m) => m.id === g?.modelo);
-    if (pronto) return { modelo: pronto.id, corDado: pronto.corDado, corNumero: pronto.corNumero };
-    const cor = (v: unknown): v is string => typeof v === 'string' && COR.test(v);
-    if (g?.modelo === 'minha' && cor(g.corDado) && cor(g.corNumero)) {
-      return { modelo: 'minha', corDado: g.corDado, corNumero: g.corNumero };
-    }
+    return deDado(JSON.parse(localStorage.getItem(chave) ?? 'null')) ?? PADRAO;
   } catch {
     // bloqueado ou estragado
+    return PADRAO;
   }
-  return PADRAO;
 }
 
 /** A escolha, guardada no aparelho por conta */
@@ -116,7 +123,10 @@ export class AparenciaDoDado {
     return sessao?.chave === chave ? sessao.aparencia : ler(chave);
   }, { equal: (a, b) => a.modelo === b.modelo && a.corDado === b.corDado && a.corNumero === b.corNumero });
 
-  escolher(aparencia: Aparencia): void {
+  /** O que a pessoa escolheu aqui; aplicar o que veio da conta não passa por aqui */
+  readonly escolhida = new Subject<PreferenciasDaConta>();
+
+  escolher(aparencia: Aparencia, daConta = false): void {
     const chave = this.chave();
     this.daSessao.set({ chave, aparencia });
     try {
@@ -124,6 +134,7 @@ export class AparenciaDoDado {
     } catch {
       // bloqueado
     }
+    if (!daConta) this.escolhida.next({ dado: aparencia });
   }
 
   voltarAoPadrao(): void {

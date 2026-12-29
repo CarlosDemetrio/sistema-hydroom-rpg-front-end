@@ -84,4 +84,18 @@ describe('aparência do dado', () => {
     for (const cor of ['#666666', '#8a6030', '#0f6b4b', '#1e4fa0']) expect(numeroLegivel(cor)).toBe('#000000');
     expect(numeroLegivel('#000000')).toBe('#ffffff');
   });
+
+  it('(FE-245) a escolha da pessoa é anunciada; a que vem da conta, não', () => {
+    const s = servico();
+    const ouvidas: unknown[] = [];
+    s.escolhida.subscribe((p) => ouvidas.push(p));
+    const noite = { modelo: 'noite' as const, corDado: '#0c1026', corNumero: '#ffffff' };
+
+    s.escolher(noite, true);
+    expect(ouvidas).toEqual([]);
+    expect(s.escolha()).toEqual(noite);
+
+    s.voltarAoPadrao();
+    expect(ouvidas).toEqual([{ dado: PADRAO }]);
+  });
 });
