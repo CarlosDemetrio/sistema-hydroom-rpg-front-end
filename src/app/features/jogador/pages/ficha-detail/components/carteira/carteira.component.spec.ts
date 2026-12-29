@@ -61,6 +61,12 @@ describe('CarteiraComponent', () => {
     expect(botao('Extrato')).toBeTruthy();
   });
 
+  it('jogo em que só o Mestre põe dinheiro: sem "+", e gastar segue', async () => {
+    await montar({ ...carteira(), podeSomar: false });
+    expect(screen.queryByRole('button', { name: 'Ganhar Ouro' })).toBeNull();
+    expect(botao('Gastar Ouro')).toBeTruthy();
+  });
+
   it('duplo toque manda uma chamada só', async () => {
     const t = await montar();
     const resposta = new Subject<Carteira>();

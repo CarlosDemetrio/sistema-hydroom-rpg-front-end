@@ -89,8 +89,10 @@ const POR_PAGINA = 10;
               @if (escreve()) {
                 <p-button icon="pi pi-minus" severity="secondary" [outlined]="true"
                   [ariaLabel]="'Gastar ' + m.nome" [style]="quadrado" (onClick)="abrir('GASTAR', m)" />
-                <p-button icon="pi pi-plus" severity="secondary" [outlined]="true"
-                  [ariaLabel]="'Ganhar ' + m.nome" [style]="quadrado" (onClick)="abrir('GANHAR', m)" />
+                @if (podeSomar()) {
+                  <p-button icon="pi pi-plus" severity="secondary" [outlined]="true"
+                    [ariaLabel]="'Ganhar ' + m.nome" [style]="quadrado" (onClick)="abrir('GANHAR', m)" />
+                }
               }
             </li>
           }
@@ -216,6 +218,7 @@ export class CarteiraComponent implements OnInit {
   protected readonly falhouLer = signal(false);
   protected readonly moedas = computed(() => this.carteira()?.moedas ?? []);
   protected readonly escreve = computed(() => this.podeEditar() && !!this.carteira()?.podeEditar);
+  protected readonly podeSomar = computed(() => this.carteira()?.podeSomar !== false);
   protected readonly comValor = computed(() => this.moedas().filter((m) => m.valorBase !== null));
   /** Só a última resposta vale */
   private leitura = 0;

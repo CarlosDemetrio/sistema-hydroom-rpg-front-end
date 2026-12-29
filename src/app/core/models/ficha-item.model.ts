@@ -132,6 +132,17 @@ export interface AdicionarFichaItemRequest {
   quantidade: number;
   notas?: string;
   forcarAdicao: boolean;
+  /** Só na compra; ausente é "ganhei" */
+  forma?: FormaDePegar;
+  compraId?: string;
+}
+
+export type FormaDePegar = 'GANHEI' | 'COMPREI';
+
+/** O que o pedido do item e o do kit levam na compra */
+export interface Compra {
+  forma: FormaDePegar;
+  compraId: string;
 }
 
 /**

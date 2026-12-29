@@ -3,6 +3,7 @@ import {
   afterNextRender,
   Component,
   computed,
+  effect,
   inject,
   Injector,
   input,
@@ -10,8 +11,9 @@ import {
   OnInit,
   output,
   signal,
+  untracked,
 } from '@angular/core';
-import { DecimalPipe } from '@angular/common';
+import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Observable, Subscription, forkJoin, of } from 'rxjs';
@@ -37,7 +39,12 @@ import { RaridadeItemConfig } from '@core/models/raridade-item-config.model';
 import {
   AdicionarFichaItemRequest,
   AdicionarFichaItemCustomizadoRequest,
+  Compra,
+  FormaDePegar,
 } from '@core/models/ficha-item.model';
+import { Carteira } from '@core/models/carteira.model';
+import { CarteiraApiService } from '@core/services/api/carteira-api.service';
+import { ComprasPendentes } from '../compras-pendentes.service';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
@@ -57,7 +64,23 @@ export interface KitEscolhido {
   nome: string;
   /** Soma das quantidades, para o aviso */
   itens: number;
+  /** Ausente é "ganhei" */
+  compra?: Compra;
 }
+
+/** O que a confirmação diz e faz sobre o dinheiro */
+export interface Cobranca {
+  /** Há "Ganhei" e "Comprei" para escolher */
+  escolhe: boolean;
+  cobra: boolean;
+  frase: string;
+  /** Por que não dá para comprar agora */
+  impedimento: string;
+  total: number;
+  moeda: string;
+}
+
+const NUMERO = new Intl.NumberFormat('pt-BR');
 
 const KG = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
 /** Penalidades que não existem com a parte desligada: o mesmo corte do servidor */
@@ -81,6 +104,7 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
   imports: [
     VOLTAR_FECHA,
     DecimalPipe,
+    NgTemplateOutlet,
     FormsModule,
     RouterLink,
     ButtonDirective,
@@ -154,6 +178,10 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
       min-height: 44px;
     }
 
+    ::ng-deep .mochila-forma p-togglebutton {
+      min-height: 44px;
+    }
+
     .motivo {
       flex: 1 0 100%;
       text-align: right;
@@ -221,6 +249,7 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
               [inputStyle]="{ width: '5rem', 'text-align': 'center' }"
             />
           </div>
+          <ng-container *ngTemplateOutlet="dinheiro; context: { $implicit: cobranca() }" />
           <div class="flex flex-column gap-2">
             <label for="notasItem" class="font-semibold">Notas (opcional)</label>
             <input
@@ -331,7 +360,7 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
             />
           }
           @if (aba() === 'KITS' && kits().length) {
-            <p class="m-0 text-sm text-color-secondary">O kit chega em peças separadas. O dinheiro não é descontado.</p>
+            <p class="m-0 text-sm text-color-secondary">O kit chega em peças separadas.@if (ganha()) { O dinheiro não é descontado. }</p>
             <ul class="list-none p-0 m-0">
               @for (kit of kitsNaTela(); track kit.id) {
                 <li class="border-bottom-1 surface-border">
@@ -382,9 +411,15 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
                       @if (kit.aviso) {
                         <p-message severity="warn" icon="pi pi-exclamation-triangle">{{ kit.aviso }}</p-message>
                       }
-                      <button pButton type="button" [disabled]="salvando() || !!kit.motivo" (click)="confirmarKit(kit)">
+                      @let conta = kit.motivo ? null : cobrancaDoKit(kit);
+                      <ng-container *ngTemplateOutlet="dinheiro; context: { $implicit: conta }" />
+                      @if (conta?.impedimento) {
+                        <span class="text-sm" role="status">{{ conta!.impedimento }}</span>
+                      }
+                      <button pButton type="button" [disabled]="salvando() || !!kit.motivo || !!conta?.impedimento"
+                        (click)="confirmarKit(kit)">
                         <i pButtonIcon [class]="salvando() ? 'pi pi-spin pi-spinner' : 'pi pi-check'" aria-hidden="true"></i>
-                        <span pButtonLabel>Adicionar kit</span>
+                        <span pButtonLabel>{{ conta?.cobra ? 'Comprar' : 'Adicionar kit' }}</span>
                       </button>
                     </div>
                   }
@@ -408,6 +443,19 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
               <span class="font-semibold">Itens disponíveis</span>
               <app-ajuda chave="mochila.raridade" />
             </div>
+            @if (temTrancado()) {
+              <p-selectbutton
+                class="mochila-forma"
+                ariaLabel="Quais itens mostrar"
+                [options]="filtrosDeQuemPega"
+                optionLabel="rotulo"
+                optionValue="valor"
+                [allowEmpty]="false"
+                [fluid]="true"
+                [ngModel]="soOsMeus()"
+                (ngModelChange)="soOsMeus.set($event)"
+              />
+            }
             @if (todosItens().length > 8) {
             <input
               pInputText
@@ -440,6 +488,14 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
                 </button>
               </div>
             }
+            @if (soTrancados(); as quantos) {
+              <div class="flex flex-column align-items-start gap-2" role="status">
+                <span>Nenhum que você possa pegar. {{ quantos }} em Todos.</span>
+                <button pButton type="button" severity="secondary" [outlined]="true" (click)="soOsMeus.set(false)">
+                  <span pButtonLabel>Ver todos</span>
+                </button>
+              </div>
+            } @else {
             <p-listbox
               ariaLabel="Itens do jogo"
               styleClass="mochila-catalogo w-full"
@@ -482,6 +538,7 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
                 </span>
               </ng-template>
             </p-listbox>
+            }
           }
           }
         }
@@ -496,9 +553,13 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
             <span pButtonLabel>{{ itemSelecionado() || proprio() ? 'Cancelar' : 'Fechar' }}</span>
           </button>
           @if (itemSelecionado()) {
-            <button pButton type="button" [disabled]="salvando()" (click)="confirmarAdicao()">
+            @if (cobranca()?.impedimento; as motivo) {
+              <span id="motivoCompra" class="motivo text-sm" role="status">{{ motivo }}</span>
+            }
+            <button pButton type="button" [disabled]="salvando() || !!cobranca()?.impedimento"
+              [attr.aria-describedby]="cobranca()?.impedimento ? 'motivoCompra' : null" (click)="confirmarAdicao()">
               <i pButtonIcon [class]="salvando() ? 'pi pi-spin pi-spinner' : 'pi pi-check'" aria-hidden="true"></i>
-              <span pButtonLabel>Adicionar à mochila</span>
+              <span pButtonLabel>{{ cobranca()?.cobra ? 'Comprar' : 'Adicionar à mochila' }}</span>
             </button>
           } @else if (proprio() && raridades().length > 0) {
             <button
@@ -515,6 +576,38 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
         </div>
       </ng-template>
     </p-dialog>
+
+    <ng-template #dinheiro let-conta>
+      @if (conta) {
+        <div class="flex flex-column gap-2">
+          @if (conta.escolhe) {
+            <div class="flex align-items-center gap-1">
+              <p-selectbutton
+                class="mochila-forma flex-1"
+                ariaLabel="Como o item chega"
+                [options]="formas()"
+                optionLabel="rotulo"
+                optionValue="valor"
+                [allowEmpty]="false"
+                [fluid]="true"
+                [ngModel]="forma()"
+                (ngModelChange)="forma.set($event)"
+              />
+              <app-ajuda chave="ficha.item.comprei" />
+            </div>
+          }
+          @if (conta.frase) {
+            <p class="m-0" aria-live="polite">{{ conta.frase }}</p>
+          }
+          @if (conta.impedimento && carteira() === 'erro') {
+            <button pButton type="button" class="align-self-start" severity="secondary" [outlined]="true"
+              (click)="lerCarteira()">
+              <span pButtonLabel>Tentar de novo</span>
+            </button>
+          }
+        </div>
+      }
+    </ng-template>
   `,
 })
 export class FichaItemAdicionarDialogComponent implements OnInit {
@@ -528,6 +621,8 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
   }
 
   visivel = model.required<boolean>();
+  /** De quem é a mochila: sem ela não há compra */
+  fichaId = input(0);
   jogoId = input.required<number>();
   isMestre = input.required<boolean>();
   salvando = input(false);
@@ -542,6 +637,7 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
   outraTela = output<void>();
 
   private configApi = inject(ConfigApiService);
+  private readonly compras = inject(ComprasPendentes);
 
   protected readonly abas = [
     { rotulo: 'Itens', valor: 'ITENS' },
@@ -616,14 +712,88 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
 
   protected abrirKit(id: number): void {
     this.deixarEnvioParaTras();
+    this.forma.set('GANHEI');
     this.kitAberto.update((aberto) => (aberto === id ? null : id));
   }
 
   protected confirmarKit(kit: KitConfig): void {
+    const conta = this.cobrancaDoKit(kit);
+    if (conta?.impedimento) return;
     this.adicionarKit.emit({
       kitId: kit.id,
       nome: kit.nome,
       itens: kit.pecas.reduce((soma, p) => soma + p.quantidade, 0),
+      ...(conta?.cobra
+        ? { compra: this.compra(`kit:${kit.id}`, `Compra feita: ${kit.nome} por ${NUMERO.format(conta.total)} de ${conta.moeda}.`) }
+        : {}),
+    });
+  }
+
+  private compra(oQue: string, aviso: string): Compra {
+    return { forma: 'COMPREI', compraId: this.compras.id(`${this.fichaId()}:${oQue}`, aviso) };
+  }
+
+  /** `null` ainda não veio */
+  protected readonly carteira = signal<Carteira | 'erro' | null>(null);
+  protected readonly forma = signal<FormaDePegar>('GANHEI');
+  /** O Mestre não tem modo: dá ou cobra */
+  private readonly modo = computed(() => (this.isMestre() ? 'LIVRE' : this.partes.modoPegarItem(this.jogoId())));
+  protected readonly formas = computed(() => [
+    { rotulo: this.isMestre() ? 'Dar' : 'Ganhei', valor: 'GANHEI' },
+    { rotulo: this.isMestre() ? 'Cobrar' : 'Comprei', valor: 'COMPREI' },
+  ]);
+  /** O item entra sem descontar nada */
+  protected readonly ganha = computed(() => this.modo() !== 'PAGANDO' && !(this.kitAberto() !== null && this.forma() === 'COMPREI'));
+
+  protected readonly cobranca = computed(() => {
+    const item = this.itemSelecionado();
+    if (!item) return null;
+    return this.cobrar(item.valor == null ? null : item.valor * this.quantidade(), item.nome);
+  });
+
+  protected cobrancaDoKit(kit: KitConfig): Cobranca | null {
+    const semPreco = kit.pecas.find((p) => p.valor == null)?.nome ?? kit.nome;
+    return this.cobrar(kit.valorTotal, semPreco);
+  }
+
+  /** Nulo: nada de dinheiro na tela, e o pedido vai como sempre foi */
+  private cobrar(total: number | null, semPreco: string): Cobranca | null {
+    const pagando = this.modo() === 'PAGANDO';
+    const carteira = this.carteira();
+    const lida = carteira && carteira !== 'erro' ? carteira : null;
+    const moeda = lida?.moedas.find((m) => m.precoCatalogo);
+    const nada = { escolhe: false, cobra: pagando, frase: '', total: 0, moeda: '' };
+    if (pagando) {
+      if (!lida) {
+        return { ...nada, impedimento: carteira === 'erro' ? 'Não foi possível carregar o dinheiro.' : 'Carregando o dinheiro…' };
+      }
+      if (!moeda) return { ...nada, impedimento: 'Este jogo não tem moeda para os preços.' };
+      if (total === null) return { ...nada, impedimento: `${semPreco} não tem preço. Peça ao Mestre.` };
+    }
+    // Servidor antigo não diz `podeSomar`, e não sabe cobrar
+    if (!moeda || total === null || lida!.podeSomar === undefined) return pagando ? { ...nada, impedimento: 'Este jogo não tem moeda para os preços.' } : null;
+
+    const cobra = pagando || this.forma() === 'COMPREI';
+    if (!cobra) return { ...nada, escolhe: true, cobra, impedimento: '' };
+    const tem = moeda.quantidade;
+    const temOutra = lida!.moedas.some((m) => m !== moeda && m.quantidade > 0);
+    const quemTem = this.isMestre() ? 'O personagem tem' : 'Você tem';
+    const sobra = !pagando && tem >= total ? ` Sobram ${NUMERO.format(tem - total)}.` : '';
+    return {
+      escolhe: !pagando,
+      cobra,
+      frase: `Custa ${NUMERO.format(total)} de ${moeda.nome}. ${quemTem} ${NUMERO.format(tem)}.${sobra}`,
+      impedimento: tem < total ? `Faltam ${NUMERO.format(total - tem)} de ${moeda.nome}.${temOutra ? ' Troque as outras moedas no Dinheiro.' : ''}` : '',
+      total,
+      moeda: moeda.nome,
+    };
+  }
+
+  protected lerCarteira(): void {
+    if (!this.fichaId()) return;
+    this.injector.get(CarteiraApiService).obter(this.fichaId()).subscribe({
+      next: (carteira) => this.carteira.set(carteira),
+      error: () => this.carteira.set('erro'),
     });
   }
 
@@ -679,13 +849,24 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
     [...new Set(this.todosItens().map((i) => i.tipoNome).filter(Boolean))].sort(),
   );
 
-  protected itensFiltrados = computed(() => {
+  /** O jogador abre no que pode pegar */
+  protected readonly soOsMeus = signal(true);
+  protected readonly filtrosDeQuemPega = [
+    { rotulo: 'Posso pegar', valor: true },
+    { rotulo: 'Todos', valor: false },
+  ];
+  protected readonly temTrancado = computed(() => this.todosItens().some((item) => !this.podeAdicionarItem(item)));
+  private readonly itensDaBusca = computed(() => {
     const nome = this.filtroNome().toLowerCase().trim();
     const tipo = this.filtroTipo();
     return this.todosItens().filter(
       (item) => (!nome || item.nome.toLowerCase().includes(nome)) && (!tipo || item.tipoNome === tipo),
     );
   });
+  protected itensFiltrados = computed(() =>
+    this.itensDaBusca().filter((item) => !this.soOsMeus() || this.podeAdicionarItem(item)));
+  /** Quantos a busca achou, quando nenhum dá para pegar */
+  protected readonly soTrancados = computed(() => (this.itensFiltrados().length ? 0 : this.itensDaBusca().length));
 
   protected faltaNoProprio = computed(() => {
     if (!this.proprioNome().trim()) return 'Dê um nome ao item';
@@ -696,10 +877,18 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
     // Do item escolhido, do item próprio e da peça do kit se volta à lista, e não para fora da janela
     const foraDaLista = () => !!this.itemSelecionado() || this.proprio() || !!this.pecaVista();
     passosNoVoltar(() => (this.visivel() && foraDaLista() ? 1 : 0), () => this.voltarALista());
+    // Envio que terminou com a janela aberta não deu certo: o dinheiro pode ter mudado
+    let enviando = false;
+    effect(() => {
+      const agora = this.salvando();
+      if (enviando && !agora) untracked(() => this.lerCarteira());
+      enviando = agora;
+    });
   }
 
   ngOnInit(): void {
     this.carregar();
+    this.lerCarteira();
     // Sem resposta (ou servidor sem kits) a janela fica como era
     this.configApi.listKits(this.jogoId(), new HttpContext().set(SKIP_ERROR_INTERCEPTOR, true)).subscribe({
       next: (kits) => this.kitsDoJogo.set(kits),
@@ -796,6 +985,7 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
   protected selecionarItem(item: ItemConfigResumo, toque: Event): void {
     this.guardarRolagem(toque);
     this.itemSelecionado.set(item);
+    this.forma.set('GANHEI');
     this.quantidade.set(1);
     this.notas.set('');
     this.carregarApoioDoDetalhe();
@@ -836,12 +1026,17 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
 
   protected confirmarAdicao(): void {
     const item = this.itemSelecionado();
-    if (!item) return;
+    const conta = this.cobranca();
+    if (!item || conta?.impedimento) return;
+    const quantidade = this.quantidade();
     this.adicionarItem.emit({
       itemConfigId: item.id,
-      quantidade: this.quantidade(),
+      quantidade,
       notas: this.notas() || undefined,
       forcarAdicao: false,
+      ...(conta?.cobra
+        ? this.compra(`item:${item.id}:${quantidade}`, `Compra feita: ${item.nome} por ${NUMERO.format(conta.total)} de ${conta.moeda}.`)
+        : {}),
     });
   }
 
