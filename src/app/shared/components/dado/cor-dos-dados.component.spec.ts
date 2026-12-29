@@ -2,6 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { fireEvent, render, screen } from '@testing-library/angular';
 
+import { PreferenciasDaContaService } from '@core/services/preferencias-da-conta.service';
 import { AuthService } from '@services/auth.service';
 import { AparenciaDoDado, PADRAO } from './aparencia-do-dado';
 import { CorDosDadosComponent } from './cor-dos-dados.component';
@@ -78,5 +79,23 @@ describe('CorDosDadosComponent', () => {
     (fixture.componentInstance as unknown as { pintar(campo: string, valor: string): void }).pintar('corDado', '#00ff00');
     fixture.destroy();
     expect(servico.escolha().corDado).toBe('#00ff00');
+  });
+
+  it('(FE-245) com o dado diferente da conta, oferece usar o da conta', async () => {
+    const diferencas = signal({ dado: { modelo: 'noite', corDado: '#0c1026', corNumero: '#ffffff' } });
+    const usarDaConta = vi.fn(() => diferencas.set({} as never));
+    const { fixture } = await render(CorDosDadosComponent, {
+      providers: [
+        { provide: AuthService, useValue: { currentUser: signal({ id: 1 }) } },
+        { provide: PreferenciasDaContaService, useValue: { diferencas, usarDaConta } },
+      ],
+    });
+    expect(screen.getByText('Este aparelho está diferente da sua conta.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Usar a da conta' }));
+    fixture.detectChanges();
+
+    expect(usarDaConta).toHaveBeenCalledWith(['dado']);
+    expect(screen.queryByText('Este aparelho está diferente da sua conta.')).toBeNull();
   });
 });

@@ -103,4 +103,21 @@ describe('ThemeService: tema e aparência', () => {
     expect(cor()).toBe('#38184F');
     document.querySelector('meta[name="theme-color"]')!.remove();
   });
+
+  it('(FE-245) anuncia o que a pessoa escolheu, depois de baixar; o da conta e o que falhou, não', async () => {
+    const servico = await novo();
+    const ouvidas: unknown[] = [];
+    servico.escolhida.subscribe((p) => ouvidas.push(p));
+
+    await servico.escolherTema('runa', true);
+    servico.escolherAparencia('claro', true);
+    const espiao = vi.spyOn(temaPorId('animus'), 'carregar').mockRejectedValue(new TypeError('sem rede'));
+    await servico.escolherTema('animus');
+    expect(ouvidas).toEqual([]);
+    espiao.mockRestore();
+
+    await servico.escolherTema('animus');
+    servico.toggleTheme();
+    expect(ouvidas).toEqual([{ tema: 'animus' }, { aparencia: 'escuro' }]);
+  });
 });

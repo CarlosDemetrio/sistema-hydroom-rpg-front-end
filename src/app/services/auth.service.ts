@@ -1,3 +1,4 @@
+import type { PreferenciasDaConta } from '@core/services/preferencias-da-conta.service';
 import { apagarRascunhos } from '@core/services/rascunho-criacao';
 import { DestroyRef, Injectable, inject, signal, computed } from '@angular/core';
 import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
@@ -25,6 +26,8 @@ export interface UserInfo {
   tipoUsuario?: 'USUARIO' | 'ADMIN' | null;
   status?: 'ATIVO' | 'BANIDO' | 'PENDENTE';
   jogos?: JogoMembro[];
+  /** Ausente: servidor antigo. Nulo: nunca escolheu. Só o GET /usuarios/me traz. */
+  preferencias?: PreferenciasDaConta | null;
 }
 
 /** Tela a retomar depois do login e o id de quem estava nela, quando se sabe. */

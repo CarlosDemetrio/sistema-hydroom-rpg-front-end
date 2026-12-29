@@ -5,6 +5,7 @@ import { ColorPickerModule } from 'primeng/colorpicker';
 import { DrawerModule } from 'primeng/drawer';
 import { RadioButtonModule } from 'primeng/radiobutton';
 
+import { PreferenciasDaContaService } from '@core/services/preferencias-da-conta.service';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
 import { AparenciaDoDado, MODELOS, ModeloId, contrasteNaTela, numeroLegivel } from './aparencia-do-dado';
 
@@ -28,6 +29,12 @@ const ESPERA_DA_COR_MS = 150;
       [position]="celular ? 'bottom' : 'right'" header="Cor dos dados" ariaCloseLabel="Fechar"
       [style]="celular ? { height: '48dvh' } : { width: '24rem' }">
       <div class="flex flex-column gap-3">
+        @if (conta.diferencas().dado) {
+          <div class="flex flex-wrap align-items-center justify-content-between gap-2">
+            <span class="text-sm">Este aparelho está diferente da sua conta.</span>
+            <p-button label="Usar a da conta" severity="secondary" [outlined]="true" (onClick)="usarDaConta()" />
+          </div>
+        }
         <!-- em cima: o painel do seletor abre para baixo e precisa caber na tela -->
         @if (escolha().modelo === 'minha') {
           <div class="flex flex-wrap gap-4">
@@ -71,6 +78,7 @@ export class CorDosDadosComponent implements OnDestroy {
   @Output() fechar = new EventEmitter<void>();
 
   private readonly servico = inject(AparenciaDoDado);
+  protected readonly conta = inject(PreferenciasDaContaService);
   private espera?: ReturnType<typeof setTimeout>;
   /** A cor escolhida no seletor que ainda não foi gravada */
   private pendente?: () => void;
@@ -111,6 +119,11 @@ export class CorDosDadosComponent implements OnDestroy {
 
   protected ajustar(): void {
     this.servico.escolher({ ...this.escolha(), corNumero: numeroLegivel(this.escolha().corDado) });
+  }
+
+  protected usarDaConta(): void {
+    this.esquecerPendente();
+    this.conta.usarDaConta(['dado']);
   }
 
   protected voltar(): void {
