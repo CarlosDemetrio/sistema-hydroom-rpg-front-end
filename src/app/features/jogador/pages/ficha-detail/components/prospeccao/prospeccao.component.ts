@@ -492,7 +492,7 @@ export class ProspeccaoComponent {
   }
 
   protected podeAnular(d: ProspeccaoSaldo): boolean {
-    return d.dadoProspeccaoConfigId === this.dadoDoErro()?.id;
+    return !this.soLeitura() && d.dadoProspeccaoConfigId === this.dadoDoErro()?.id;
   }
 
   private limparAvisos(): void {

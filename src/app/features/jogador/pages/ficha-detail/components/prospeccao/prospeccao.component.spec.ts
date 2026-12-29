@@ -535,6 +535,11 @@ describe('ProspeccaoComponent', () => {
       expect(t.botao('Anular erro crítico').disabled).toBe(true);
       expect(t.texto()).toContain('Sem d12 disponível: o erro crítico vale.');
 
+      setSignalInput(t.component, 'status', 'MORTA');
+      t.atualizar();
+      expect(screen.queryByRole('button', { name: 'Anular erro crítico' })).toBeNull();
+      setSignalInput(t.component, 'status', 'ATIVA');
+
       setSignalInput(t.component, 'renascimento', etapa(0));
       t.atualizar();
       expect(screen.queryByRole('button', { name: 'Anular erro crítico' })).toBeNull();
