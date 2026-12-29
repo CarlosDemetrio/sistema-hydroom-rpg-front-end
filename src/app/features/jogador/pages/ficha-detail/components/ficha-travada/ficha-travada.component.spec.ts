@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/angular';
-import { of } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { vi } from 'vitest';
 
 import { FichaTravadaComponent } from './ficha-travada.component';
@@ -91,7 +91,7 @@ describe('FichaTravadaComponent', () => {
     const t = await montar([]);
 
     expect(t.container.querySelector('app-imagem-card')).toBeNull();
-    expect(t.container.textContent!.replace(/\s+/g, '')).toBe('VilãoNPC');
+    expect(t.container.textContent!.replace(/\s+/g, ' ')).toContain('O Mestre ainda não mostrou imagens.');
   });
 
   it('a ficha relida relê as imagens', async () => {
@@ -101,5 +101,26 @@ describe('FichaTravadaComponent', () => {
     t.fixture.detectChanges();
 
     expect(t.loadImagens).toHaveBeenCalledTimes(2);
+  });
+
+  it('com imagens, não diz que faltam', async () => {
+    await montar();
+    expect(screen.queryByText('O Mestre ainda não mostrou imagens.')).toBeNull();
+  });
+
+  it('enquanto carrega e quando falha, não diz que faltam', async () => {
+    const resposta = new Subject<never>();
+    const tela = await render(FichaTravadaComponent, {
+      detectChangesOnRender: false,
+      providers: [{ provide: FichaBusinessService, useValue: { loadImagens: () => resposta } }],
+    });
+    setInput(tela.fixture.componentInstance, 'ficha', { id: 3, nome: 'Vilão' });
+    tela.fixture.detectChanges();
+    expect(screen.queryByText('O Mestre ainda não mostrou imagens.')).toBeNull();
+
+    resposta.error(new Error('sem rede'));
+    tela.fixture.detectChanges();
+    expect(screen.getByText('Não foi possível carregar as imagens.')).toBeTruthy();
+    expect(screen.queryByText('O Mestre ainda não mostrou imagens.')).toBeNull();
   });
 });

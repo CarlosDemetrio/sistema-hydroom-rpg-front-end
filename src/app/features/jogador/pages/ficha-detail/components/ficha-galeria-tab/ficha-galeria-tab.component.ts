@@ -112,7 +112,7 @@ const MOTIVO_LIMITE = `Limite de ${LIMITE} imagens. Exclua uma para enviar outra
       } @else {
         @if (avatar(); as retrato) {
           <section class="flex flex-column gap-2">
-            <h3 class="text-xl font-semibold m-0">Avatar</h3>
+            <h3 class="text-xl font-semibold m-0">Retrato</h3>
             <app-imagem-card class="avatar" [imagem]="retrato" (expandir)="abrirImagem($event)" />
           </section>
         }
@@ -242,6 +242,18 @@ const MOTIVO_LIMITE = `Limite de ${LIMITE} imagens. Exclua uma para enviar outra
               (error)="falhouAbrir.set(true)"
             />
           }
+          @if (aberta.tipoImagem === 'AVATAR') {
+            <span class="text-sm text-color-secondary">É o retrato do personagem.</span>
+          } @else if (podeAdicionarImagem()) {
+            <div class="flex flex-column align-items-start gap-2">
+              <p-button label="Usar como retrato" icon="pi pi-user" severity="secondary" [outlined]="true"
+                [style]="{ 'min-height': '44px' }" [disabled]="aberta.soDoMestre === true"
+                [loading]="trocandoRetrato()" (onClick)="usarComoRetrato()" />
+              @if (aberta.soDoMestre === true) {
+                <span class="text-sm text-color-secondary">Mostre aos jogadores antes.</span>
+              }
+            </div>
+          }
           @if (escolheQuemVe()) {
             <label class="flex align-items-center justify-content-between gap-3 cursor-pointer" style="min-height: 44px"
               for="soDoMestre">
@@ -334,6 +346,7 @@ export class FichaGaleriaTabComponent implements OnInit {
   protected salvandoTitulo = signal(false);
   protected falhouAbrir = signal(false);
   protected salvandoSoDoMestre = signal(false);
+  protected trocandoRetrato = signal(false);
 
   protected avatar = computed(() => this.imagens().find((i) => i.tipoImagem === 'AVATAR') ?? null);
   protected galeria = computed(() => this.imagens().filter((i) => i.tipoImagem === 'GALERIA'));
@@ -356,7 +369,7 @@ export class FichaGaleriaTabComponent implements OnInit {
   protected readonly motivoLimite = MOTIVO_LIMITE;
   protected readonly tipoOptions: Array<{ label: string; value: TipoImagem }> = [
     { label: 'Galeria', value: 'GALERIA' },
-    { label: 'Avatar', value: 'AVATAR' },
+    { label: 'Retrato', value: 'AVATAR' },
   ];
 
   constructor() {
@@ -498,6 +511,7 @@ export class FichaGaleriaTabComponent implements OnInit {
   protected abrirImagem(imagem: FichaImagem): void {
     this.tituloEmEdicao.set(null);
     this.salvandoTitulo.set(false);
+    this.trocandoRetrato.set(false);
     this.falhouAbrir.set(false);
     this.imagemExpandida.set(imagem);
   }
@@ -524,6 +538,30 @@ export class FichaGaleriaTabComponent implements OnInit {
         this.abrirImagem(salva);
       },
       error: () => this.salvandoTitulo.set(false),
+    });
+  }
+
+  protected usarComoRetrato(): void {
+    const aberta = this.imagemExpandida();
+    if (!aberta || this.trocandoRetrato()) return;
+    this.trocandoRetrato.set(true);
+    this.fichaBusinessService.atualizarImagem(this.fichaId(), aberta.id, { tipoImagem: 'AVATAR' }).subscribe({
+      next: (salva) => {
+        this.trocandoRetrato.set(false);
+        // Servidor antigo ignora o tipo e devolve a imagem como estava
+        if (salva.tipoImagem !== 'AVATAR') {
+          this.toastService.error('Não foi possível trocar o retrato.');
+          return;
+        }
+        this.imagens.update((lista) =>
+          lista.map((i) =>
+            i.id === salva.id ? salva : i.tipoImagem === 'AVATAR' ? { ...i, tipoImagem: 'GALERIA' as TipoImagem } : i,
+          ),
+        );
+        this.toastService.success('Retrato trocado.');
+        if (this.imagemExpandida()?.id === salva.id) this.imagemExpandida.set(salva);
+      },
+      error: () => this.trocandoRetrato.set(false),
     });
   }
 
