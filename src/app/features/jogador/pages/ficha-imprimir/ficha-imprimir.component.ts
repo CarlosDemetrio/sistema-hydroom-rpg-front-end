@@ -26,9 +26,13 @@ import { desenhos } from '@shared/components/tema/desenhos';
 import { TracoTituloComponent } from '@shared/components/tema/traco-titulo.component';
 import { MarkdownPipe } from '@shared/pipes/markdown.pipe';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { CompletaAptidoesComponent, CompletaAtributosComponent, CompletaBonusComponent, CompletaVidaComponent, letraDoEmblema } from './completa.component';
+import { ESTILO_DA_COMPLETA } from './completa.estilo';
+import { EscolhaDoModeloComponent } from './escolha-do-modelo.component';
+import { completar } from './folha-completa';
 import { ESTILO_DA_FOLHA } from './folha.estilo';
 import { Leituras, montarFolha, ParteDaFolha, partesCom } from './folha';
-import { guardarPreferencias } from './preferencias';
+import { guardarPreferencias, lerPreferencias } from './preferencias';
 import { ComoImprimirComponent, ESTILO_DA_PREVIA, PreviaImpressao } from './previa-impressao';
 
 /**
@@ -43,7 +47,8 @@ import { ComoImprimirComponent, ESTILO_DA_PREVIA, PreviaImpressao } from './prev
   encapsulation: ViewEncapsulation.None,
   imports: [
     VOLTAR_FECHA, NgTemplateOutlet, FormsModule, ButtonModule, CheckboxModule, DrawerModule, ToggleSwitchModule,
-    BarraAcoesComponent, BeiraComponent, ComoImprimirComponent, EmptyStateComponent, MarkdownPipe, TracoTituloComponent,
+    BarraAcoesComponent, BeiraComponent, ComoImprimirComponent, EmptyStateComponent, EscolhaDoModeloComponent,
+    CompletaAptidoesComponent, CompletaAtributosComponent, CompletaBonusComponent, CompletaVidaComponent, MarkdownPipe, TracoTituloComponent,
   ],
   template: `
     <header class="topo-da-tela">
@@ -106,14 +111,15 @@ import { ComoImprimirComponent, ESTILO_DA_PREVIA, PreviaImpressao } from './prev
           <aside class="opcoes" aria-label="Opções de impressão"><ng-container *ngTemplateOutlet="opcoes" /></aside>
         }
         <main #area class="area" aria-label="Prévia da impressão">
-          <div #folhas class="folhas papel" [class.tinta]="tinta()" [style]="cores()" [style.zoom]="zoom()"></div>
+          <app-escolha-do-modelo [completa]="completa()" (mudar)="mudarModelo($event)" />
+          <div #folhas class="folhas papel" [class.completa]="completa()" [class.tinta]="tinta()" [style]="cores()" [style.zoom]="zoom()"></div>
         </main>
       </div>
 
       <!-- O título de cada seção e o quadro para o lápis -->
       <ng-template #titulo let-texto><h2>{{ texto }}</h2><app-traco-titulo /></ng-template>
 
-      <div class="molde papel" aria-hidden="true" [class.tinta]="tinta()" [style]="cores()">
+      <div class="molde papel" aria-hidden="true" [class.completa]="completa()" [class.tinta]="tinta()" [style]="cores()">
         <article #capa class="a4">
           <header class="topo capa">
             <div class="retrato">
@@ -157,6 +163,15 @@ import { ComoImprimirComponent, ESTILO_DA_PREVIA, PreviaImpressao } from './prev
             }
           </section>
 
+          @if (contas(); as c) {
+            @if (f.atributos.length) {
+              <section app-completa-atributos class="bloco" data-bloco="atributos" data-inteiro [dados]="c.atributos">
+                <ng-container *ngTemplateOutlet="titulo; context: { $implicit: 'Atributos' }" />
+              </section>
+            }
+            <section app-completa-vida class="bloco saude" data-bloco="vida" data-inteiro [class.com-partes]="c.partes.length"
+              [medidas]="c.medidas" [partes]="c.partes"></section>
+          } @else {
           @if (f.atributos.length) {
             <section class="bloco" data-bloco="atributos">
               <ng-container *ngTemplateOutlet="titulo; context: { $implicit: 'Atributos' }" />
@@ -211,9 +226,10 @@ import { ComoImprimirComponent, ESTILO_DA_PREVIA, PreviaImpressao } from './prev
               }
             </div>
           </section>
+          }
 
           @if (f.bonus.length) {
-            <section class="bloco" data-bloco="bonus">
+            <section class="bloco" data-bloco="bonus" [attr.data-inteiro]="inteiro()">
               <ng-container *ngTemplateOutlet="titulo; context: { $implicit: 'Bônus' }" />
               <ul class="bonus" data-linhas>
                 @for (b of f.bonus; track b.nome) { <li><span>{{ b.nome }}</span>&ngsp;<b>{{ b.total }}</b></li> }
@@ -222,7 +238,7 @@ import { ComoImprimirComponent, ESTILO_DA_PREVIA, PreviaImpressao } from './prev
           }
 
           @if (f.armas.length) {
-            <section class="bloco" data-bloco="armas">
+            <section class="bloco" data-bloco="armas" [attr.data-inteiro]="inteiro()">
               <ng-container *ngTemplateOutlet="titulo; context: { $implicit: 'Armas e dados' }" />
               <table class="tabela armas">
                 <tbody data-linhas>
@@ -256,7 +272,7 @@ import { ComoImprimirComponent, ESTILO_DA_PREVIA, PreviaImpressao } from './prev
             { bloco: 'dinheiro', titulo: 'Dinheiro', lista: f.moedas }
           ]; track grupo.bloco) {
             @if (grupo.lista.length) {
-              <section class="bloco" [attr.data-bloco]="grupo.bloco">
+              <section class="bloco" [attr.data-bloco]="grupo.bloco" [attr.data-inteiro]="inteiro()">
                 <ng-container *ngTemplateOutlet="titulo; context: { $implicit: grupo.titulo }" />
                 <ul class="pares gastar" [class.moedas]="grupo.bloco === 'dinheiro'" data-linhas>
                   @for (g of grupo.lista; track $index) {
@@ -269,7 +285,20 @@ import { ComoImprimirComponent, ESTILO_DA_PREVIA, PreviaImpressao } from './prev
 
           <section class="bloco anotar" data-preenche="primeira"><h2>Para anotar</h2></section>
 
-          @if (sai('aptidoes')) {
+          @if (contas(); as c) {
+            @if (f.bonus.length) {
+              <section app-completa-bonus class="bloco" data-bloco="conta-bonus" data-nova-folha data-inteiro [dados]="c.bonus">
+                <ng-container *ngTemplateOutlet="titulo; context: { $implicit: 'De onde vêm os bônus' }" />
+              </section>
+            }
+            @if (sai('aptidoes')) {
+              <section app-completa-aptidoes class="bloco" data-bloco="aptidoes" data-nova-folha data-inteiro="metade" [dados]="c.aptidoes">
+                <ng-container *ngTemplateOutlet="titulo; context: { $implicit: 'Aptidões' }" />
+              </section>
+            }
+          }
+
+          @if (!completa() && sai('aptidoes')) {
             <section class="bloco" data-bloco="aptidoes" data-nova-folha>
               <ng-container *ngTemplateOutlet="titulo; context: { $implicit: 'Aptidões' }" />
               <ul class="aptidoes" data-linhas>
@@ -292,7 +321,7 @@ import { ComoImprimirComponent, ESTILO_DA_PREVIA, PreviaImpressao } from './prev
                   <ul class="verbetes" data-linhas>
                     @for (v of grupo.lista; track v.id) {
                       <li data-parte-se>
-                        <div class="cabeca" data-nome><strong>{{ v.nome }}</strong>&ngsp;<span class="apoio">nível {{ v.nivel }}</span>@if (v.peloItem) {<span class="apoio pelo">&ngsp;· {{ v.peloItem }}</span>}</div>
+                        <div class="cabeca" data-nome><strong>{{ v.nome }}</strong>&ngsp;<span class="apoio">nível {{ v.nivel }}</span>@if (completa() && v.custo) {<span class="apoio pelo">&ngsp;· {{ v.custo }}</span>}@if (v.peloItem) {<span class="apoio pelo">&ngsp;· {{ v.peloItem }}</span>}</div>
                         <div class="faz">@for (linha of v.faz; track $index) { <p>{{ linha }}</p> }</div>
                       </li>
                     }
@@ -327,10 +356,11 @@ import { ComoImprimirComponent, ESTILO_DA_PREVIA, PreviaImpressao } from './prev
             <section class="bloco" data-bloco="itens" data-nova-folha>
               <ng-container *ngTemplateOutlet="titulo; context: { $implicit: 'Itens' }" />
               @if (f.peso) { <p class="apoio peso" data-uma-vez>Peso total: {{ f.peso }}</p> }
-              <table class="tabela">
+              <table class="tabela" [class.de-itens]="completa()">
                 <thead>
                   <tr>
                     <th scope="col">Item</th>
+                    @if (completa()) { <th scope="col">O que dá</th> }
                     <th scope="col" class="n">Qtd.</th>
                     @if (f.comPeso) { <th scope="col" class="n">Peso</th> }
                     <th scope="col" class="onde">Onde está</th>
@@ -340,6 +370,7 @@ import { ComoImprimirComponent, ESTILO_DA_PREVIA, PreviaImpressao } from './prev
                   @for (i of f.itens; track i.id) {
                     <tr>
                       <td><span class="nome">{{ i.nome }}</span>@for (linha of i.apoio; track $index) { <div class="apoio">{{ linha }}</div> }</td>
+                      @if (completa()) { <td>@for (linha of i.da; track $index) { <div>{{ linha }}</div> }</td> }
                       <td class="n">{{ i.quantidade }}</td>
                       @if (f.comPeso) { <td class="n">{{ i.peso }}</td> }
                       <td class="onde">{{ i.onde }}</td>
@@ -461,7 +492,7 @@ import { ComoImprimirComponent, ESTILO_DA_PREVIA, PreviaImpressao } from './prev
       </p-drawer>
     }
   `,
-  styles: [ESTILO_DA_FOLHA, ESTILO_DA_PREVIA],
+  styles: [ESTILO_DA_FOLHA, ESTILO_DA_PREVIA, ESTILO_DA_COMPLETA],
   host: { class: 'previa-impressao' },
 })
 export class FichaImprimirComponent extends PreviaImpressao implements OnInit {
@@ -488,10 +519,22 @@ export class FichaImprimirComponent extends PreviaImpressao implements OnInit {
     return montarFolha(l, jogo, (parte) => this.partes.ligada(parte, jogoId));
   });
 
+  protected readonly caso = 'preenchida';
+  protected readonly completa = signal(this.preferidas.completa.preenchida);
+  /** Nulo na Resumida */
+  protected readonly contas = computed(() => {
+    const l = this.lidas();
+    const f = this.folha();
+    return l && f && this.completa() ? completar(l, f, (parte) => this.partes.ligada(parte, l.ficha.jogoId)) : null;
+  });
+  /** Na Completa os totais dos bônus não se partem entre duas folhas */
+  protected readonly inteiro = computed(() => (this.completa() ? '' : null));
+
   protected readonly partesLigadas = signal(this.preferidas.partes);
   protected readonly oferecidas = computed(() => {
     const f = this.folha();
-    return f ? partesCom(f) : [];
+    // Na Completa cada número já traz a própria conta
+    return f ? partesCom(f).filter((p) => p.chave !== 'contas' || !this.completa()) : [];
   });
   private readonly saem = computed(
     () => new Set(this.oferecidas().map((p) => p.chave).filter((chave) => this.partesLigadas()[chave])),
@@ -534,10 +577,11 @@ export class FichaImprimirComponent extends PreviaImpressao implements OnInit {
         const jogoId = ficha.jogoId;
         const ligada = (parte: Parte) => this.partes.ligada(parte, jogoId);
         // As regras antes: parte desligada nem se pede
-        return this.partes.carregar(jogoId).pipe(
-          switchMap(() =>
+        return this.partes.ler(jogoId).pipe(
+          switchMap((regras) =>
             forkJoin({
               ficha: of(ficha),
+              regras: of(regras),
               resumo: this.api.getFichaResumo(id),
               aparencia: this.api.getAparencia(id),
               atributos: this.api.getAtributos(id),
@@ -550,6 +594,9 @@ export class FichaImprimirComponent extends PreviaImpressao implements OnInit {
               inventario: this.itensApi.listarInventario(id),
               carteira: this.carteiraApi.obter(id),
               prospeccao: ligada('PROSPECCAO') ? this.prospeccaoApi.listarSaldo(id) : of([]),
+              // Só enfeitam a Completa: sem elas a folha sai do mesmo jeito
+              bonus: this.configApi.listBonus(jogoId).pipe(catchError(() => of([]))),
+              membros: ligada('DANO_MEMBRO') ? this.configApi.listMembrosCorpo(jogoId).pipe(catchError(() => of([]))) : of([]),
               titulos: ehCompanheiro(ficha) ? of([]) : this.api.getTitulos(id),
               anotacoes: this.api.getAnotacoes(id),
               // Sem a imagem a folha sai com a letra do nome
@@ -570,12 +617,12 @@ export class FichaImprimirComponent extends PreviaImpressao implements OnInit {
 
   /** O número grande cabe no emblema até com quatro algarismos ou mais */
   protected letraDo(total: string): number {
-    return total.length > 4 ? 16 : total.length > 3 ? 20 : 25;
+    return letraDoEmblema(total);
   }
 
   protected mudarParte(parte: ParteDaFolha, ligada: boolean): void {
     this.partesLigadas.update((partes) => ({ ...partes, [parte]: ligada }));
-    guardarPreferencias({ tinta: this.tinta(), partes: this.partesLigadas() });
+    guardarPreferencias({ ...lerPreferencias(), partes: this.partesLigadas() });
   }
 
   protected baixarVazia(): void {
