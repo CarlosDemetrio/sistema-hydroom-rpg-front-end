@@ -175,10 +175,10 @@ const DE_VESTIR = ['ARMA', 'ARMADURA', 'ACESSORIO'];
  * Sem categoria (item só desta ficha ou servidor antigo) continua equipável.
  */
 export function daParaEquipar(
-  i: Pick<FichaItemViewModel, 'equipado' | 'efeitos' | 'efeitosProprios' | 'dados'> & { categoria?: string | null },
+  i: Pick<FichaItemViewModel, 'equipado' | 'efeitos' | 'efeitosProprios' | 'dadivas' | 'dados'> & { categoria?: string | null },
 ): boolean {
   return i.equipado || !i.categoria || DE_VESTIR.includes(i.categoria)
-    || !!(i.efeitos?.length || i.efeitosProprios?.length || i.dados?.length);
+    || !!(i.efeitos?.length || i.efeitosProprios?.length || i.dadivas?.length || i.dados?.length);
 }
 
 // ---------------------------------------------------------------------------
