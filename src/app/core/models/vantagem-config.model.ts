@@ -1,6 +1,6 @@
 import { VantagemEfeito } from './vantagem-efeito.model';
 
-export type TipoPreRequisito = 'VANTAGEM' | 'RACA' | 'CLASSE' | 'ATRIBUTO' | 'NIVEL' | 'APTIDAO' | 'RENASCIMENTO' | 'ASCENSAO';
+export type TipoPreRequisito = 'VANTAGEM' | 'RACA' | 'CLASSE' | 'ATRIBUTO' | 'NIVEL' | 'APTIDAO' | 'RENASCIMENTO' | 'ASCENSAO' | 'BONUS';
 
 /**
  * Pré-requisito polimórfico de uma vantagem.
@@ -27,7 +27,11 @@ export interface VantagemPreRequisito {
   // tipo APTIDAO
   aptidaoId?: number;
   aptidaoNome?: string;
-  // tipo ATRIBUTO, APTIDAO, NIVEL, RENASCIMENTO, ASCENSAO
+  // tipo BONUS
+  bonusId?: number;
+  bonusNome?: string;
+  bonusSigla?: string;
+  // tipo ATRIBUTO, APTIDAO, BONUS, NIVEL, RENASCIMENTO, ASCENSAO
   valorMinimo?: number;
 }
 
@@ -42,6 +46,7 @@ export interface AddPreRequisitoDto {
   classeId?: number;
   atributoId?: number;
   aptidaoId?: number;
+  bonusId?: number;
   valorMinimo?: number;
 }
 

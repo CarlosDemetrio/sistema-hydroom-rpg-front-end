@@ -30,6 +30,14 @@ const dados = {
 } as unknown as DadosDetalhe;
 
 describe('detalheVantagem', () => {
+  it('requisito de bônus sai com o nome e o mínimo; sem nome, "(excluído)"', () => {
+    const v = vantagem({ preRequisitos: [
+      { id: 1, vantagemId: 1, tipo: 'BONUS', bonusId: 8, bonusNome: 'Raciocínio', bonusSigla: 'RAC', valorMinimo: 5 },
+      { id: 2, vantagemId: 1, tipo: 'BONUS', valorMinimo: 7 },
+    ] });
+    expect(textos(v, 'Requisitos')).toEqual(['Raciocínio ≥ 5', '(excluído) ≥ 7']);
+  });
+
   it('põe as seções na ordem do pacote', () => {
     const v = vantagem({
       efeitos: [efeito({ tipoEfeito: 'BONUS_ATRIBUTO', atributoAlvoNome: 'Força', valorPorNivel: 1 })],

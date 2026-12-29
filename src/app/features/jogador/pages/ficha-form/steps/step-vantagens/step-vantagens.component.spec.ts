@@ -440,6 +440,22 @@ describe('StepVantagensComponent', () => {
     expect(dialogo).toContain('Nível 3 do personagem');
   });
 
+  it('requisito de bônus: o detalhe diz qual, e a recusa do servidor aparece inteira', async () => {
+    const preRequisitos: VantagemPreRequisito[] = [
+      { id: 1, vantagemId: 1, tipo: 'BONUS', bonusId: 8, bonusNome: 'Raciocínio', valorMinimo: 5 },
+    ];
+    const t = await montar({
+      configs: [config(1, 'Combate Ofensivo', { preRequisitos })],
+      disponiveis: [disponivel(1, { podeComprar: false, motivos: ['Requer Raciocínio 5 (você tem 3)'] })],
+    });
+
+    await t.clicar(aba);
+    expect(t.texto()).toContain('Requer Raciocínio 5 (você tem 3)');
+    await t.clicar('Detalhes de Combate Ofensivo');
+
+    expect((screen.getByRole('dialog').textContent ?? '').replace(/\s+/g, ' ')).toContain('Raciocínio 5');
+  });
+
   it('o detalhe diz quantos renascimentos e ascensões a vantagem pede', async () => {
     const preRequisitos: VantagemPreRequisito[] = [
       { id: 1, vantagemId: 1, tipo: 'RENASCIMENTO', valorMinimo: 2 },

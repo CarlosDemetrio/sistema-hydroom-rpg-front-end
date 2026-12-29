@@ -1152,6 +1152,8 @@ export class StepVantagensComponent implements OnInit {
         return `${r.atributoNome} ${r.valorMinimo}`;
       case 'APTIDAO':
         return `${r.aptidaoNome} ${r.valorMinimo}`;
+      case 'BONUS':
+        return `${r.bonusNome} ${r.valorMinimo}`;
       case 'NIVEL':
         return `Nível ${r.valorMinimo} do personagem`;
       case 'RENASCIMENTO':
