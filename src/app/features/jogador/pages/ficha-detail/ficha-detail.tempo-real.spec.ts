@@ -244,3 +244,19 @@ describe('FichaDetailComponent: vindo da busca de anotações', () => {
   });
 });
 
+
+describe('FichaDetailComponent: (FE-189) equipar muda o que o item empresta', () => {
+  afterEach(() => { TestBed.resetTestingModule(); canais.length = 0; });
+
+  it('mexer na mochila manda as abas já montadas relerem', () => {
+    const t = montar();
+    const antes = t.tela['estadoMudou']();
+    const reler = vi.fn();
+    t.tela['abaVantagens'] = () => ({ reler });
+
+    t.tela['aoMudarInventario']();
+
+    expect(t.tela['estadoMudou']()).toBe(antes + 1);
+    expect(reler).toHaveBeenCalled();
+  });
+});

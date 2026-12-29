@@ -58,6 +58,7 @@ import {
 import { Aparencia, CampoAparencia } from '@core/models/aparencia.model';
 import { CreateFichaDto, UpdateFichaDto } from '@core/models/dtos/ficha.dto';
 import { ItemDoKit, KitInicial, SalvarKitDto } from '@core/models/kit-inicial.model';
+import { soAsCompradas } from '@shared/utils/pelos-itens';
 import { itensParaEquipar, dtoDoKit, kitComMudanca, saidaNaTroca, textoDoQueFalta, textoDoQueSaiu } from './kit-inicial';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import {
@@ -2393,7 +2394,7 @@ export class FichaWizardComponent implements OnInit {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((lista) => {
-        this.vantagensCompradas.set(lista.filter((v) => v.tipoVantagem !== 'TITULO'));
+        this.vantagensCompradas.set(soAsCompradas(lista).filter((v) => v.tipoVantagem !== 'TITULO'));
         this.vantagensProntas.set(true);
       });
   }
@@ -3001,7 +3002,7 @@ export class FichaWizardComponent implements OnInit {
           comparar('atributo', 'Atributos', 'atributos', resumo.pontosAtributoDisponiveis ?? 0,
             atributos.reduce((s, a) => s + a.base + (a.nivel ?? 0), 0), 'pontosAtributo');
           comparar('vantagem', 'Vantagens', 'vantagens', resumo.pontosVantagemDisponiveis ?? 0,
-            vantagens.reduce((s, v) => s + v.custoPago, 0), 'pontosVantagem');
+            soAsCompradas(vantagens).reduce((s, v) => s + v.custoPago, 0), 'pontosVantagem');
           if (!linhas.length) return;
           this.pontosDaTroca.set({ linhas, retirar });
           if (this.trocaSemJanela) this.mostrarAvisoDaTroca();

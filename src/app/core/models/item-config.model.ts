@@ -139,6 +139,8 @@ export interface ItemConfigResumo {
   imagem?: ImagemCadastro | null;
   /** "autor/nome" do desenho do item */
   icone?: string | null;
+  /** O que ele dá é só do Mestre entregar; ausente vale falso */
+  soOMestreEntrega?: boolean;
 }
 
 /**
@@ -169,6 +171,8 @@ export interface ItemConfigResponse {
   dataUltimaAtualizacao: string;
   imagem?: ImagemCadastro | null;
   icone?: string | null;
+  /** O que ele dá é só do Mestre entregar; ausente vale falso */
+  soOMestreEntrega?: boolean;
 }
 
 /**

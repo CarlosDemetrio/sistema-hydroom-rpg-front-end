@@ -435,3 +435,26 @@ describe('FichaImprimirComponent', () => {
     });
   });
 });
+
+describe('(FE-189) a folha diz o que vem pelo item', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('vantagem, condição, habilidade e o que o exemplar dá', async () => {
+    const pelosItens = ['Anel da Força'];
+    const t = await montar({
+      vantagens: of([{ id: -1, vantagemConfigId: 1, nomeVantagem: 'Golpe Forte', nivelAtual: 2, tipoVantagem: 'VANTAGEM', pelosItens }]),
+      estado: of({ membros: [], condicoes: [{ id: -2, nome: 'Enfurecido', acumulos: 1, pelosItens }] }),
+      habilidades: of([{ id: -4, nome: 'Punho', danoEfeito: '2D8', custoEssencia: 3, pelosItens: ['Anel da Força', 'Botas'] }]),
+      inventario: of({
+        equipados: [{ id: 1, nome: 'Anel da Força', quantidade: 1, equipado: true,
+          dadivas: [{ id: 5, tipo: 'DA_CONDICAO', texto: 'Dá a condição Enfurecido' }] }],
+        inventario: [], pesoTotal: 0, capacidadeCarga: 30,
+      }),
+    });
+    expect(t.bloco('vantagens')).toContain('nível 2 · pelo item Anel da Força');
+    expect(t.texto()).toContain('Enfurecido (pelo item Anel da Força)');
+    expect(t.bloco('habilidades')).toContain('3 de essência · pelos itens Anel da Força e Botas');
+    expect(t.bloco('equipado')).toContain('Dá a condição Enfurecido');
+  });
+});

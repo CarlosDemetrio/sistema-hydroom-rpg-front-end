@@ -23,6 +23,7 @@ import { VantagemConfig } from '@core/models/vantagem-config.model';
 import { Parte } from '@core/services/regras/partes-jogo.service';
 import { formasDoCorpo } from '@shared/components/corpo/corpo.component';
 import { descricaoAlemDaConta, efeitosEmTexto } from '@shared/components/desvantagem/desvantagem';
+import { pelosItens } from '@shared/utils/pelos-itens';
 import { comSinal } from '@shared/components/parcelas/parcelas.component';
 import { menos } from '@shared/sinal-de-menos';
 import { fraseDaEtapa } from '../ficha-detail/frase-etapa';
@@ -62,6 +63,12 @@ export const PARTES_DA_FOLHA = [
   { chave: 'contas', nome: 'De onde vêm os números' },
 ] as const;
 export type ParteDaFolha = (typeof PARTES_DA_FOLHA)[number]['chave'];
+
+/** "pelo item Anel da Força"; vazio no que não vem de item */
+function peloItem(nomes: string[] | undefined): string {
+  const texto = pelosItens(nomes)?.replace(':', '') ?? '';
+  return texto && texto[0].toLowerCase() + texto.slice(1);
+}
 
 /** Anotação que só o Mestre vê: a dele não liberada, ou a que ele escreveu como se fosse do jogador */
 function escondidaDoJogador(a: Anotacao, donoId: number | null): boolean {
@@ -136,7 +143,10 @@ export function montarFolha(l: Leituras, jogo: string | undefined, ligada: (part
   ]);
 
   const condicoes = (ligada('CONDICOES') ? (estado.condicoes ?? []) : [])
-    .map((c) => (c.acumulos > 1 ? `${c.nome} (×${c.acumulos})` : c.nome))
+    .map((c) => {
+      const de = peloItem(c.pelosItens);
+      return `${c.nome}${c.acumulos > 1 ? ` (×${c.acumulos})` : ''}${de ? ` (${de})` : ''}`;
+    })
     .join(', ');
 
   // Ajuste e condição fecham a linha como na aba de atributos
@@ -166,7 +176,7 @@ export function montarFolha(l: Leituras, jogo: string | undefined, ligada: (part
   }
 
   const configs = new Map(l.configs.map((c) => [c.id, c]));
-  const vantagens: { id: number; nome: string; nivel: number; faz: string[] }[] = [];
+  const vantagens: { id: number; nome: string; nivel: number; peloItem: string; faz: string[] }[] = [];
   const desvantagens: typeof vantagens = [];
   for (const v of l.vantagens) {
     const config = configs.get(v.vantagemConfigId);
@@ -183,7 +193,7 @@ export function montarFolha(l: Leituras, jogo: string | undefined, ligada: (part
       ...(v.dados ?? []).map((d) => `${d.dado} · ${d.nome}`),
       ...(texto ? [texto] : []),
     ];
-    (desvantagem ? desvantagens : vantagens).push({ id: v.id, nome: v.nomeVantagem, nivel: v.nivelAtual, faz });
+    (desvantagem ? desvantagens : vantagens).push({ id: v.id, nome: v.nomeVantagem, nivel: v.nivelAtual, peloItem: peloItem(v.pelosItens), faz });
   }
 
   const comPeso = ligada('PESO_CARGA') && inventario.pesoTotal !== null;
@@ -191,7 +201,11 @@ export function montarFolha(l: Leituras, jogo: string | undefined, ligada: (part
   const itens = [...inventario.equipados, ...inventario.inventario];
 
   const efeitosDoItem = (i: FichaItemResponse) =>
-    [...(i.efeitos ?? []), ...(i.efeitosProprios ?? []).map((e) => `${e.alvoNome} ${comSinal(e.valor)}`)].join(', ');
+    [
+      ...(i.efeitos ?? []),
+      ...(i.efeitosProprios ?? []).map((e) => `${e.alvoNome} ${comSinal(e.valor)}`),
+      ...(i.dadivas ?? []).map((d) => d.texto),
+    ].join(', ');
   // O dado do item e, embaixo do nome, o que mais ele faz
   const armas = inventario.equipados.flatMap((i) =>
     (i.dados ?? []).map((d, n) => ({
@@ -246,7 +260,7 @@ export function montarFolha(l: Leituras, jogo: string | undefined, ligada: (part
     aptidoes: [...aptidoes].map(([tipo, lista]) => ({ tipo, lista: lista.map((a) => ({ ...a, total: menos(a.total) })) })),
     vantagens,
     desvantagens,
-    habilidades: ligada('HABILIDADES') ? l.habilidades : [],
+    habilidades: ligada('HABILIDADES') ? l.habilidades.map((h) => ({ ...h, peloItem: peloItem(h.pelosItens) })) : [],
     comCusto: ligada('ESSENCIA'),
     armas: [...armas, ...dadosDeVantagem],
     equipado: inventario.equipados
