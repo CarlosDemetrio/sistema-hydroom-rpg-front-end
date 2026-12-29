@@ -104,6 +104,9 @@ let instancias = 0;
           </label>
         }
       </div>
+      @if (semVida) {
+        <p class="m-0 w-full text-sm text-color-secondary">Sem vida própria neste nível: {{ semVida }}</p>
+      }
     </div>
   `,
   styles: [`
@@ -117,6 +120,7 @@ let instancias = 0;
     .risco { stroke: var(--app-perda); stroke-width: 2; opacity: .55; }
     .perdida .forma { fill: color-mix(in srgb, var(--app-perda) 30%, var(--app-cartao)); stroke: var(--app-perda); }
     .xis { stroke: var(--app-perda); stroke-width: 3; fill: none; pointer-events: none; }
+    .sem-vida { cursor: default; }
     .sem-vida .forma { stroke-dasharray: 4 4; }
     .escolhida .forma { stroke: var(--app-acao); stroke-width: 4; }
     text { fill: var(--app-texto); font-weight: 600; text-anchor: middle; pointer-events: none;
@@ -138,6 +142,8 @@ export class CorpoComponent implements OnChanges {
     id: number; d: string; cx: number; cy: number; xis: string; restante: number; gravidade: Gravidade;
   }[] = [];
   protected itens: { id: number; nome: string; apoio: string }[] = [];
+  /** Nomes do que não dá para escolher */
+  protected semVida = '';
 
   ngOnChanges(): void {
     this.partes = formasDoCorpo(this.membros).map(({ membro: m, forma }) => {
@@ -148,7 +154,8 @@ export class CorpoComponent implements OnChanges {
         xis: `M${cx - 13} ${cy - 26}L${cx + 13} ${cy + 26}M${cx + 13} ${cy - 26}L${cx - 13} ${cy + 26}`,
       };
     });
-    this.itens = this.membros.map((m) => {
+    this.semVida = this.membros.filter((m) => this.fora(m)).map((m) => m.nome).join(', ');
+    this.itens = this.membros.filter((m) => !this.fora(m)).map((m) => {
       const restante = restanteDaParte(m);
       const palavra = PALAVRA[gravidadeDe(m.vida, restante)];
       return {
@@ -160,6 +167,12 @@ export class CorpoComponent implements OnChanges {
   }
 
   protected tocar(id: number | null): void {
-    if (!this.travado) this.escolher.emit(id);
+    const membro = this.membros.find((m) => m.membroCorpoConfigId === id);
+    if (!this.travado && !(membro && this.fora(membro))) this.escolher.emit(id);
+  }
+
+  /** A já escolhida continua à mão, mesmo sem vida */
+  private fora(m: MembroEstado): boolean {
+    return m.vida <= 0 && m.membroCorpoConfigId !== this.escolhido;
   }
 }

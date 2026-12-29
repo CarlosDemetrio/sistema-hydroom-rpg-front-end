@@ -155,6 +155,12 @@ describe('DistribuidorPontosComponent', () => {
     expect(screen.getByText('Passou do total: agora só dá para diminuir.')).toBeTruthy();
   });
 
+  it('passou do total e nada pode descer: diz que é com o Mestre', async () => {
+    await montar([item(1, { valor: 13, minimo: 13, soSobe: true })], { total: 10 });
+    expect(screen.getByText('Neste jogo, só o Mestre tira pontos já distribuídos.')).toBeTruthy();
+    expect(screen.queryByText(/só dá para diminuir/)).toBeNull();
+  });
+
   it('sem limite (NPC) passa do saldo e do teto sem travar', async () => {
     const t = await montar([item(1)], { total: 10, teto: 10, semLimite: true });
 

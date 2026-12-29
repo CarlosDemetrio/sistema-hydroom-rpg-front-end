@@ -25,6 +25,7 @@ import {
 } from '@shared/components/base-config/base-config-table.component';
 import { FormulaEditorComponent } from '../../../../../../shared/components/formula-editor/formula-editor.component';
 import { valoresDaFormula } from '@shared/components/detalhe/custo';
+import { RequisitosDoTextoComponent } from './requisitos-do-texto.component';
 import { textoDoPreRequisito } from '@shared/components/detalhe/pre-requisito';
 import { DetalheGavetaComponent } from '@shared/components/detalhe/detalhe-gaveta.component';
 import { AjudaComponent } from '../../../../../../shared/ajuda/ajuda.component';
@@ -93,6 +94,7 @@ import { Descarte } from '@shared/components/config-dialogo/descarte';
     EfeitoFormComponent,
     FormulaEditorComponent,
     QuemPodeComponent,
+    RequisitosDoTextoComponent,
   ],
   providers: [ConfirmationService],
   styles: `
@@ -151,6 +153,7 @@ import { Descarte } from '@shared/components/config-dialogo/descarte';
         (onSearch)="searchQuery.set($event)"
       >
         <div filtros>
+        <app-requisitos-do-texto (aplicados)="loadData()" />
         @if (racas().length || classes().length) {
           <div class="flex flex-column sm:flex-row gap-2 mb-3">
             @if (racas().length) {
@@ -559,6 +562,18 @@ import { Descarte } from '@shared/components/config-dialogo/descarte';
                               [emptyMessage]="apoioCarregado() ? 'Nenhum atributo cadastrado' : 'Não carregou'" appendTo="body" styleClass="w-full" class="w-full" />
                           </div>
                         }
+                        @case ('BONUS') {
+                          <div class="col-12 md:col-8 flex flex-column gap-1 p-0" data-testid="campos-tipo-BONUS">
+                            <div class="flex align-items-center gap-1">
+                              <label for="pr-bonus" class="text-sm font-semibold">Bônus</label>
+                              <app-ajuda chave="config.vantagens.requisitoBonus" />
+                            </div>
+                            <p-select inputId="pr-bonus" [options]="bonusConfig()"
+                              [ngModel]="novoPreRequisitoBonusId()" (ngModelChange)="novoPreRequisitoBonusId.set($event)"
+                              optionLabel="nome" optionValue="id" placeholder="Selecione o bônus..."
+                              [emptyMessage]="apoioCarregado() ? 'Nenhum bônus cadastrado' : 'Não carregou'" appendTo="body" styleClass="w-full" class="w-full" />
+                          </div>
+                        }
                         @case ('APTIDAO') {
                           <div class="col-12 md:col-8 flex flex-column gap-1 p-0" data-testid="campos-tipo-APTIDAO">
                             <label for="pr-aptidao" class="text-sm font-semibold">Aptidão</label>
@@ -721,6 +736,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   protected novoPreRequisitoNivelMinimo = signal<number>(1);
   protected novoPreRequisitoAtributoId = signal<number | null>(null);
   protected novoPreRequisitoAptidaoId  = signal<number | null>(null);
+  protected novoPreRequisitoBonusId    = signal<number | null>(null);
   protected novoPreRequisitoValorMinimo = signal<number | null>(null);
 
   // Dados de configuração para os dropdowns
@@ -735,6 +751,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   private readonly todosPreRequisitos: TipoPreRequisitoOpcao[] = [
     { label: 'Vantagem',  value: 'VANTAGEM'  },
     { label: 'Atributo',  value: 'ATRIBUTO'  },
+    { label: 'Bônus',     value: 'BONUS'     },
     { label: 'Nível',     value: 'NIVEL'     },
     { label: 'Aptidão',   value: 'APTIDAO'   },
     { label: 'Renascimento', value: 'RENASCIMENTO' },
@@ -865,7 +882,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
   );
 
   protected pedeValor = computed(() =>
-    ['ATRIBUTO', 'APTIDAO', 'NIVEL', 'RENASCIMENTO', 'ASCENSAO'].includes(this.novoPreRequisitoTipo() ?? ''),
+    ['ATRIBUTO', 'BONUS', 'APTIDAO', 'NIVEL', 'RENASCIMENTO', 'ASCENSAO'].includes(this.novoPreRequisitoTipo() ?? ''),
   );
 
   /** Renascimentos e ascensões se contam: de 1 a 20 */
@@ -896,6 +913,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
     switch (tipo) {
       case 'VANTAGEM':  return this.novoPreRequisitoVantagemId() != null;
       case 'ATRIBUTO':  return this.novoPreRequisitoAtributoId() != null && this.novoPreRequisitoValorMinimo() != null;
+      case 'BONUS':     return this.novoPreRequisitoBonusId() != null && this.novoPreRequisitoValorMinimo() != null;
       case 'NIVEL':     return this.novoPreRequisitoValorMinimo() != null;
       case 'RENASCIMENTO':
       case 'ASCENSAO': {
@@ -1273,6 +1291,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
     this.novoPreRequisitoNivelMinimo.set(1);
     this.novoPreRequisitoAtributoId.set(null);
     this.novoPreRequisitoAptidaoId.set(null);
+    this.novoPreRequisitoBonusId.set(null);
     this.novoPreRequisitoValorMinimo.set(this.contaVidas() ? 1 : null);
   }
 
@@ -1291,6 +1310,10 @@ export class VantagensConfigComponent extends BaseConfigComponent<
       case 'ATRIBUTO':
         dto.atributoId   = this.novoPreRequisitoAtributoId()!;
         dto.valorMinimo  = this.novoPreRequisitoValorMinimo()!;
+        break;
+      case 'BONUS':
+        dto.bonusId     = this.novoPreRequisitoBonusId()!;
+        dto.valorMinimo = this.novoPreRequisitoValorMinimo()!;
         break;
       case 'NIVEL':
       case 'RENASCIMENTO':
@@ -1374,6 +1397,7 @@ export class VantagensConfigComponent extends BaseConfigComponent<
     this.novoPreRequisitoNivelMinimo.set(1);
     this.novoPreRequisitoAtributoId.set(null);
     this.novoPreRequisitoAptidaoId.set(null);
+    this.novoPreRequisitoBonusId.set(null);
     this.novoPreRequisitoValorMinimo.set(null);
   }
 

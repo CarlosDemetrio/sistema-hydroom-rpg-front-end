@@ -13,7 +13,7 @@ const MEMBROS = [
   parte(2, 'Tronco', 'TRONCO', 35, 13),
   parte(3, 'Braço direito', 'BRACO_DIREITO', 10, 100),
   parte(4, 'Perna direita', 'PERNA_DIREITA', 10, 6),
-  parte(5, 'Asa', 'FORA', 0),
+  parte(5, 'Asa', 'FORA', 8),
   parte(6, 'Segunda cabeça', 'CABECA', 20),
 ];
 
@@ -36,7 +36,6 @@ describe('CorpoComponent', () => {
     expect(lista()).toContain('22 de 35 · Ferido');
     expect(lista()).toContain('0 de 10 · Perdido');
     expect(lista()).toContain('4 de 10 · Grave');
-    expect(lista()).toContain('0 de 0 · Sem vida própria');
     expect(desenhadas().map((g) => g.getAttribute('class'))).toEqual(
       ['parte inteira', 'parte ferida', 'parte perdida', 'parte grave']);
   });
@@ -90,6 +89,35 @@ describe('CorpoComponent', () => {
     const ids = [...primeira, ...outra];
     expect(ids).toHaveLength(4);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  const COM_SEM_VIDA = [
+    parte(1, 'Cabeça', 'CABECA', 0),
+    parte(2, 'Tronco', 'TRONCO', 3),
+    parte(3, 'Braço direito', 'BRACO_DIREITO', 0),
+  ];
+
+  it('(FE-239) parte sem vida própria sai das opções e vira uma linha; tocar no desenho não escolhe', async () => {
+    const { tela, lista, desenhadas, escolher } = await montar({ membros: COM_SEM_VIDA });
+    expect(lista()).not.toContain('0 de 0');
+    expect(screen.queryByRole('radio', { name: /Cabeça/ })).toBeNull();
+    expect(tela.container.textContent).toContain('Sem vida própria neste nível: Cabeça, Braço direito');
+    fireEvent.click(desenhadas()[0]);
+    expect(escolher).not.toHaveBeenCalled();
+    fireEvent.click(desenhadas()[1]);
+    expect(escolher).toHaveBeenCalledWith(2);
+  });
+
+  it('(FE-239) a escolhida continua na lista mesmo sem vida', async () => {
+    const { tela, radio } = await montar({ membros: COM_SEM_VIDA, escolhido: 1 });
+    expect(radio(/Cabeça/)).toBeTruthy();
+    expect(tela.container.textContent).toContain('Sem vida própria neste nível: Braço direito');
+  });
+
+  it('(FE-239) todas sem vida: só a linha e "Corpo todo"', async () => {
+    const { tela } = await montar({ membros: [COM_SEM_VIDA[0], COM_SEM_VIDA[2]] });
+    expect(screen.getAllByRole('radio')).toHaveLength(1);
+    expect(tela.container.textContent).toContain('Sem vida própria neste nível: Cabeça, Braço direito');
   });
 
   it('travado: nada responde e os botões ficam desabilitados', async () => {

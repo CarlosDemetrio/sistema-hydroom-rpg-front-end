@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { Component, EventEmitter, Input, Output, signal, ɵSIGNAL as SIGNAL } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Subject, of, throwError } from 'rxjs';
@@ -518,5 +520,17 @@ describe('MesaNaFichaComponent', () => {
     await encerrar();
     expect(telas()).toBe(1);
     expect(emUso).toHaveBeenLastCalledWith(true);
+  });
+});
+
+// O jsdom não mede largura: confere a regra que deixa "Nenhuma jogada ainda" inteira
+describe('faixa da mesa: o texto ocupa a largura (FE-241)', () => {
+  const css = readFileSync(resolve(process.cwd(),
+    'src/app/features/jogador/pages/ficha-detail/components/mesa-na-ficha/mesa-na-ficha.component.ts'), 'utf8');
+
+  it('o bloco do texto cresce e o teto do resto só vale quando há nome', () => {
+    expect(css).toMatch(/\.troca > span \{ flex: 1; min-width: 0; \}/);
+    expect(css).toMatch(/\.quem ~ \.resto \{ max-width: calc\(100% - 4ch\); \}/);
+    expect(css).not.toMatch(/^\s*\.resto \{[^}]*max-width/m);
   });
 });

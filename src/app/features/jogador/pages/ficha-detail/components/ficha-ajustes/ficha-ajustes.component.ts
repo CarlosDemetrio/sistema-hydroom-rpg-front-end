@@ -125,7 +125,7 @@ const doCicloAtual = (a: FichaAjuste, etapa: Renascimento) => etapa.ascensoes > 
                 <span class="text-2xl font-bold white-space-nowrap">{{ sinal(a.valor) }}</span>
               </li>
             } @empty {
-              <li class="py-2 text-color-secondary">Nenhum feito neste ciclo.</li>
+              <li class="py-2 text-color-secondary">Nenhum feito neste ciclo.@if (!isMestre()) {&ngsp;O Mestre registra os feitos.}</li>
             }
           </ul>
         }

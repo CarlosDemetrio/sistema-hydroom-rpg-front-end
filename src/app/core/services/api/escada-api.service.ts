@@ -60,6 +60,16 @@ export interface VantagemComRenascimento {
   personagensQueTem: number;
 }
 
+/** Vantagem cujo requisito ainda está só na descrição */
+export interface RequisitoDoTexto {
+  id: number;
+  nome: string;
+  antes: string;
+  depois: string;
+  personagensQueTem: number;
+  personagensQueNaoCumprem: number;
+}
+
 /** A escada de renascimento e ascensão do jogo. O erro é de quem chama. */
 @Injectable({ providedIn: 'root' })
 export class EscadaApiService {
@@ -77,6 +87,12 @@ export class EscadaApiService {
   exigirRenascimento(jogoId: number, pedido: { simular: boolean; vantagemIds?: number[] }): Observable<VantagemComRenascimento[]> {
     const url = `${environment.apiUrl}/jogos/${jogoId}/regras/renascimento/vantagens`;
     return this.http.post<VantagemComRenascimento[]>(url, pedido, this.silencioso());
+  }
+
+  /** Sem `simular: false`, só diz o que falta exigir */
+  requisitosDoTexto(jogoId: number, pedido: { simular: boolean; vantagemIds?: number[] }): Observable<RequisitoDoTexto[]> {
+    const url = `${environment.apiUrl}/jogos/${jogoId}/regras/requisitos-do-texto`;
+    return this.http.post<RequisitoDoTexto[]>(url, pedido, this.silencioso());
   }
 
   private url(jogoId: number): string {

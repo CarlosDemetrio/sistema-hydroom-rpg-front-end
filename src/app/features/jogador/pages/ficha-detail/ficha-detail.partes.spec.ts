@@ -221,3 +221,56 @@ describe('Do número à configuração, na ficha (FE-171)', () => {
     expect(ligacoes(t.el)).toEqual([liga, liga, liga]);
   });
 });
+
+describe('Ficha encerrada: o jogador só lê (FE-241)', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    localStorage.clear();
+  });
+
+  const filho = (el: HTMLElement, nome: string) => el.querySelector(nome) as unknown as Record<string, unknown>;
+
+  it.each([
+    ['MORTA', 'morto'],
+    ['ABANDONADA', 'abandonado'],
+  ])('dono de ficha %s: sem Editar, com Imprimir e Duplicar, abas só para ler', async (status, palavra) => {
+    const t = await montar({ ficha: { status } });
+
+    const topo = filho(t.el, 'app-ficha-header');
+    expect(topo['mexe']).toBe(false);
+    expect(topo['podeEditar']).toBe(true);
+    expect(topo['podeDuplicar']).toBe(true);
+    expect(t.el.textContent).toContain(
+      `Este personagem está marcado como ${palavra}. A ficha é só para leitura; o Diário continua aberto.`);
+
+    await t.escolher('Personagem');
+    const resumo = filho(t.el, 'app-ficha-resumo-tab[parte="personagem"]');
+    expect(resumo['podeEditar']).toBe(false);
+    expect(resumo['veNumeroSorte']).toBe(true);
+    expect(filho(t.el, 'app-ficha-habilidades')['podeEditar']).toBe(false);
+
+    for (const [aba, nome] of [['vantagens', 'app-ficha-vantagens-tab'], ['mochila', 'app-ficha-equipamentos-tab']]) {
+      (t.fixture.componentInstance as unknown as { onTabChange(a: string): void }).onTabChange(aba);
+      t.fixture.detectChanges();
+      await t.fixture.whenStable();
+      t.fixture.detectChanges();
+      expect(filho(t.el, nome)[aba === 'mochila' ? 'podeEditar' : 'podeAumentarNivel']).toBe(false);
+    }
+  });
+
+  it('o Mestre continua editando a ficha morta, com o texto de antes', async () => {
+    const t = await montar({ mestre: true, ficha: { status: 'MORTA' } });
+
+    expect(filho(t.el, 'app-ficha-header')['mexe']).toBe(true);
+    expect(t.el.textContent).toContain('Este personagem está marcado como morto.');
+    expect(t.el.textContent).not.toContain('só para leitura');
+    await t.escolher('Personagem');
+    expect(filho(t.el, 'app-ficha-resumo-tab[parte="personagem"]')['podeEditar']).toBe(true);
+  });
+
+  it('ficha ativa do dono segue como antes', async () => {
+    const t = await montar();
+
+    expect(filho(t.el, 'app-ficha-header')['mexe']).toBe(true);
+  });
+});

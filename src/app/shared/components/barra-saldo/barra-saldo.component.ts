@@ -110,6 +110,8 @@ export class BarraSaldoComponent {
   vitais = input<Vital[]>([]);
   /** O Mestre liberou: o que passa é informação, não erro */
   semLimite = input(false);
+  /** O jogador não tira o que já estava salvo */
+  soSobe = input(false);
   /** Com título, o placar é o cabeçalho do passo */
   titulo = input('');
   /** Teto por item, para "até 10 em cada" */
@@ -130,6 +132,7 @@ export class BarraSaldoComponent {
   protected readonly apoio = computed(() => {
     if (this.excesso()) {
       const quantos = `${pontos(-this.restantes())} de ${this.tipo()}`;
+      if (this.soSobe()) return `Passou ${quantos}. O que já estava salvo, só o Mestre tira.`;
       return this.tipo() === 'vantagem' ? `Baixe ou retire vantagens até acertar ${quantos}.` : `Tire ${quantos}.`;
     }
     if (this.semLimite()) return 'Sem limite: pode passar do total.';

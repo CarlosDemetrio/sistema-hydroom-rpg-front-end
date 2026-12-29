@@ -36,6 +36,12 @@ describe('BarraSaldoComponent', () => {
     expect(el.querySelector<HTMLElement>('[role=status] strong.text-2xl')!.style.color).toBe('var(--app-perda)');
   });
 
+  it('passou e o jogador não tira o que já estava salvo: diz de quem é', async () => {
+    const el = await montar({ restantes: -3, total: 60, soSobe: true });
+    expect(texto(el)).toContain('Passou 3 pontos de atributo. O que já estava salvo, só o Mestre tira.');
+    expect(texto(el)).not.toContain('Tire 3');
+  });
+
   it('vantagem que passou se baixa ou retira', async () => {
     expect(texto(await montar({ restantes: -1, total: 9, tipo: 'vantagem' })))
       .toContain('Baixe ou retire vantagens até acertar 1 ponto de vantagem.');

@@ -61,6 +61,7 @@ const comSinal = (n: number) => (n > 0 ? `+${n}` : menos(n));
         tipo="aptidão"
         [vitais]="vitais()"
         [semLimite]="semLimite()"
+        [soSobe]="!!gravados()"
       />
       @if (!semLimite() && pontosDisponiveis() === 0) {
         <p class="text-color-secondary">Você não tem pontos para distribuir agora.</p>
@@ -86,6 +87,9 @@ export class StepAptidoesComponent {
   /** Base gravada de cada aptidão: quem não cumpre fica travado nela */
   salvos = input<ReadonlyMap<number, number>>(new Map());
 
+  /** Base gravada, quando o jogador não pode tirar ponto; nulo deixa tirar */
+  readonly gravados = input<ReadonlyMap<number, number> | null>(null);
+
   aptidoesChanged = output<FichaAptidaoEditavel[]>();
 
   protected readonly aptidoes = computed(() => this.aptidoesAgrupadas().flatMap((g) => g.aptidoes));
@@ -102,7 +106,8 @@ export class StepAptidoesComponent {
         nome: a.aptidaoNome,
         grupo: grupo.tipoNome,
         valor: a.base,
-        minimo: 0,
+        minimo: this.gravados()?.get(a.aptidaoConfigId) ?? 0,
+        soSobe: !!this.gravados(),
         fixo: 0,
         detalhe: [
           a.sorte ? `Sorte ${comSinal(a.sorte)}` : '',

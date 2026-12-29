@@ -50,6 +50,8 @@ import {
 import { FichaItemDetalheDrawerComponent } from './ficha-item-detalhe-drawer/ficha-item-detalhe-drawer.component';
 import { FichaItemAdicionarDialogComponent, KitEscolhido } from './ficha-item-adicionar-dialog/ficha-item-adicionar-dialog.component';
 import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { ComprasPendentes } from './compras-pendentes.service';
 import { CarteiraComponent } from '../carteira/carteira.component';
 import { PassarItemDialogComponent } from './passar-item-dialog/passar-item-dialog.component';
 import { RegistroItensComponent } from './registro-itens/registro-itens.component';
@@ -161,8 +163,8 @@ const SEM_ALVOS: AlvosAjuste = { atributos: [], aptidoes: [], bonus: [], essenci
               </span>
             </div>
           }
-          @if (!tela.celular() && store.totalItens() > 0) {
-            <button pButton type="button" [disabled]="!podeAdicionar()" (click)="store.abrirDialogAdicionar()">
+          @if (!tela.celular() && store.totalItens() > 0 && podePegar()) {
+            <button pButton type="button" (click)="store.abrirDialogAdicionar()">
               <i pButtonIcon class="pi pi-plus" aria-hidden="true"></i>
               <span pButtonLabel>Adicionar item</span>
             </button>
@@ -179,6 +181,9 @@ const SEM_ALVOS: AlvosAjuste = { atributos: [], aptidoes: [], bonus: [], essenci
           @if (!store.sobrecarregado() && percentual() >= 80) {
             <span class="text-sm text-color-secondary">Perto do limite</span>
           }
+        }
+        @if (soOMestre()) {
+          <p class="m-0 text-sm text-color-secondary">Neste jogo, o Mestre entrega os itens.</p>
         }
         @if (penalizado()) {
           <app-aviso-carga [carga]="store.carga()" />
@@ -197,7 +202,7 @@ const SEM_ALVOS: AlvosAjuste = { atributos: [], aptidoes: [], bonus: [], essenci
         <app-empty-state
           message="A mochila está vazia."
           description="Armas, armaduras e tudo o que o personagem carrega aparecem aqui."
-          [actionLabel]="!tela.celular() && podeAdicionar() ? 'Adicionar item' : ''"
+          [actionLabel]="!tela.celular() && podePegar() ? 'Adicionar item' : ''"
           (action)="store.abrirDialogAdicionar()"
         />
       }
@@ -324,7 +329,7 @@ const SEM_ALVOS: AlvosAjuste = { atributos: [], aptidoes: [], bonus: [], essenci
       />
     }
 
-    @if (ativa() && tela.celular() && podeAdicionar() && !store.loading() && !store.erro()) {
+    @if (ativa() && tela.celular() && podePegar() && !store.loading() && !store.erro()) {
       <app-barra-acoes [principal]="acaoAdicionar" />
     }
 
@@ -335,6 +340,7 @@ const SEM_ALVOS: AlvosAjuste = { atributos: [], aptidoes: [], bonus: [], essenci
       [item]="itemDetalhado()"
       [podeEditar]="podeEditar()"
       [isMestre]="isMestre()"
+      [podeRepor]="podeRepor()"
       [ocupado]="store.ocupados().includes(store.itemDetalhado()?.id ?? -1)"
       [rascunho]="rascunho()"
       [encerrada]="encerrada()"
@@ -391,6 +397,7 @@ const SEM_ALVOS: AlvosAjuste = { atributos: [], aptidoes: [], bonus: [], essenci
       <app-ficha-item-adicionar-dialog
         [visivel]="true"
         (visivelChange)="onDialogAdicionarVisivelChange($event)"
+        [fichaId]="fichaId()"
         [jogoId]="jogoId()"
         [isMestre]="isMestre()"
         [salvando]="store.salvando()"
@@ -434,6 +441,8 @@ export class FichaEquipamentosTabComponent implements OnInit {
   private confirmationService = inject(ConfirmationService);
   private configStore = inject(ConfigStore);
   private itemService = inject(FichaItemService);
+  private readonly partes = inject(PartesJogoService);
+  private readonly compras = inject(ComprasPendentes);
 
   constructor() {
     const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -453,6 +462,12 @@ export class FichaEquipamentosTabComponent implements OnInit {
   };
 
   protected podeAdicionar = computed(() => this.podeEditar() || this.isMestre());
+  /** Jogo em que o jogador não pega item sozinho */
+  protected soOMestre = computed(() =>
+    !this.isMestre() && this.podeAdicionar() && this.partes.modoPegarItem(this.jogoId()) === 'SO_O_MESTRE');
+  /** Repor é pegar mais do mesmo, sem pagar */
+  protected podeRepor = computed(() => this.isMestre() || this.partes.modoPegarItem(this.jogoId()) === 'LIVRE');
+  protected podePegar = computed(() => this.podeAdicionar() && !this.soOMestre());
   protected comPeso = computed(() => this.store.pesoTotal() !== null);
   protected limite = computed(() => this.store.capacidadeCarga() ?? 0);
   /** A resposta trouxe a carga e ela tem o que dizer */
@@ -610,7 +625,8 @@ export class FichaEquipamentosTabComponent implements OnInit {
   }
 
   protected onAdicionarItem(request: AdicionarFichaItemRequest): void {
-    this.store.adicionar(this.fichaId(), request, () => this.gravado('Item adicionado à mochila.'));
+    this.store.adicionar(this.fichaId(), request,
+      () => this.entrou(request.compraId, 'Item adicionado à mochila.'), () => this.carteira()?.reler());
   }
 
   protected onAdicionarCustomizado(request: AdicionarFichaItemCustomizadoRequest): void {
@@ -619,10 +635,16 @@ export class FichaEquipamentosTabComponent implements OnInit {
     );
   }
 
-  protected onAdicionarKit({ kitId, nome, itens }: KitEscolhido): void {
-    this.store.adicionarKit(this.fichaId(), kitId, () =>
-      this.gravado(`${nome} na mochila: ${itens} ${itens === 1 ? 'item' : 'itens'}.`),
-    );
+  protected onAdicionarKit({ kitId, nome, itens, compra }: KitEscolhido): void {
+    this.store.adicionarKit(this.fichaId(), kitId,
+      () => this.entrou(compra?.compraId, `${nome} na mochila: ${itens} ${itens === 1 ? 'item' : 'itens'}.`),
+      compra, () => this.carteira()?.reler());
+  }
+
+  /** Na compra, o aviso diz o preço e o dinheiro é relido */
+  private entrou(compraId: string | undefined, aviso: string): void {
+    if (compraId) this.carteira()?.reler();
+    this.gravado((compraId ? this.compras.concluir(compraId) : undefined) ?? aviso);
   }
 
   protected onAlterarDurabilidade(event: { itemId: number; request: AlterarDurabilidadeRequest }): void {

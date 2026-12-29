@@ -25,8 +25,13 @@ export class UltimasAptidoesService {
   /** Vale quando o armazenamento está bloqueado */
   private readonly memoria = new Map<string, Uso[]>();
 
-  ids(fichaId: number, porTotal: number[], quantos = GUARDADAS): number[] {
-    return this.lugares(this.lidos(this.chave(fichaId), porTotal), porTotal, quantos).map((u) => u.id);
+  /** `primeiro` (as favoritas) abre a lista; o que sobra de lugar fica com as usadas há menos tempo */
+  ids(fichaId: number, porTotal: number[], quantos = GUARDADAS, primeiro: number[] = []): number[] {
+    const fixas = [...new Set(primeiro)].filter((id) => porTotal.includes(id)).slice(0, quantos);
+    const lugares = this.lugares(this.lidos(this.chave(fichaId), porTotal), porTotal, quantos)
+      .filter((u) => !fixas.includes(u.id));
+    const ficam = new Set([...lugares].sort((a, b) => b.em - a.em).slice(0, quantos - fixas.length));
+    return [...fixas, ...lugares.filter((u) => ficam.has(u)).map((u) => u.id)];
   }
 
   usar(fichaId: number, id: number, porTotal: number[], quantos = GUARDADAS): void {

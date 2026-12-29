@@ -189,6 +189,12 @@ describe('FichaHeaderComponent', () => {
     expect(npc.rotulos()).not.toContain('Imprimir ou salvar em PDF');
   });
 
+  it('ficha só para leitura: sai só o "Editar"', async () => {
+    const t = await renderComponent({ podeEditar: true, podeDuplicar: true, mexe: false });
+    expect(t.rotulos()).not.toContain('Editar');
+    expect(t.rotulos()).toEqual(expect.arrayContaining(['Retrato e imagens', 'Imprimir ou salvar em PDF', 'Duplicar']));
+  });
+
   it('sem nenhuma ação, o botão do menu não aparece', async () => {
     await renderComponent();
     expect(screen.queryByRole('button', { name: 'Ações da ficha' })).toBeNull();

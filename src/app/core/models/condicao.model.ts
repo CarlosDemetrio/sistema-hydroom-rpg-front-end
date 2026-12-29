@@ -43,9 +43,15 @@ export interface FichaCondicao {
   pelosItens?: string[];
 }
 
+/** Do que se pode aplicar; efeitos e dano de um acúmulo. Servidor antigo só manda id e nome. */
 export interface CondicaoAplicavel {
   condicaoId: number;
   nome: string;
+  descricao?: string | null;
+  duracaoTipo?: DuracaoCondicao;
+  duracaoRodadas?: number | null;
+  danoPorRodada?: number | null;
+  efeitos?: { alvoNome: string; valor: number }[];
 }
 
 export interface CondicoesDaFicha {

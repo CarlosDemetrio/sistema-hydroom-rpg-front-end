@@ -80,6 +80,20 @@ describe('UltimasAptidoesService', () => {
     expect(s.ids(7, TODAS)).toEqual([E, B, C, D]);
   });
 
+  it('(FE-239) favoritas primeiro, sem repetir, e o resto pelas últimas usadas', () => {
+    const s = servico();
+    expect(s.ids(7, TODAS, 4, [E, B])).toEqual([E, B, A, C]);
+    for (const id of [A, B, C, D]) usar(s, id);
+    // Sobra um lugar para quem não é favorita: a usada há menos tempo
+    expect(s.ids(7, TODAS, 2, [E])).toEqual([E, B]);
+    expect(s.ids(7, TODAS, 2, [A])).toEqual([A, B]);
+    expect(s.ids(7, TODAS, 4, [E])).toEqual([E, B, C, D]);
+  });
+
+  it('(FE-239) favorita que saiu do jogo é ignorada, e não passa dos lugares', () => {
+    expect(servico().ids(7, TODAS, 2, [99, D, C, B])).toEqual([D, C]);
+  });
+
   it('outra ficha e outro usuário têm listas próprias', () => {
     const s = servico();
     usar(s, E);

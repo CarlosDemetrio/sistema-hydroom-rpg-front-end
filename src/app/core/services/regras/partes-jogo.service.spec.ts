@@ -277,4 +277,29 @@ describe('PartesJogoService', () => {
     ler(partes, { partes: { MESA_ONLINE: true } });
     expect(partes.mesaAberta(1)).toBe(false);
   });
+
+  it('(FE-238) redistribuir, pegar item e sorte: sem resposta valem os do jogo que já existe', () => {
+    const partes = servico();
+    expect(partes.redistribui(1)).toBe(true);
+    expect(partes.modoPegarItem(1)).toBe('LIVRE');
+    expect(partes.numeroSorteTravado(1)).toBe(false);
+    ler(partes, {});
+    expect(partes.redistribui(1)).toBe(true);
+    expect(partes.modoPegarItem(1)).toBe('LIVRE');
+    expect(partes.numeroSorteTravado(1)).toBe(false);
+  });
+
+  it('(FE-238) guarda as três para a ficha sem internet, só do jogo lido', () => {
+    const partes = servico();
+    ler(partes, { jogadorRedistribuiPontos: false, modoPegarItem: 'PAGANDO', numeroSorteTravado: true });
+
+    for (const s of [partes, servico()]) {
+      expect(s.redistribui(1)).toBe(false);
+      expect(s.modoPegarItem(1)).toBe('PAGANDO');
+      expect(s.numeroSorteTravado(1)).toBe(true);
+      expect(s.redistribui(2)).toBe(true);
+      expect(s.modoPegarItem(2)).toBe('LIVRE');
+      expect(s.numeroSorteTravado(2)).toBe(false);
+    }
+  });
 });

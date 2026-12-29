@@ -742,6 +742,27 @@ describe('VantagensConfigComponent — aba pré-requisitos', () => {
       expect(configApiMock.addVantagemPreRequisito).toHaveBeenCalledWith(10, esperado);
     });
 
+    it('deve oferecer o tipo "Bônus" e chamar o servidor com bonusId e valorMinimo', async () => {
+      const { fixture, configApiMock } = await renderVantagens();
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const comp = fixture.componentInstance as any;
+
+      expect(comp.tiposPreRequisito).toContainEqual({ label: 'Bônus', value: 'BONUS' });
+      comp.selectedVantagem.set(vantagemTCOMock);
+      comp.novoPreRequisitoTipo.set('BONUS');
+      comp.onTipoPreRequisitoChange();
+      expect(comp.pedeValor()).toBe(true);
+      comp.novoPreRequisitoValorMinimo.set(5);
+      expect(comp.preRequisitoFormValido()).toBe(false);
+      comp.novoPreRequisitoBonusId.set(8);
+      expect(comp.preRequisitoFormValido()).toBe(true);
+
+      comp.addPreRequisito();
+
+      const esperado: AddPreRequisitoDto = { tipo: 'BONUS', bonusId: 8, valorMinimo: 5 };
+      expect(configApiMock.addVantagemPreRequisito).toHaveBeenCalledWith(10, esperado);
+    });
+
     it('deve chamar addVantagemPreRequisito com dto correto para tipo NIVEL', async () => {
       const addSubj = new Subject<VantagemPreRequisito>();
       const { fixture, configApiMock } = await renderVantagens({ addPreRequisitoSubject: addSubj });

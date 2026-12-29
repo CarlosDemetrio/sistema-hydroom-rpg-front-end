@@ -12,6 +12,8 @@ export function textoDoPreRequisito(pr: VantagemPreRequisito): string {
       return `Vantagem: ${pr.requisitoNome ?? '(excluído)'} (nível ${pr.nivelMinimo ?? 1})`;
     case 'ATRIBUTO':
       return `${pr.atributoAbreviacao ?? pr.atributoNome ?? '(excluído)'} \u2265 ${pr.valorMinimo ?? '?'}`;
+    case 'BONUS':
+      return `${pr.bonusNome ?? '(excluído)'} \u2265 ${pr.valorMinimo ?? '?'}`;
     case 'NIVEL':
       return `Nível \u2265 ${pr.valorMinimo ?? '?'}`;
     case 'APTIDAO':

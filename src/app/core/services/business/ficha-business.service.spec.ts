@@ -199,11 +199,25 @@ describe('FichaBusinessService', () => {
       let resultado: FichaCompletaData | undefined;
       service.loadFichaCompleta(1).subscribe(data => (resultado = data));
 
-      expect(fichasApiMock['getFicha']).toHaveBeenCalledWith(1);
-      expect(fichasApiMock['getFichaResumo']).toHaveBeenCalledWith(1);
+      expect(fichasApiMock['getFicha']).toHaveBeenCalledWith(1, expect.anything());
+      expect(fichasApiMock['getFichaResumo']).toHaveBeenCalledWith(1, expect.anything());
       expect(resultado).toBeDefined();
       expect(resultado!.ficha.id).toBe(1);
       expect(resultado!.resumo!.vidaTotal).toBe(80);
+    });
+
+    it.each([
+      ['lado a lado', [fichaJogadorStub]],
+      ['ficha primeiro', []],
+    ])('a recusa não vira aviso no topo, a tela já diz (%s)', (_caso, lista) => {
+      configurarTestBed(null, lista as Ficha[]);
+      fichasApiMock['getFicha'].mockReturnValue(of({ ...fichaJogadorStub, isNpc: false }));
+      fichasApiMock['getFichaResumo'].mockReturnValue(of(fichaResumoStub));
+
+      service.loadFichaCompleta(1).subscribe();
+
+      expect(fichasApiMock['getFicha'].mock.calls[0][1].get(SEM_AVISO_DE_RECUSA)).toBe(true);
+      expect(fichasApiMock['getFichaResumo'].mock.calls[0][1].get(SEM_AVISO_DE_RECUSA)).toBe(true);
     });
 
     it('deve atualizar a store com a ficha após carregar', () => {
@@ -254,7 +268,7 @@ describe('FichaBusinessService', () => {
 
       service.loadFichaCompleta(1).subscribe();
 
-      expect(fichasApiMock['getFicha']).toHaveBeenCalledWith(1);
+      expect(fichasApiMock['getFicha']).toHaveBeenCalledWith(1, expect.anything());
       expect(fichasApiMock['getFichaResumo']).toHaveBeenCalledWith(1, expect.anything());
     });
 

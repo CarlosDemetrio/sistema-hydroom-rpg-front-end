@@ -77,6 +77,14 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
                 <ul class="list-none p-0 m-0">
                   @for (a of grupo.linhas; track a.configId) {
                     <li class="linha flex align-items-center gap-2" [attr.data-teste]="'aptidao-' + a.configId">
+                      @if (favoritas(); as marcadas) {
+                        @let favorita = marcadas.includes(a.configId!);
+                        <button pButton type="button" severity="secondary" [text]="true" class="estrela flex-shrink-0"
+                          [attr.aria-pressed]="favorita" [attr.aria-label]="'Marcar ' + a.nome + ' como favorita'"
+                          (click)="favoritar.emit({ id: a.configId!, favorita: !favorita })">
+                          <i [class]="favorita ? 'pi pi-star-fill' : 'pi pi-star'" aria-hidden="true"></i>
+                        </button>
+                      }
                       <span class="flex-1 min-w-0">{{ a.nome }}</span>
                       <app-numero-de-teste class="flex-shrink-0" style="width: 92px" [nome]="a.nome" [valor]="a.total"
                         [dado]="faces()" [compacto]="true" (abrir)="abrir('aptidao', a.configId!)" />
@@ -95,6 +103,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
   styles: `
     .bonus { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 7px; }
     .linha { min-height: 56px; border-bottom: 1px solid var(--p-content-border-color); }
+    .estrela { width: 44px; height: 44px; justify-content: center; }
   `,
 })
 export class GavetaDeTestesComponent {
@@ -105,6 +114,9 @@ export class GavetaDeTestesComponent {
   readonly comLigacao = input(false);
   readonly comBonus = input(false);
   readonly aberta = input(false);
+  /** Ids das favoritas; nulo não mostra estrela */
+  readonly favoritas = input<number[] | null>(null);
+  readonly favoritar = output<{ id: number; favorita: boolean }>();
   readonly fechar = output<void>();
   /** Id (configId) da aptidão cujo número foi aberto */
   readonly usou = output<number>();

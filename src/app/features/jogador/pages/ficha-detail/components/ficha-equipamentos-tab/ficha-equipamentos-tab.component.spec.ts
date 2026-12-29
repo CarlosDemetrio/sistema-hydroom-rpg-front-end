@@ -16,6 +16,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FichaItemResponse, FichaInventarioResponse } from '@core/models/ficha-item.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { FichaItemService } from '@core/services/api/ficha-item.service';
+import { PartesJogoService } from '@core/services/regras/partes-jogo.service';
+import { ComprasPendentes } from './compras-pendentes.service';
 import { CarteiraApiService } from '@core/services/api/carteira-api.service';
 import { ligarCarteira } from '../carteira/carteira.testing';
 import { ConfigStore } from '@core/stores/config.store';
@@ -47,7 +49,7 @@ const ligar = (classe: { prototype: object }, entradas: string[], saidas: string
 ligar(FichaItemCardComponent, ['item', 'podeEditar', 'ocupado', 'rascunho', 'encerrada'], ['equipar', 'desequipar', 'usar', 'verDetalhes']);
 ligar(
   FichaItemDetalheDrawerComponent,
-  ['visivel', 'item', 'podeEditar', 'isMestre', 'ocupado', 'rascunho', 'encerrada'],
+  ['visivel', 'item', 'podeEditar', 'isMestre', 'podeRepor', 'ocupado', 'rascunho', 'encerrada'],
   ['equipar', 'desequipar', 'remover', 'alterarDurabilidade', 'usar', 'gastar', 'passar', 'repor', 'darEfeito',
     'editarEfeito', 'retirarEfeito'],
 );
@@ -369,6 +371,47 @@ describe('FichaEquipamentosTabComponent', () => {
     fora.raiz.remove();
     const leitura = await montar({ podeEditar: false });
     expect(leitura.raiz.querySelector('app-barra-acoes')).toBeNull();
+  });
+
+  it('no jogo em que só o Mestre entrega, o jogador lê isso no lugar do botão', async () => {
+    TestBed.overrideProvider(PartesJogoService, { useValue: { modoPegarItem: () => 'SO_O_MESTRE', ligada: () => true } });
+    const jogador = await montar();
+    expect(botoes('Adicionar item')).toHaveLength(0);
+    expect(textoDe(jogador.raiz)).toContain('Neste jogo, o Mestre entrega os itens.');
+    jogador.raiz.remove();
+    const mestre = await montar({ isMestre: true });
+    expect(botoes('Adicionar item')).toHaveLength(1);
+    expect(textoDe(mestre.raiz)).not.toContain('o Mestre entrega os itens');
+  });
+
+  it.each([['LIVRE', true], ['PAGANDO', false], ['SO_O_MESTRE', false]])('modo %s: o jogador repõe? %s', async (modo, pode) => {
+    TestBed.overrideProvider(PartesJogoService, { useValue: { modoPegarItem: () => modo, ligada: () => true } });
+    const jogador = await montar();
+    const drawer = (t: typeof jogador) => t.fixture.debugElement.query(By.directive(FichaItemDetalheDrawerComponent)).componentInstance;
+    expect(drawer(jogador).podeRepor()).toBe(pode);
+    jogador.raiz.remove();
+    expect(drawer(await montar({ isMestre: true })).podeRepor()).toBe(true);
+  });
+
+  it('só leitura não mostra "Adicionar item"', async () => {
+    await montar({ podeEditar: false });
+    expect(botoes('Adicionar item')).toHaveLength(0);
+  });
+
+  it('comprado: o aviso diz o preço e o dinheiro é relido', async () => {
+    Object.assign(api, { adicionar: vi.fn(() => of(item({ id: 9, nome: 'Adaga' }))) });
+    const t = await montar();
+    const id = TestBed.inject(ComprasPendentes).id('10:item:1:1', 'Compra feita: Adaga por 60 de Prata.');
+    // viewChild não liga em JIT
+    const reler = vi.fn();
+    (t.fixture.componentInstance as any).carteira = () => ({ reler });
+
+    (t.fixture.componentInstance as any).onAdicionarItem({
+      itemConfigId: 1, quantidade: 1, forcarAdicao: false, forma: 'COMPREI', compraId: id });
+    await t.atualizar();
+
+    expect(toast.success).toHaveBeenCalledWith('Compra feita: Adaga por 60 de Prata.');
+    expect(reler).toHaveBeenCalledTimes(1);
   });
 
   it('tabela no computador e linhas no celular', async () => {

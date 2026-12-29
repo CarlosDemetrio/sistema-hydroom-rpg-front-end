@@ -730,3 +730,119 @@ describe('RegrasConfigComponent: abre com o guardado', () => {
   });
 
 });
+
+describe('Regras do jogo: o que o jogador faz (FE-238)', () => {
+  const SEIS = {
+    ...TUDO,
+    partes: { ...TUDO.partes, DADO_TESTE: true, ROLAR_DADOS: true },
+    jogadoresPassamItens: true,
+    jogadorRedistribuiPontos: true,
+    modoPegarItem: 'LIVRE',
+    jogadorSomaDinheiro: true,
+    jogadorCuraTudo: true,
+    jogadorVeItensDoMestre: false,
+    numeroSorteTravado: false,
+  };
+  const INTERRUPTORES = [
+    ['Jogador redistribui pontos', 'jogadorRedistribuiPontos', true],
+    ['Jogador põe dinheiro para si', 'jogadorSomaDinheiro', true],
+    ['Jogador pode curar tudo', 'jogadorCuraTudo', true],
+    ['Mostrar itens que só o Mestre dá', 'jogadorVeItensDoMestre', false],
+    ['Travar o número da sorte', 'numeroSorteTravado', false],
+  ] as const;
+
+  async function abrir(regras: object = SEIS, salvar = vi.fn((_id: number, m: object) => of({ ...regras, ...m }))) {
+    prepararAjuda();
+    const partes = { ler: vi.fn(() => of(regras)), salvar, efeito: vi.fn(() => of({ personagens: 0, mensagem: '' })) };
+    const toast = { error: vi.fn(), success: vi.fn() };
+    const { fixture } = await render(RegrasConfigComponent, {
+      providers: [
+        { provide: PartesJogoService, useValue: partes },
+        { provide: CurrentGameService, useValue: { currentGameId: signal(7) } },
+        { provide: ToastService, useValue: toast },
+      ],
+    });
+    const assentar = async () => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    await assentar();
+    const chave = (nome: string) => screen.queryByRole('switch', { name: nome }) as HTMLInputElement | null;
+    const opcao = (nome: string) => screen.queryByRole('radio', { name: nome }) as HTMLInputElement | null;
+    return { partes, toast, assentar, chave, opcao };
+  }
+
+  it('cinco interruptores e um seletor de três opções, com os valores do servidor', async () => {
+    const t = await abrir();
+    for (const [nome, , valor] of INTERRUPTORES) expect(t.chave(nome)?.checked, nome).toBe(valor);
+    expect(screen.getByRole('radiogroup', { name: 'Como o jogador pega item' })).toBeTruthy();
+    expect(t.opcao('Livre')!.checked).toBe(true);
+    expect(t.opcao('Pagando')!.checked).toBe(false);
+    expect(t.opcao('Só o Mestre')!.checked).toBe(false);
+  });
+
+  it('ficam em "Na mesa", depois de passar itens, na ordem do pacote', async () => {
+    await abrir();
+    const grupo = screen.getByRole('heading', { name: 'Na mesa' }).closest('section')!;
+    const texto = grupo.textContent!;
+    const posicoes = [
+      'Jogadores passam itens entre si', 'Jogador redistribui pontos', 'Como o jogador pega item',
+      'Jogador põe dinheiro para si', 'Jogador pode curar tudo', 'Mostrar itens que só o Mestre dá',
+      'Travar o número da sorte',
+    ].map((nome) => texto.indexOf(nome));
+    expect(posicoes).not.toContain(-1);
+    expect(posicoes).toEqual([...posicoes].sort((a, b) => a - b));
+  });
+
+  it('cada uma tem o seu "?"', async () => {
+    await abrir();
+    for (const titulo of ['Redistribuir pontos', 'Como pegar item', 'Somar dinheiro', 'Curar tudo',
+      'Itens que só o Mestre dá', 'Travar o número da sorte']) {
+      expect(screen.getByRole('button', { name: `Ajuda: ${titulo}` }), titulo).toBeTruthy();
+    }
+  });
+
+  it('trocar cada interruptor envia só o campo dele', async () => {
+    const t = await abrir();
+    for (const [nome, campo, valor] of INTERRUPTORES) {
+      t.partes.salvar.mockClear();
+      fireEvent.click(t.chave(nome)!);
+      await t.assentar();
+      expect(t.partes.salvar, nome).toHaveBeenCalledExactlyOnceWith(7, { [campo]: !valor });
+    }
+  });
+
+  it('escolher outra forma de pegar envia só ela', async () => {
+    const t = await abrir();
+    fireEvent.click(t.opcao('Pagando')!);
+    await t.assentar();
+    expect(t.partes.salvar).toHaveBeenCalledExactlyOnceWith(7, { modoPegarItem: 'PAGANDO' });
+    expect(t.opcao('Pagando')!.checked).toBe(true);
+  });
+
+  it('com erro, o interruptor e o seletor voltam ao que eram e a frase do servidor aparece', async () => {
+    const falha = vi.fn(() => timer(5).pipe(map((): never => { throw { error: { message: 'Recusado.' } }; })));
+    const t = await abrir(SEIS, falha as never);
+    fireEvent.click(t.chave('Jogador pode curar tudo')!);
+    fireEvent.click(t.opcao('Só o Mestre')!);
+    await t.assentar();
+    await new Promise((r) => setTimeout(r, 20));
+    await t.assentar();
+    expect(t.chave('Jogador pode curar tudo')!.checked).toBe(true);
+    expect(t.opcao('Livre')!.checked).toBe(true);
+    expect(t.toast.error).toHaveBeenCalledWith('Recusado.');
+  });
+
+  it('servidor sem os campos não mostra nenhum', async () => {
+    const t = await abrir({ ...TUDO, partes: SEIS.partes, jogadoresPassamItens: true });
+    for (const [nome] of INTERRUPTORES) expect(t.chave(nome), nome).toBeNull();
+    expect(screen.queryByText('Como o jogador pega item')).toBeNull();
+  });
+
+  it('travar o número da sorte só aparece com o dado dos testes ligado', async () => {
+    const t = await abrir({ ...SEIS, partes: { ...SEIS.partes, DADO_TESTE: false } });
+    expect(t.chave('Travar o número da sorte')).toBeNull();
+    expect(t.chave('Jogador pode curar tudo')).not.toBeNull();
+  });
+});

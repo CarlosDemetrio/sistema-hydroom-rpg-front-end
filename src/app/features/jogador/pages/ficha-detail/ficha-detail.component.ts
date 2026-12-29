@@ -241,6 +241,7 @@ const ALVOS_DE_AJUSTE = ['ATRIBUTO', 'APTIDAO', 'BONUS', 'VIDA', 'ESSENCIA', 'AM
           [resumo]="resumoDoCabecalho()!"
           [mostrarVida]="abaAtiva() !== 'sessao' && !somenteResumo()"
           [podeEditar]="podeEditar()"
+          [mexe]="mexeNaFicha()"
           [podeDeletar]="podeDeletar()"
           [podeDuplicar]="podeDuplicar()"
           [mostrarBotaoVisibilidade]="mostrarPainelNpc() && !tela.painelAoLado()"
@@ -296,7 +297,7 @@ const ALVOS_DE_AJUSTE = ['ATRIBUTO', 'APTIDAO', 'BONUS', 'VIDA', 'ESSENCIA', 'AM
             } @else if (ficha()!.status === 'MORTA' || ficha()!.status === 'ABANDONADA') {
               <div class="faixa-estado">
                 <p-message severity="secondary" icon="pi pi-info-circle">
-                  Este personagem está marcado como {{ ficha()!.status === 'MORTA' ? 'morto' : 'abandonado' }}.
+                  Este personagem está marcado como {{ ficha()!.status === 'MORTA' ? 'morto' : 'abandonado' }}.@if (!isMestre()) {&ngsp;A ficha é só para leitura; o Diário continua aberto.}
                 </p-message>
               </div>
             }
@@ -464,7 +465,8 @@ const ALVOS_DE_AJUSTE = ['ATRIBUTO', 'APTIDAO', 'BONUS', 'VIDA', 'ESSENCIA', 'AM
                                   [ficha]="ficha()"
                                   [isMestre]="isMestre()"
                                   [aparencia]="aparencia()"
-                                  [podeEditar]="podeEditar()"
+                                  [podeEditar]="mexeNaFicha()"
+                                  [veNumeroSorte]="podeEditar()"
                                   (editarAparencia)="editarAparencia()"
                                   (abrirDialogXp)="dialogXpVisivel.set(true)"
                                   [recarregar]="estadoMudou()"
@@ -478,7 +480,7 @@ const ALVOS_DE_AJUSTE = ['ATRIBUTO', 'APTIDAO', 'BONUS', 'VIDA', 'ESSENCIA', 'AM
                                     [fichaId]="fichaId()!"
                                     [jogoId]="ficha()!.jogoId"
                                     [nome]="ficha()!.nome"
-                                    [podeEditar]="podeEditar() && ficha()!.status !== 'MORTA' && ficha()!.status !== 'ABANDONADA'"
+                                    [podeEditar]="mexeNaFicha() && ficha()!.status !== 'MORTA' && ficha()!.status !== 'ABANDONADA'"
                                     [recarregar]="estadoMudou()"
                                     [progressao]="progressao()"
                                     [classe]="ficha()!.classeNome ?? ''"
@@ -509,7 +511,7 @@ const ALVOS_DE_AJUSTE = ['ATRIBUTO', 'APTIDAO', 'BONUS', 'VIDA', 'ESSENCIA', 'AM
                           <app-ficha-vantagens-tab
                             [fichaId]="fichaId()!"
                             [jogoId]="ficha()!.jogoId"
-                            [podeAumentarNivel]="podeEditar() && !numerosSoDoMestre()"
+                            [podeAumentarNivel]="mexeNaFicha() && !numerosSoDoMestre()"
                             [isMestre]="isMestre()"
                             [ativa]="abaAtiva() === 'vantagens'"
                             (vantagensAlteradas)="relerResumo()"
@@ -528,7 +530,7 @@ const ALVOS_DE_AJUSTE = ['ATRIBUTO', 'APTIDAO', 'BONUS', 'VIDA', 'ESSENCIA', 'AM
                             <app-ficha-equipamentos-tab
                               [fichaId]="fichaId()!"
                               [jogoId]="ficha()!.jogoId"
-                              [podeEditar]="podeEditar()"
+                              [podeEditar]="mexeNaFicha()"
                               [isMestre]="isMestre()"
                               [ehDono]="ficha()!.jogadorId === userIdNumber()"
                               [ativa]="abaAtiva() === 'mochila'"
@@ -1118,6 +1120,8 @@ export class FichaDetailComponent implements OnInit {
     const f = this.ficha();
     return !!f && this.fichaBusinessService.canEdit(f);
   });
+  /** Ficha morta ou abandonada é só leitura para o jogador; o Mestre segue mexendo */
+  protected readonly mexeNaFicha = computed(() => this.podeEditar() && (this.isMestre() || !this.encerrada()));
   protected companheiro = computed(() => ehCompanheiro(this.ficha()));
   /** Ficha cujos feitos de Glória estão abertos */
   protected readonly gloriaDe = signal<number | null>(null);

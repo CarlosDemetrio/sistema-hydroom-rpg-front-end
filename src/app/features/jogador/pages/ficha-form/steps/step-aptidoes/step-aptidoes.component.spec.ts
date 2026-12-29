@@ -148,3 +148,12 @@ describe('StepAptidoesComponent com exigência', () => {
     expect(t.texto()).toContain('Você pode pôr mesmo assim.');
   });
 });
+
+describe('StepAptidoesComponent: só o Mestre tira ponto (FE-241)', () => {
+  it('o gravado é o mínimo, e a frase muda', async () => {
+    const t = await montar({ pontosDisponiveis: 2, gravados: new Map([[1, 2]]) });
+
+    expect(botao('Diminuir Aptidão 1').disabled).toBe(true);
+    expect(t.texto()).toContain('Neste jogo, só o Mestre tira pontos já distribuídos.');
+  });
+});

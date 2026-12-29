@@ -525,6 +525,7 @@ const TOQUE_DUPLO_MS = 400;
                   <app-step-atributos
                     [atributos]="atributos.itens()"
                     [itensDoKit]="status() === 'RASCUNHO'"
+                    [gravados]="gravadosDeAtributo()"
                     [podeVerItens]="!!numeracao().equipamentos"
                     (verItens)="irPara(numeracao().equipamentos!)"
                     [pontosDisponiveis]="atributos.total()"
@@ -567,6 +568,7 @@ const TOQUE_DUPLO_MS = 400;
                     [semNiveis]="semNiveis()"
                     [semLimite]="semLimite()"
                     [salvos]="aptidoesGravadas()"
+                    [gravados]="gravadosDeAptidao()"
                     (aptidoesChanged)="aptidoes.itens.set($event)"
                   />
                 }
@@ -1283,7 +1285,9 @@ export class FichaWizardComponent implements OnInit {
       .map(([nome, passo, tipo, sobra]) => ({
         nome,
         passo: this.chaves().indexOf(passo) + 1,
-        texto: `Retire ${-sobra} ${sobra === -1 ? 'ponto' : 'pontos'} de ${tipo}.`,
+        texto: this.pontosPresos() && passo !== 'vantagens'
+          ? `Passou ${-sobra} ${sobra === -1 ? 'ponto' : 'pontos'} de ${tipo}. O que já estava salvo, só o Mestre tira.`
+          : `Retire ${-sobra} ${sobra === -1 ? 'ponto' : 'pontos'} de ${tipo}.`,
       }));
   });
 
@@ -1331,6 +1335,14 @@ export class FichaWizardComponent implements OnInit {
   readonly aptidoesGravadas = computed<ReadonlyMap<number, number>>(
     () => new Map(this.aptidoes.salvos().map((a) => [a.aptidaoConfigId, a.base])),
   );
+
+  /** Regra do jogo: fora do rascunho, só o Mestre tira ponto já distribuído */
+  private readonly pontosPresos = computed(() =>
+    !this.ehMestre() && this.status() !== 'RASCUNHO' && !this.partes.redistribui(this.jogoId()));
+  readonly gravadosDeAtributo = computed(() => this.pontosPresos()
+    ? new Map(this.atributos.salvos().map((a) => [a.atributoConfigId, a.base]))
+    : null);
+  readonly gravadosDeAptidao = computed(() => (this.pontosPresos() ? this.aptidoesGravadas() : null));
 
   private readonly basesDeAptidao = computed<ReadonlyMap<number, number>>(
     () => new Map(this.aptidoes.itens().map((a) => [a.aptidaoConfigId, a.base])),
@@ -1745,6 +1757,10 @@ export class FichaWizardComponent implements OnInit {
       .subscribe();
   }
 
+  private encerradaParaJogador(ficha: { status: FichaStatus }): boolean {
+    return !this.ehMestre() && (ficha.status === 'MORTA' || ficha.status === 'ABANDONADA');
+  }
+
   abrirFicha(): void {
     this.carregandoFicha.set(true);
     this.erroFicha.set(false);
@@ -1752,7 +1768,9 @@ export class FichaWizardComponent implements OnInit {
       ficha: this.fichasApi.getFicha(this.fichaId()!).pipe(
         // O assistente pede raça e classe: companheiro volta para a ficha dele
         tap((ficha) => {
-          if (!ehCompanheiro(ficha)) return;
+          const encerrada = this.encerradaParaJogador(ficha);
+          if (encerrada) this.toastService.warning('Este personagem não recebe mais mudanças.', 'Atenção');
+          if (!encerrada && !ehCompanheiro(ficha)) return;
           const area = this.ehMestre() ? '/mestre' : '/jogador';
           void this.router.navigate([area, 'fichas', ficha.id], { replaceUrl: true });
         }),
@@ -1767,7 +1785,7 @@ export class FichaWizardComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: ({ ficha, aparencia, kit, resumo }) => {
-          if (ehCompanheiro(ficha)) return;
+          if (ehCompanheiro(ficha) || this.encerradaParaJogador(ficha)) return;
           this.kit.set(kit);
           const gravada = normalizarAparencia(aparencia);
           this.aparenciaSalva = JSON.stringify(gravada);

@@ -17,7 +17,7 @@ import { AtributoConfig } from '@core/models/atributo-config.model';
 import { ConfigApiService } from '@core/services/api/config-api.service';
 import { CurrentGameService } from '@core/services/current-game.service';
 import { EntregaHabilidade } from '@core/models/ficha-habilidade.model';
-import { EvolucaoCompanheiro, PartesJogoService, RegrasDoJogo } from '@core/services/regras/partes-jogo.service';
+import { EvolucaoCompanheiro, ModoPegarItem, PartesJogoService, RegrasDoJogo } from '@core/services/regras/partes-jogo.service';
 import { ItemCatalogo, PARTES, Parte } from '@core/services/regras/partes.catalogo';
 import { comGuardado, peloPacote } from '@core/services/regras/regras-jogo.service';
 import { ToastService } from '@services/toast.service';
@@ -35,6 +35,33 @@ type Lido = { r: RegrasDoJogo; atributos: AtributoConfig[] | null };
 const AFETA = 'AFETA';
 const EXCEDE = 'EXCEDE';
 const RECUPERA = 'RECUPERA';
+
+/** O que o jogador faz sozinho: campo ausente na resposta, o controle não aparece */
+const DO_JOGADOR = [
+  {
+    chave: 'REDISTRIBUI', campo: 'jogadorRedistribuiPontos', nome: 'Jogador redistribui pontos',
+    ajuda: 'config.regras.redistribuiPontos',
+    frase: 'Desligado, depois de finalizar só o Mestre tira ponto de atributo ou aptidão.',
+  },
+  {
+    chave: 'SOMA', campo: 'jogadorSomaDinheiro', nome: 'Jogador põe dinheiro para si',
+    ajuda: 'config.regras.somaDinheiro', frase: 'Desligado, ele só gasta e troca.',
+  },
+  {
+    chave: 'CURA', campo: 'jogadorCuraTudo', nome: 'Jogador pode curar tudo',
+    ajuda: 'config.regras.curaTudo', frase: 'Desligado, ele ainda cura um valor por vez.',
+  },
+  {
+    chave: 'ITENS_DO_MESTRE', campo: 'jogadorVeItensDoMestre', nome: 'Mostrar itens que só o Mestre dá',
+    ajuda: 'config.regras.itensDoMestre', frase: 'Desligado, eles somem do catálogo dos jogadores.',
+  },
+  {
+    chave: 'SORTE', campo: 'numeroSorteTravado', nome: 'Travar o número da sorte',
+    ajuda: 'config.regras.sorteTravada', frase: 'Ligado, depois de escolhido só o Mestre muda.',
+  },
+] as const;
+
+type DoJogador = (typeof DO_JOGADOR)[number];
 
 /** "desligado", no gênero e número do nome de cada parte */
 const DESLIGADA: Record<Parte, string> = {
@@ -70,7 +97,7 @@ const PAPEIS = [
 
 type Papel = (typeof PAPEIS)[number];
 type Papeis = Record<Papel['chave'], number | null>;
-type Chave = Parte | typeof AFETA | typeof EXCEDE | typeof RECUPERA | 'CUSTO' | 'DADO' | 'ENTRADA' | 'PASSAM' | 'ENTREGA' | 'EVOLUCAO' | 'LIMITE' | 'RENASCIDO' | Papel['chave'];
+type Chave = Parte | typeof AFETA | typeof EXCEDE | typeof RECUPERA | 'CUSTO' | 'DADO' | 'ENTRADA' | 'PASSAM' | 'ENTREGA' | 'EVOLUCAO' | 'LIMITE' | 'RENASCIDO' | 'PEGAR' | DoJogador['chave'] | Papel['chave'];
 
 /** A mesma fórmula fixa nos dois modos, para comparar */
 const comQuatro = (modo: ModoCusto) =>
@@ -249,6 +276,40 @@ const comQuatro = (modo: ModoCusto) =>
                     (ngModelChange)="trocarPassam($event)" [disabled]="gravando().has('PASSAM') || !!perguntando()" />
                 </li>
               }
+              @if (grupo.nome === 'Na mesa') {
+                @for (regra of doJogador(); track regra.chave) {
+                  <li class="flex align-items-center gap-3 border-bottom-1 surface-border">
+                    <div class="flex-1 min-w-0 py-2">
+                      <span class="flex align-items-center gap-1">
+                        <label [for]="'parte-' + regra.chave" class="text-xl font-semibold cursor-pointer">{{ regra.nome }}</label>
+                        <app-ajuda [chave]="regra.ajuda" />
+                      </span>
+                      <span class="text-sm text-color-secondary">{{ regra.frase }}</span>
+                    </div>
+                    <p-toggleswitch [inputId]="'parte-' + regra.chave" [ngModel]="valores()[regra.chave]"
+                      (ngModelChange)="trocarDoJogador(regra, $event)"
+                      [disabled]="gravando().has(regra.chave) || !!perguntando()" />
+                  </li>
+                  <!-- O seletor vem logo depois de redistribuir -->
+                  @if (regra.chave === 'REDISTRIBUI' && modoPegar(); as pegar) {
+                    <li class="border-bottom-1 surface-border py-2">
+                      <div class="flex align-items-center gap-1">
+                        <span id="pegar-rotulo" class="text-xl font-semibold">Como o jogador pega item</span>
+                        <app-ajuda chave="config.regras.modoPegarItem" />
+                      </div>
+                      <ul class="list-none p-0 m-0" role="radiogroup" aria-labelledby="pegar-rotulo">
+                        @for (o of opcoesDePegar; track o.modo) {
+                          <li class="flex align-items-center gap-3">
+                            <p-radiobutton name="modoPegarItem" [inputId]="'pegar-' + o.modo" [value]="o.modo" [ngModel]="pegar"
+                              (ngModelChange)="trocarPegar($event)" [disabled]="gravando().has('PEGAR') || !!perguntando()" />
+                            <label [for]="'pegar-' + o.modo" class="opcao flex-1 min-w-0 flex align-items-center cursor-pointer">{{ o.nome }}</label>
+                          </li>
+                        }
+                      </ul>
+                    </li>
+                  }
+                }
+              }
             </ul>
           </section>
         }
@@ -334,6 +395,9 @@ const comQuatro = (modo: ModoCusto) =>
       justify-content: center;
       min-height: 56px;
     }
+    .opcao {
+      min-height: 44px;
+    }
   `],
 })
 export class RegrasConfigComponent {
@@ -356,6 +420,16 @@ export class RegrasConfigComponent {
     { modo: 'TOTAL' as const, nome: 'O número é o custo total', exemplo: comQuatro('TOTAL') },
     { modo: 'POR_NIVEL' as const, nome: 'Cada nível é pago à parte', exemplo: comQuatro('POR_NIVEL') },
   ];
+  /** Nulo com servidor sem o campo: o seletor não aparece */
+  protected readonly modoPegar = signal<ModoPegarItem | null>(null);
+  protected readonly opcoesDePegar: { modo: ModoPegarItem; nome: string }[] = [
+    { modo: 'LIVRE', nome: 'Livre' },
+    { modo: 'PAGANDO', nome: 'Pagando' },
+    { modo: 'SO_O_MESTRE', nome: 'Só o Mestre' },
+  ];
+  /** Sem o dado dos testes, o número da sorte não sai em rolagem nenhuma */
+  protected readonly doJogador = computed(() => DO_JOGADOR.filter((r) => this.valores()[r.chave] !== undefined
+    && (r.chave !== 'SORTE' || this.valores().DADO_TESTE !== false)));
   /** Nulo com servidor sem o campo: a linha não aparece */
   protected readonly dadoTeste = signal<number | null>(null);
   protected readonly opcoesDeDado = [4, 6, 8, 10, 12, 20].map((faces) => ({ faces, nome: `d${faces}` }));
@@ -457,8 +531,10 @@ export class RegrasConfigComponent {
       ...(r.renascidoCumpreNivelDoItem === undefined ? {} : { RENASCIDO: r.renascidoCumpreNivelDoItem }),
       ...(r.entradaComAprovacao === undefined ? {} : { ENTRADA: r.entradaComAprovacao === true }),
       ...(r.jogadoresPassamItens === undefined ? {} : { PASSAM: r.jogadoresPassamItens }),
+      ...Object.fromEntries(DO_JOGADOR.filter((d) => r[d.campo] !== undefined).map((d) => [d.chave, r[d.campo]])),
     });
     this.modoCusto.set(r.modoCustoVantagem ?? null);
+    this.modoPegar.set(r.modoPegarItem ?? null);
     this.dadoTeste.set(r.dadoTeste ?? null);
     this.entrega.set(r.entregaHabilidade ?? null);
     this.evolucao.set(r.evolucaoCompanheiro ?? null);
@@ -520,6 +596,26 @@ export class RegrasConfigComponent {
 
   protected trocarRecupera(ligar: boolean): void {
     if (this.comecar(RECUPERA, ligar)) this.gravar(RECUPERA, ligar, { subirNivelRecupera: ligar });
+  }
+
+  protected trocarDoJogador({ chave, campo }: DoJogador, ligar: boolean): void {
+    if (this.comecar(chave, ligar)) this.gravar(chave, ligar, { [campo]: ligar });
+  }
+
+  /** Não mexe em ficha nenhuma: grava sem perguntar */
+  protected trocarPegar(modo: ModoPegarItem): void {
+    const antes = this.modoPegar();
+    if (modo === antes || this.perguntando() || this.gravando().has('PEGAR')) return;
+    this.modoPegar.set(modo);
+    this.gravando.update((g) => new Set(g).add('PEGAR'));
+    this.partes.salvar(this.jogoId, { modoPegarItem: modo }).subscribe({
+      next: (r) => this.terminar('PEGAR', r),
+      error: (e: { error?: { message?: string } }) => {
+        this.modoPegar.set(antes);
+        this.terminar('PEGAR');
+        this.toast.error(e.error?.message ?? 'Não foi possível gravar. Confira a conexão.');
+      },
+    });
   }
 
   protected trocarPassam(ligar: boolean): void {

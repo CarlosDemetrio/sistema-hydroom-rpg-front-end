@@ -9,7 +9,7 @@ import { HttpClient, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, Input, Output, inject, signal, ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { fireEvent, render, screen } from '@testing-library/angular';
 import { Confirmation, ConfirmationService } from 'primeng/api';
 import { of } from 'rxjs';
@@ -19,6 +19,7 @@ import { FichaEstadoCombate, FichaResumo } from '@core/models/ficha.model';
 import { FichaBusinessService } from '@core/services/business/ficha-business.service';
 import { FichasApiService } from '@core/services/api/fichas-api.service';
 import { ConfigStore } from '@core/stores/config.store';
+import { RolagensService } from '@core/services/rolagens.service';
 import { AcaoBarra, BarraAcoesComponent } from '@shared/components/barra-acoes/barra-acoes.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
 import { AuthService } from '@services/auth.service';
@@ -37,7 +38,7 @@ import { FichaSessaoTabComponent } from './ficha-sessao-tab.component';
 
 // JIT: as peças das aptidões usam input() e output()
 for (const [peca, entradas] of [
-  [GavetaDeTestesComponent, ['titulo', 'resumo', 'jogoId', 'comBonus', 'aberta']],
+  [GavetaDeTestesComponent, ['titulo', 'resumo', 'jogoId', 'comBonus', 'aberta', 'favoritas']],
   [NumeroDeTesteComponent, ['nome', 'valor', 'dado', 'compacto']],
   [GavetaDaContaComponent, ['conta', 'dado', 'de', 'daFicha', 'jogoId']], [ContaComDadoComponent, ['conta', 'dado', 'de', 'daFicha', 'jogoId']],
   [TabelaDoDadoComponent, ['bonus', 'faces', 'daFicha', 'chave', 'semFrase', 'marcada']], [ParcelasComponent, ['parcelas', 'total']],
@@ -45,7 +46,7 @@ for (const [peca, entradas] of [
   for (const nome of entradas) Input({ isSignal: true, alias: nome } as Input)(peca.prototype, nome);
 }
 Output()(NumeroDeTesteComponent.prototype, 'abrir');
-for (const nome of ['fechar', 'usou']) Output()(GavetaDeTestesComponent.prototype, nome);
+for (const nome of ['fechar', 'usou', 'favoritar']) Output()(GavetaDeTestesComponent.prototype, nome);
 Output()(GavetaDaContaComponent.prototype, 'fechar');
 
 for (const nome of ['carga', 'comLinha']) {
@@ -136,6 +137,7 @@ describe('FichaSessaoTabComponent', () => {
   const atributos = vi.fn();
   const alterado = vi.fn();
   const canais: EventSource[] = [];
+  const rolagens = { mao: signal<unknown>(null), ultima: signal<unknown>('a de antes') };
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -289,6 +291,103 @@ describe('FichaSessaoTabComponent', () => {
 
     expect(document.body.textContent).toContain('Só o Mestre aplica esta condição.');
     http.expectNone(URL_CONDICOES);
+  });
+
+  const amedrontado = {
+    condicaoId: 2, nome: 'Amedrontado', descricao: 'Treme diante do inimigo.', duracaoTipo: 'RODADAS' as const,
+    duracaoRodadas: 3, danoPorRodada: 3, efeitos: [{ alvoNome: 'Agilidade', valor: -2 }],
+  };
+
+  async function verCondicao(celular = true) {
+    const t = await montar({ celular, inicial: estado({ condicoes: [], aplicaveis: [amedrontado] }) });
+    t.clicar('Adicionar condição');
+    t.clicar('Amedrontado');
+    const gaveta = () => document.body.querySelector('.p-drawer')!.textContent!.replace(/\s+/g, ' ');
+    const escolher = (nome: string) => {
+      fireEvent.click(screen.getByRole('radio', { name: nome }));
+      t.atualizar();
+    };
+    const aplicar = () => screen.getByRole('button', { name: 'Aplicar Amedrontado' }) as HTMLButtonElement;
+    return { ...t, gaveta, escolher, aplicar };
+  }
+
+  it('(FE-239) tocar no nome mostra o que a condição faz e não aplica; voltar volta à lista', async () => {
+    const t = await verCondicao();
+    http.expectNone(URL_CONDICOES);
+    for (const texto of ['Treme diante do inimigo.', 'Agilidade −2', '3 de dano por rodada', 'Quanto dura']) {
+      expect(t.gaveta()).toContain(texto);
+    }
+    await Promise.resolve();
+    t.atualizar();
+    expect((screen.getByRole('radio', { name: 'Por algumas rodadas' }) as HTMLInputElement).checked).toBe(true);
+    t.clicar('Voltar às condições');
+    expect(t.gaveta()).not.toContain('Quanto dura');
+    expect(screen.getByRole('button', { name: 'Amedrontado' })).toBeTruthy();
+    http.expectNone(URL_CONDICOES);
+  });
+
+  it('(FE-239) sem mudar a duração, o pedido leva só a condição', async () => {
+    const t = await verCondicao();
+    t.clicar('Aplicar Amedrontado');
+    expect(http.expectOne(URL_CONDICOES).request.body).toEqual({ condicaoId: 2 });
+  });
+
+  it('(FE-239) duração trocada vai no pedido', async () => {
+    const t = await verCondicao(false);
+    t.escolher('Até retirar');
+    t.clicar('Aplicar Amedrontado');
+    expect(http.expectOne(URL_CONDICOES).request.body).toEqual({ condicaoId: 2, duracaoTipo: 'ATE_RETIRAR' });
+  });
+
+  it('(FE-239) rodadas trocadas vão no pedido; vazias ou zero o botão espera e diz por quê', async () => {
+    const t = await verCondicao();
+    for (const valor of [null, 0]) {
+      t.component['rodadas'].set(valor);
+      t.atualizar();
+      expect(t.aplicar().disabled).toBe(true);
+      expect(t.gaveta()).toContain('Diga por quantas rodadas.');
+    }
+    t.component['rodadas'].set(5);
+    t.atualizar();
+    expect(t.gaveta()).not.toContain('Diga por quantas rodadas.');
+    t.clicar('Aplicar Amedrontado');
+    expect(http.expectOne(URL_CONDICOES).request.body)
+      .toEqual({ condicaoId: 2, duracaoTipo: 'RODADAS', rodadas: 5 });
+  });
+
+  it.each([false, true])('(FE-239) jogo em que só o Mestre cura tudo: o jogador não vê (celular: %s)', async (celular) => {
+    await montar({ celular, inicial: estado({ podeCurarTudo: false }) });
+    expect(screen.queryByRole('button', { name: 'Curar tudo' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Zerar a vida' })).toBeTruthy();
+  });
+
+  it('(FE-239) o Mestre continua com "Curar tudo"', async () => {
+    await montar({ isMestre: true, inicial: estado({ podeCurarTudo: false }) });
+    expect(screen.getByRole('button', { name: 'Curar tudo' })).toBeTruthy();
+  });
+
+  const comDados = () => estado({
+    dados: [{ nome: 'Corte de Vidro', dado: '2d6', proximoDado: null, proximoNivel: null, proximaVantagem: null }],
+    habilidades,
+  });
+
+  it('(FE-239) o dano vira botão: monta a mão, apaga a rolagem de antes e abre os Dados sem rolar', async () => {
+    const t = await montar({ inicial: comDados() });
+    const navegar = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    expect(screen.getByRole('button', { name: 'Rolar 3d6: Baforada' }).textContent).toContain('3D6');
+    // Conta que o texto não resolve continua texto
+    expect(screen.queryByRole('button', { name: /Rolar .*Golpe giratório/ })).toBeNull();
+    t.clicar('Rolar 2d6: Corte de Vidro');
+    expect(rolagens.mao()).toEqual({ grupos: [{ faces: 6, quantos: 2 }], soma: 0, vale: 'todos' });
+    expect(rolagens.ultima()).toBeNull();
+    expect(navegar).toHaveBeenCalledWith(['/dados']);
+  });
+
+  it('(FE-239) rolar no aplicativo desligado: o dano é o texto de sempre', async () => {
+    const t = await montar({ inicial: comDados(), regras: { partes: { ROLAR_DADOS: false } } });
+    expect(screen.queryByRole('button', { name: /^Rolar / })).toBeNull();
+    expect(t.texto()).toContain('2d6');
+    expect(t.texto()).toContain('3D6');
   });
 
   it('jogador sem nada para aplicar não vê o botão nem o cartão', async () => {
@@ -788,6 +887,61 @@ describe('FichaSessaoTabComponent', () => {
       expect(document.body.querySelector('input[aria-label="Buscar aptidão"]')).not.toBeNull();
     });
 
+    const URL_FAVORITA = `${URL_FICHA}/aptidoes/13/favorita`;
+    const estrela = () => document.body.querySelector<HTMLButtonElement>('button[aria-label="Marcar Furtividade como favorita"]');
+
+    it('(FE-239) a favorita vem primeiro, e o resto completa sem repetir', async () => {
+      const t = await comAptidoes({ inicial: estado({ aptidoesFavoritas: [15, 99] }) });
+      expect(linhas(t.container)).toEqual(['Percepção', 'Acrobacia', 'Atletismo', 'Furtividade']);
+      t.celular.set(true);
+      t.atualizar();
+      expect(linhas(t.container)).toEqual(['Percepção', 'Acrobacia']);
+    });
+
+    it('(FE-239) a estrela muda na hora e chama a rota', async () => {
+      const t = await comAptidoes({ celular: true, inicial: estado({ aptidoesFavoritas: [] }) });
+      t.clicar('Ver as 6 aptidões');
+      tocar(t, '[aria-label="Marcar Furtividade como favorita"]');
+      expect(estrela()!.getAttribute('aria-pressed')).toBe('true');
+      expect(linhas(t.container)).toEqual(['Furtividade', 'Acrobacia']);
+      const pedido = http.expectOne(URL_FAVORITA);
+      expect(pedido.request.method).toBe('PUT');
+      expect(pedido.request.body).toEqual({ favorita: true });
+      pedido.flush(null);
+      t.atualizar();
+      t.ler(estado({ aptidoesFavoritas: [13] }));
+      expect(estrela()!.getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it('(FE-239) se falhar, a estrela volta e a frase do servidor aparece', async () => {
+      const t = await comAptidoes({ inicial: estado({ aptidoesFavoritas: [] }) });
+      t.clicar('Ver as 6 aptidões');
+      tocar(t, '[aria-label="Marcar Furtividade como favorita"]');
+      http.expectOne(URL_FAVORITA).flush({ message: 'Você já tem 4 favoritas. Tire uma antes.' }, { status: 400, statusText: 'x' });
+      t.atualizar();
+      expect(estrela()!.getAttribute('aria-pressed')).toBe('false');
+      expect(toast.error).toHaveBeenCalledWith('Você já tem 4 favoritas. Tire uma antes.');
+    });
+
+    it.each([
+      ['servidor antigo', {}],
+      ['ficha só para leitura', { podeEditar: false, aptidoesFavoritas: [] }],
+    ])('(FE-239) %s: sem estrela', async (_caso, parcial) => {
+      const t = await comAptidoes({ inicial: estado(parcial) });
+      t.clicar('Ver as 6 aptidões');
+      expect(estrela()).toBeNull();
+    });
+
+    it('(FE-239) sem internet: sem estrela, e a favorita continua no topo', async () => {
+      const t = await comAptidoes({ inicial: estado({ aptidoesFavoritas: [15] }) });
+      t.component['ciclo']();
+      http.expectOne(URL_ESTADO).error(new ProgressEvent('error'));
+      t.atualizar();
+      t.clicar('Ver as 6 aptidões');
+      expect(estrela()).toBeNull();
+      expect(linhas(t.container)[0]).toBe('Percepção');
+    });
+
     it('tocar na linha abre a conta com o dado e conta como uso', async () => {
       const t = await comAptidoes();
       tocar(t, '.aptidao button');
@@ -822,6 +976,7 @@ describe('FichaSessaoTabComponent', () => {
         },
         { provide: AuthService, useValue: { currentUser: signal({ id: 3 }), expirarSessao: vi.fn(), saiu: signal(false) } },
         { provide: ToastService, useValue: toast },
+        { provide: RolagensService, useValue: rolagens },
         MessageService,
         { provide: ContextService, useValue: { ehMestreAtivo: () => false } },
         { provide: PainelLeituraService, useValue: { getEstadoCombate: () => of(estado()) } },
@@ -832,6 +987,8 @@ describe('FichaSessaoTabComponent', () => {
             listCompanheiros: () => of(companheiros),
             aplicarCondicao: (id: number, dto: object) => http.post(`/api/v1/fichas/${id}/condicoes`, dto),
             retirarCondicao: (id: number, c: number) => http.delete(`/api/v1/fichas/${id}/condicoes/${c}`),
+            favoritarAptidao: (id: number, a: number, favorita: boolean) =>
+              http.put(`/api/v1/fichas/${id}/aptidoes/${a}/favorita`, { favorita }),
           };
         } },
         { provide: FichaBusinessService, useValue: { canEdit: () => true } },

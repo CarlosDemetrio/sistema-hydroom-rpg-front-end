@@ -16,6 +16,8 @@ export function nomeDoRequisito(r: AptidaoRequisito): string {
     case 'NIVEL': return `nível ${r.valorMinimo}`;
     case 'RACA': return com(r.racaNome, (n) => `raça ${n}`);
     case 'CLASSE': return com(r.classeNome, (n) => `classe ${n}`);
+    // Aptidão não exige bônus: o servidor recusa
+    case 'BONUS': return EXCLUIDO;
     case 'RENASCIMENTO':
     case 'ASCENSAO': return quantasVidas(r.tipo, r.valorMinimo ?? undefined);
   }

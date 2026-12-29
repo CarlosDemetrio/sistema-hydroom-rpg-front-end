@@ -260,7 +260,7 @@ import { EditarNoCadastroComponent } from '@shared/components/editar-no-cadastro
             </button>
           }
 
-          @if (podeEditar() && !rascunho()) {
+          @if (podeEditar() && podeRepor() && !rascunho()) {
             <div class="flex flex-column gap-2">
               <label for="repor" class="font-semibold">Repor quantidade</label>
               <div class="flex flex-wrap gap-2 align-items-center">
@@ -412,6 +412,8 @@ export class FichaItemDetalheDrawerComponent {
   item = input<FichaItemViewModel | null>(null);
   podeEditar = input.required<boolean>();
   isMestre = input.required<boolean>();
+  /** Falso quando o jogo não deixa o jogador pegar item sem pagar */
+  podeRepor = input(true);
   protected readonly equipavel = computed(() => !!this.item() && daParaEquipar(this.item()!));
   jogoId = input<number | null>(null);
   ocupado = input(false);
