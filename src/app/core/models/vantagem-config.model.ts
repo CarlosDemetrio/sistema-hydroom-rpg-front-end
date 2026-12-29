@@ -69,6 +69,8 @@ export interface VantagemConfig {
   permiteEscolhaJogador?: boolean;
   /** Só DESVANTAGEM: pontos de vantagem que devolve, por nível */
   pontosDevolvidos?: number;
+  /** Fora da loja e da criação: chega por item ou pelo Mestre */
+  soDeItem?: boolean;
   preRequisitos: VantagemPreRequisito[];
   efeitos: VantagemEfeito[];
   dataCriacao: string;
@@ -90,6 +92,7 @@ export interface CreateVantagemDto {
   permiteEscolhaJogador?: boolean;
   /** Só DESVANTAGEM: pontos de vantagem que devolve, por nível */
   pontosDevolvidos?: number;
+  soDeItem?: boolean;
 }
 
 export interface UpdateVantagemDto {
@@ -106,4 +109,5 @@ export interface UpdateVantagemDto {
   permiteEscolhaJogador?: boolean;
   /** Só DESVANTAGEM: pontos de vantagem que devolve, por nível */
   pontosDevolvidos?: number;
+  soDeItem?: boolean;
 }

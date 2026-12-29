@@ -81,7 +81,7 @@ export const AJUDA = {
   },
   'config.vantagem.tela': {
     titulo: 'Vantagens',
-    texto: 'São poderes e talentos comprados com pontos de vantagem. Depois de finalizar, só o Mestre desfaz.',
+    texto: 'São poderes e talentos comprados com pontos de vantagem. Depois de finalizar, só o Mestre desfaz. A marcada "Só por item" não se compra: chega por item ou pelo Mestre.',
     exemplo: 'uma vantagem de 4 pontos deixa 2 para quem tinha 6.',
   },
   'config.prospeccao.tela': {
@@ -366,8 +366,8 @@ export const AJUDA = {
   },
   'config.item.efeitos': {
     titulo: 'Efeitos do item',
-    texto: 'Só valem com o item equipado e inteiro.',
-    exemplo: '+2 em um bônus 9 mostra 11.',
+    texto: 'Só valem com o item equipado e inteiro. Podem mudar um número ou emprestar vantagem, condição ou habilidade, sem gastar pontos. Ao tirar o item, sai.',
+    exemplo: '+2 em um bônus 9 mostra 11; um anel pode dar uma vantagem no nível 2.',
   },
   'npc.dificuldade': {
     titulo: 'Dificuldade',
@@ -540,7 +540,7 @@ export const AJUDA = {
   },
   'sessao.condicoes': {
     titulo: 'Condições',
-    texto: 'É o que o personagem está sofrendo ou recebendo agora. Os números da ficha já contam esses efeitos, e eles voltam quando a condição sai.',
+    texto: 'É o que o personagem está sofrendo ou recebendo agora. Os números da ficha já contam esses efeitos, e eles voltam quando a condição sai. A que vem de um item equipado diz o nome dele e sai quando o item é desequipado.',
     exemplo: 'Vigor 15 com "Vigor −5" fica 10.',
   },
   'painel.dano': {
@@ -604,7 +604,7 @@ export const AJUDA = {
   },
   'ficha.habilidades': {
     titulo: 'Habilidades',
-    texto: 'Habilidade é o que o personagem faz na vez dele; pode gastar essência. Novas chegam com o nível, sem gastar pontos, e a que evolui entra no lugar da anterior.',
+    texto: 'Habilidade é o que o personagem faz na vez dele; pode gastar essência. Novas chegam com o nível, sem gastar pontos, e a que evolui entra no lugar da anterior. A que vem de um item só vale com ele equipado.',
     exemplo: '"Golpe giratório", dano "2D6+FOR".',
   },
   'ficha.titulos': {
@@ -727,7 +727,7 @@ export const AJUDA = {
   },
   'vantagens.origem': {
     titulo: 'De onde veio',
-    texto: 'Comprada, dada pela classe ou raça, ou concedida pelo Mestre. As dadas não gastam pontos.',
+    texto: 'Comprada, dada pela classe ou raça, concedida pelo Mestre ou emprestada por um item equipado. As dadas e as de item não gastam pontos. A de item sai quando ele é desequipado.',
     exemplo: 'uma vantagem dada pela classe diz "não gastou ponto".',
   },
   'vantagens.insolitus': {

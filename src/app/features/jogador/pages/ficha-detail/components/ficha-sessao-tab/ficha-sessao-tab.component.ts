@@ -58,6 +58,7 @@ import { ItensSemCatalogo } from './itens-sem-catalogo.service';
 import { FichaCondicao, ateQuando, comSinal as sinal } from '@core/models/condicao.model';
 import { Observable } from 'rxjs';
 import { menos } from '@shared/sinal-de-menos';
+import { pelosItens, soDoItem } from '@shared/utils/pelos-itens';
 import { numeroDoBonus } from '@shared/components/acoes-do-numero/acoes-do-numero.component';
 
 const CICLO_MS = 30_000;
@@ -251,16 +252,16 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                     @if (celular()) {
                     @let aberta = descricoesAbertas().has(c.id);
                     <li class="curta">
-                      @if (c.descricao || c.podeRemover || !somenteLeitura()) {
+                      @if (c.descricao || c.podeRemover || (!somenteLeitura() && !soDoItem(c.id))) {
                       <button type="button" class="abre-condicao" [attr.aria-expanded]="aberta" (click)="alternarDescricao(c.id)">
                         <span class="quadrado" [style.background-color]="c.cor" aria-hidden="true"></span>
-                        <span class="nome"><strong>{{ c.titulo }}</strong> · {{ c.quando.toLowerCase() }}</span>
+                        <span class="nome"><strong>{{ c.titulo }}</strong>@if (c.quando) { · {{ c.quando.toLowerCase() }}}</span>
                         <i [class]="aberta ? 'pi pi-chevron-up' : 'pi pi-chevron-down'" aria-hidden="true"></i>
                       </button>
                       } @else {
                         <span class="abre-condicao parada">
                         <span class="quadrado" [style.background-color]="c.cor" aria-hidden="true"></span>
-                        <span class="nome"><strong>{{ c.titulo }}</strong> · {{ c.quando.toLowerCase() }}</span>
+                        <span class="nome"><strong>{{ c.titulo }}</strong>@if (c.quando) { · {{ c.quando.toLowerCase() }}}</span>
                         </span>
                       }
                       @if (c.efeitos.length || c.danoPorRodada) {
@@ -273,6 +274,9 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                           }
                         </span>
                       }
+                      @if (c.origem) {
+                        <span class="block text-sm text-color-secondary">{{ c.origem }}</span>
+                      }
                       @if (aberta) {
                         @if (c.descricao) {
                           <p class="m-0 text-sm text-color-secondary">{{ c.descricao }}</p>
@@ -283,7 +287,7 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                             (click)="retirarCondicao(c.id)">
                             Retirar
                           </button>
-                        } @else if (!somenteLeitura()) {
+                        } @else if (!somenteLeitura() && !soDoItem(c.id)) {
                           <span class="block text-sm text-color-secondary">Só o Mestre retira.</span>
                         }
                       }
@@ -295,7 +299,9 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                           <span class="quadrado" [style.background-color]="c.cor" aria-hidden="true"></span>
                           <strong class="text-xl">{{ c.titulo }}</strong>
                         </span>
-                        <span class="block">{{ c.quando }}</span>
+                        @if (c.quando) {
+                          <span class="block">{{ c.quando }}</span>
+                        }
                         @if (c.efeitos.length) {
                           <span class="efeitos">
                             @for (ef of c.efeitos; track $index) {
@@ -318,7 +324,10 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                             </button>
                           }
                         }
-                        @if (!c.podeRemover && !somenteLeitura()) {
+                        @if (c.origem) {
+                          <span class="block text-sm text-color-secondary">{{ c.origem }}</span>
+                        }
+                        @if (!c.podeRemover && !somenteLeitura() && !soDoItem(c.id)) {
                           <span class="block text-sm text-color-secondary">Só o Mestre retira.</span>
                         }
                       </div>
@@ -430,6 +439,9 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
                         }
                         @if (h.danoEfeito) {
                           <span class="efeito">{{ h.danoEfeito }}</span>
+                        }
+                        @if (pelosItens(h.pelosItens); as origem) {
+                          <span class="block text-sm text-color-secondary">{{ origem }}</span>
                         }
                         @if (custo) {
                           <span class="custo"><i class="pi pi-bolt" aria-hidden="true"></i> {{ custo }} de essência</span>
@@ -930,6 +942,8 @@ export const descreverAcao = (a: Acao) => (a.tipo === 'DESFAZER' ? 'desfazer' : 
 })
 export class FichaSessaoTabComponent {
   protected readonly menos = menos;
+  protected readonly pelosItens = pelosItens;
+  protected readonly soDoItem = soDoItem;
   private readonly configuracao = inject(FichaBusinessService);
   private readonly injector = inject(Injector);
   /** A configuração abre no jogo do topo, que pode não ser o da ficha */
@@ -1014,9 +1028,12 @@ export class FichaSessaoTabComponent {
   });
   protected readonly condicoes = computed(() =>
     (this.condicoesLigadas() ? (this.estado()?.condicoes ?? []) : []).map((c: FichaCondicao) => {
-      const quando = ateQuando(c.duracaoTipo, c.rodadasRestantes);
+      // A que só vem de item dura enquanto ele estiver equipado: não há prazo a dizer
+      const quando = soDoItem(c.id) ? '' : ateQuando(c.duracaoTipo, c.rodadasRestantes);
+      const doItem = pelosItens(c.pelosItens);
       return {
         ...c,
+        origem: doItem && (soDoItem(c.id) ? `${doItem}. Sai ao desequipar.` : doItem),
         titulo: c.acumulos > 1 ? `${c.nome} ×${c.acumulos}` : c.nome,
         quando: quando.charAt(0).toUpperCase() + quando.slice(1),
         efeitos: c.efeitos.map((e) => ({ valor: e.valor, texto: `${e.alvoNome} ${sinal(e.valor)}` })),

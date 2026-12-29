@@ -54,6 +54,27 @@ describe('detalheItem', () => {
       .toEqual(['+20 kg de carga máxima (sem efeito: peso e carga desligados)']);
   });
 
+  it('diz o que o item empresta, liga aos cadastros e guarda o segredo', () => {
+    const comCadastros = { ...dados, vantagens: [{ id: 5, nome: 'Força Bruta' }], condicoes: [], habilidades: [] } as unknown as DadosDetalhe;
+    const c = contexto({
+      efeitos: [
+        { id: 1, tipoEfeito: 'DA_VANTAGEM', vantagemAlvoId: 5, vantagemAlvoNome: 'Força Bruta', vantagemNivel: 2 },
+        { id: 2, tipoEfeito: 'DA_CONDICAO', condicaoAlvoId: 9, condicaoAlvoNome: 'Enfurecido' },
+        { id: 3, tipoEfeito: 'DA_HABILIDADE', habilidadeNome: 'Punho de Pedra', habilidadeDano: '2D8 de dano', habilidadeCusto: 3 },
+        { id: 4, tipoEfeito: 'DA_VANTAGEM', vantagemNivel: 1, descricaoEfeito: 'Uma vantagem que só o Mestre concede.' },
+      ],
+    }, { dados: comCadastros });
+    expect(textos(c, 'O que faz')).toEqual([
+      'Dá a vantagem Força Bruta, nível 2',
+      'Dá a condição Enfurecido',
+      'Dá a habilidade Punho de Pedra: 2D8 de dano, 3 de essência',
+      'Uma vantagem que só o Mestre concede.',
+    ]);
+    expect(detalheItem(item, c).secoes[0].linhas?.[0].ligacao).toEqual({ tipo: 'vantagem', id: 5 });
+    expect(textos({ ...c, ligada: (parte) => parte !== 'CONDICOES' }, 'O que faz')?.[1])
+      .toBe('Dá a condição Enfurecido (sem efeito: condições desligadas)');
+  });
+
   it('enquanto o item não chega, as duas seções mostram o esqueleto', () => {
     const d = detalheItem(item, { ...contexto({}), itemCompleto: undefined });
     expect(d.secoes.filter((s) => s.carregando).map((s) => s.titulo)).toEqual(['O que faz', 'Requisitos']);

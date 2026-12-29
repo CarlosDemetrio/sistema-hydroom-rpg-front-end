@@ -94,7 +94,7 @@ async function abrir(
           listBonus: vazio,
           listRacas: vazio,
           listClasses: vazio,
-          listVantagens: vazio,
+          listVantagens: vazio, listCondicoes: vazio, listHabilidades: vazio,
           listMoedas: vi.fn().mockReturnValue(of(moedas)),
         },
       },

@@ -39,6 +39,8 @@ export interface FichaCondicao {
   efeitos: { alvoNome: string; valor: number }[];
   danoPorRodada: number | null;
   podeRemover: boolean;
+  /** Nomes dos itens equipados que dão ou elevam isto; vazia ou ausente quando nenhum */
+  pelosItens?: string[];
 }
 
 export interface CondicaoAplicavel {

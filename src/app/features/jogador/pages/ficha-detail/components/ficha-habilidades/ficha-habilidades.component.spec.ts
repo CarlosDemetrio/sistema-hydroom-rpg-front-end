@@ -288,4 +288,32 @@ describe('FichaHabilidadesComponent', () => {
       expect(nomes()).toEqual(['Golpe Firme', 'Golpe Quebra-Guarda', 'Muralha Viva', 'Sombra']);
     });
   });
+
+  const DO_ITEM: FichaHabilidade = {
+    id: -40, habilidadeConfigId: 5, propria: false, nome: 'Investida', danoEfeito: '1D8', descricao: null, custoEssencia: 2,
+    daClasse: false, pelosItens: ['Anel da Força'],
+  };
+
+  it('(FE-189) a do item diz de onde vem e não tem Ações nem aviso de classe', async () => {
+    const t = await montar([DO_ITEM]);
+    expect(t.texto()).toContain('Pelo item: Anel da Força');
+    expect(screen.queryByRole('button', { name: 'Ações de Investida' })).toBeNull();
+    expect(t.texto()).not.toContain('Não é da classe');
+  });
+
+  it('(FE-189) a do item não conta como do personagem: ainda dá para pôr na ficha', async () => {
+    const t = await montar([DO_ITEM]);
+    t.abrir();
+    expect(t.c.disponiveis().map((h: HabilidadeConfig) => h.id)).toContain(5);
+  });
+
+  it('(FE-189) a só do item sem cadastro não diz "Só deste personagem"; a gravada continua com Ações', async () => {
+    const t = await montar([
+      { ...DO_ITEM, id: -41, habilidadeConfigId: null, propria: true },
+      { ...DO_JOGO, pelosItens: ['Botas Leves', 'Elmo'] },
+    ]);
+    expect(t.texto()).not.toContain('Só deste personagem');
+    expect(t.texto()).toContain('Pelos itens: Botas Leves e Elmo');
+    expect(screen.getByRole('button', { name: 'Ações de Giro' })).toBeTruthy();
+  });
 });

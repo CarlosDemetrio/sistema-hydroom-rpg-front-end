@@ -445,6 +445,15 @@ describe('DashboardMestreComponent', () => {
     expect(screen.queryByRole('button', { name: 'Avançar rodada' })).toBeNull();
   });
 
+  it('condição do item na linha diz o item no lugar da duração, e não conta para a rodada', async () => {
+    const t = await montar({ ativas: [{ fichaId: 1, condicoes: [{ id: -4, condicaoId: 4, nome: 'Enfurecido', cor: '#C8102E',
+      duracaoTipo: 'ATE_RETIRAR', rodadasRestantes: null, acumulos: 1, efeitos: [], danoPorRodada: null,
+      podeRemover: false, pelosItens: ['Anel da Força'] }] }] });
+    expect(t.linha('Aria').textContent).toContain('Pelo item: Anel da Força. Sai ao desequipar.');
+    expect(t.linha('Aria').textContent).not.toContain('até retirar');
+    expect(screen.queryByRole('button', { name: 'Avançar rodada' })).toBeNull();
+  });
+
   it('aplicar a 3 com 1 recusada mostra quem não recebeu e o motivo', async () => {
     const t = await montar({ fichas: [ficha(1, 'Aria'), ficha(2, 'Bruno'), ficha(3, 'Cora')] });
     await t.marcar('Selecionar todos');

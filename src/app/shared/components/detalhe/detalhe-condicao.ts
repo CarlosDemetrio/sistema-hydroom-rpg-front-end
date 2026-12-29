@@ -34,14 +34,18 @@ export function mudancasDaCondicao(
   return textos;
 }
 
-export function detalheCondicao(c: CondicaoConfig, { tela }: ContextoDetalhe): Detalhe {
+export function detalheCondicao(c: CondicaoConfig, { tela, dados }: ContextoDetalhe): Detalhe {
+  // Aberta por uma ligação (a condição que um item dá), não há tela: os nomes vêm do pacote de regras
+  const listas = tela?.listas ?? {
+    ATRIBUTO: dados?.atributos ?? [], APTIDAO: dados?.aptidoes ?? [], BONUS: dados?.bonus ?? [],
+  };
   return montarDetalhe({
     nome: c.nome,
     apoio: [duracaoEmTexto(c)],
     cor: c.cor,
     descricao: c.descricao,
     secoes: [
-      { titulo: 'O que muda', linhas: linhas(...mudancasDaCondicao(c, tela?.listas)) },
+      { titulo: 'O que muda', linhas: linhas(...mudancasDaCondicao(c, listas)) },
       { titulo: 'Acumula', linhas: linhas(c.acumula && 'Sim, os efeitos somam.') },
       { titulo: 'Quem aplica', linhas: linhas(c.jogadorPodeAplicar ? 'Também o jogador' : 'Só o Mestre') },
     ],

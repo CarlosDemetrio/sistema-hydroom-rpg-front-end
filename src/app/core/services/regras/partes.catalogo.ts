@@ -2,7 +2,7 @@
 export type Parte =
   | 'PESO_CARGA' | 'DURABILIDADE' | 'DANO_MEMBRO' | 'ESSENCIA'
   | 'AMEACA' | 'PROSPECCAO' | 'APTIDOES' | 'HABILIDADES' | 'CONDICOES' | 'ROLAR_DADOS' | 'RENASCIMENTO' | 'DADO_TESTE' | 'COMPANHEIROS'
-  | 'INFLUENCIA' | 'BADALARES' | 'CONFLITO' | 'MESA_ONLINE';
+  | 'INFLUENCIA' | 'BADALARES' | 'CONFLITO' | 'MESA_ONLINE' | 'ITENS_QUE_DAO';
 
 export interface ItemCatalogo {
   chave: Parte;
@@ -33,4 +33,5 @@ export const PARTES: ItemCatalogo[] = [
   { chave: 'RENASCIMENTO', grupo: 'Personagem', nome: 'Renascimento e ascensão', frase: 'Para campanha longa: o personagem recomeça mais forte e controla melhor a sorte.', recusa: 'Renascimento e ascensão estão desligados neste jogo.' },
   { chave: 'PESO_CARGA', grupo: 'Itens', nome: 'Peso e carga', frase: 'Cada item pesa; passar do limite sobrecarrega.', recusa: 'Peso e carga estão desligados neste jogo.' },
   { chave: 'DURABILIDADE', grupo: 'Itens', nome: 'Desgaste dos itens', frase: 'Itens perdem durabilidade e quebram.', recusa: 'O desgaste dos itens está desligado neste jogo.' },
+  { chave: 'ITENS_QUE_DAO', grupo: 'Itens', nome: 'Itens que dão algo', frase: 'Item equipado empresta vantagem, condição ou habilidade.', recusa: 'Itens que dão vantagem, condição ou habilidade estão desligados neste jogo.' },
 ];

@@ -43,7 +43,7 @@ const DESLIGADA: Record<Parte, string> = {
   PESO_CARGA: 'desligados', DURABILIDADE: 'desligado', ROLAR_DADOS: 'desligado', RENASCIMENTO: 'desligados',
   DADO_TESTE: 'desligado', COMPANHEIROS: 'desligados', INFLUENCIA: 'desligada', BADALARES: 'desligados',
   MESA_ONLINE: 'desligada',
-  CONFLITO: 'desligados',
+  CONFLITO: 'desligados', ITENS_QUE_DAO: 'desligados',
 };
 
 /** Qual atributo entra em cada conta da ficha */

@@ -773,3 +773,54 @@ describe('FichaVantagensTabComponent: criação livre', () => {
     expect(screen.queryByRole('button', { name: 'Retirar' })).toBeNull();
   });
 });
+
+describe('(FE-189) vantagem que vem de item', () => {
+  const doItem = (extra: Record<string, unknown> = {}) =>
+    ({ ...minha(1, 'Força Bruta'), id: -12, vantagemConfigId: 12, custoPago: 0, nivelAtual: 2, pelosItens: ['Anel da Força'],
+      nivelComprado: null, ...extra }) as FichaVantagemResponse;
+  const cenario = (compradas: FichaVantagemResponse[], extra: Cenario = {}): Cenario => ({
+    compradas, configs: [config(12, 'Força Bruta'), config(1, 'Reflexos')], disponiveis: [situacao(12), situacao(1)],
+    saldo: 9, ...extra,
+  });
+  const elevada = () => ({ ...minha(1, 'Reflexos'), nivelAtual: 3, nivelComprado: 1, custoPago: 1, pelosItens: ['Botas Leves'],
+    origem: 'JOGADOR' }) as FichaVantagemResponse;
+  const texto = () => (document.body.textContent ?? '').replace(/\s+/g, ' ');
+
+  it.each([false, true])('a só do item diz de onde vem e não tem subir, baixar nem revogar (mestre: %s)', async (mestre) => {
+    const t = await montar(cenario([doItem()], { mestre }));
+    expect(screen.getByText('Pelo item: Anel da Força')).toBeTruthy();
+    expect(texto()).not.toContain('gastou');
+    await t.clicar(/Força Bruta/);
+    await vi.waitFor(() => expect(texto()).toContain('Sai da ficha quando o item for desequipado.'));
+    for (const nome of [/^Subir/, /^Baixar/, /^Revogar$/, /^Retirar$/]) {
+      expect(screen.queryByRole('button', { name: nome })).toBeNull();
+    }
+    const pedido = vi.fn();
+    t.comp.verItem.subscribe(pedido);
+    await t.clicar('Ver o item');
+    expect(pedido).toHaveBeenCalled();
+  });
+
+  it('a elevada mostra o nível que vale e sobe a partir do comprado', async () => {
+    const t = await montar(cenario([elevada()]));
+    expect(texto()).toContain('Nível 3 de 5, pelo item');
+    expect(screen.getByText('Pelo item: Botas Leves. Você comprou o nível 1.')).toBeTruthy();
+    await t.clicar(/Reflexos/);
+    await vi.waitFor(() => expect(botao('Subir para o nível 2 (2 pts)').disabled).toBe(false));
+    await t.clicar('Subir para o nível 2 (2 pts)');
+    expect(t.confirmacoes[0].message).toContain('Subir Reflexos');
+  });
+
+  it('para o Mestre a elevada diz o comprado, e o nível 1 comprado não baixa', async () => {
+    const t = await montar(cenario([elevada()], { mestre: true }));
+    expect(screen.getByText('Pelo item: Botas Leves. Comprado: nível 1.')).toBeTruthy();
+    await t.clicar(/Reflexos/);
+    await vi.waitFor(() => expect((screen.getByRole('button', { name: 'Baixar Reflexos' }) as HTMLButtonElement).disabled).toBe(true));
+    expect(screen.getByRole('button', { name: /^Revogar$/ })).toBeTruthy();
+  });
+
+  it('o Insólitus que só o item empresta ainda pode ser concedido', async () => {
+    const t = await montar(cenario([doItem()], { mestre: true, configs: [config(12, 'Força Bruta', { tipoVantagem: 'INSOLITUS' })] }));
+    expect(t.comp['paraConceder']().map((v) => v.id)).toEqual([12]);
+  });
+});

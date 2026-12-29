@@ -468,10 +468,13 @@ const PARTE_DO_ALVO: Partial<Record<AlvoEfeito, Parte>> = {
                     @if (item.valor !== null && item.valor !== undefined) {
                       <app-preco class="text-sm" [valor]="item.valor" [moedas]="moedas()" />
                     }
+                    @if (soPeloMestre(item)) {
+                      <span class="text-sm"><i class="pi pi-lock" aria-hidden="true"></i> Só o Mestre entrega este item.</span>
+                    }
                   </span>
                   @if (podeAdicionarItem(item)) {
                     <i class="pi pi-plus" aria-hidden="true"></i>
-                  } @else {
+                  } @else if (!soPeloMestre(item)) {
                     <span class="text-sm flex-shrink-0">
                       <i class="pi pi-lock" aria-hidden="true"></i> Só o Mestre
                     </span>
@@ -555,9 +558,12 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
     const fechadas = new Set(this.raridades().filter((r) => !r.podeJogadorAdicionar).map((r) => r.id));
     return this.kits().map((kit) => {
       const trancada = kit.pecas.map((p) => porId.get(p.itemConfigId)).find((i) => i && fechadas.has(i.raridadeId));
+      const reservada = kit.pecas.map((p) => porId.get(p.itemConfigId)).find((i) => i?.soOMestreEntrega);
       const motivo = this.isMestre() || kit.jogadorPodeAbrir
         ? ''
-        : trancada ? `Só o Mestre: ${trancada.nome} é ${trancada.raridadeNome}.` : 'Só o Mestre pode entregar este kit.';
+        : trancada ? `Só o Mestre: ${trancada.nome} é ${trancada.raridadeNome}.`
+          : reservada ? `Só o Mestre entrega este item: ${reservada.nome}.`
+            : 'Só o Mestre pode entregar este kit.';
       const pecas = kit.pecas.map((p) => ({ ...p, item: porId.get(p.itemConfigId) }));
       return { ...kit, pecas, motivo, ...this.contaDoPeso(kit.pesoTotal) };
     });
@@ -747,8 +753,14 @@ export class FichaItemAdicionarDialogComponent implements OnInit {
 
   protected readonly bloqueado = (item: ItemConfigResumo): boolean => !this.podeAdicionarItem(item);
 
+  /** O que o item dá pode ser segredo: a frase não diz por quê */
+  protected soPeloMestre(item: ItemConfigResumo): boolean {
+    return !this.isMestre() && !!item.soOMestreEntrega;
+  }
+
   protected podeAdicionarItem(item: ItemConfigResumo): boolean {
     if (this.isMestre()) return true;
+    if (item.soOMestreEntrega) return false;
     return this.raridades().find((r) => r.id === item.raridadeId)?.podeJogadorAdicionar ?? false;
   }
 

@@ -13,6 +13,8 @@ export interface FichaHabilidade {
   anteriores?: string[];
   /** Falso quando ela é de outras classes */
   daClasse?: boolean;
+  /** Nomes dos itens equipados que dão ou elevam isto; vazia ou ausente quando nenhum */
+  pelosItens?: string[];
 }
 
 export type EntregaHabilidade = 'JOGADOR_ADICIONA' | 'SOZINHA' | 'MESTRE_ENTREGA';

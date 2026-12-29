@@ -65,7 +65,8 @@ const ROTULOS: Record<string, string> = {
   abreviacao: 'Abreviação', acumula: 'Acumula', alturaMax: 'Altura máxima', alturaMin: 'Altura mínima',
   aPartirDe: 'A partir de', aparencia: 'Aparência', aptidaoBonus: 'Bônus em aptidões', aptidaoNome: 'Aptidão',
   atributoCarga: 'Atributo da carga', atributoEssencia: 'Atributo da essência', atributoNome: 'Atributo',
-  atributoVida: 'Atributo da vida', bonus: 'Bônus', bonusAtributoMax: 'Bônus máximo em atributo',
+  atributoVida: 'Atributo da vida', bonus: 'Bônus', condicaoNome: 'Condição', habilidadeNome: 'Habilidade',
+  habilidadePropria: 'Habilidade só deste item', soDeItem: 'Só por item', vantagemNivel: 'Nível da vantagem', bonusAtributoMax: 'Bônus máximo em atributo',
   bonusAtributoMin: 'Bônus mínimo em atributo', bonusAtributos: 'Bônus em atributos',
   bonusDerivadoMax: 'Bônus calculado máximo', bonusDerivadoMin: 'Bônus calculado mínimo', bonusNome: 'Bônus',
   categoria: 'Categoria', categoriaNome: 'Categoria', classeNome: 'Classe', classesPermitidas: 'Classes permitidas',
@@ -115,6 +116,7 @@ const CODIGOS: Record<string, Record<string, string>> = {
     BONUS_ATRIBUTO: 'Bônus em atributo', BONUS_APTIDAO: 'Bônus em aptidão', BONUS_DERIVADO: 'Bônus calculado',
     BONUS_VIDA: 'Vida', BONUS_VIDA_MEMBRO: 'Vida de um membro', BONUS_ESSENCIA: 'Essência',
     BONUS_CARGA: 'Carga máxima (kg)', DADO_UP: 'Avanço de dado', FORMULA_CUSTOMIZADA: 'Fórmula', EFEITO_DADO: 'Dado próprio do item',
+    DA_VANTAGEM: 'Dá vantagem', DA_CONDICAO: 'Dá condição', DA_HABILIDADE: 'Dá habilidade',
   },
 };
 

@@ -814,4 +814,12 @@ describe('FichaEquipamentosTabComponent: usar, efeito próprio e requisito', () 
     expect(botao('Equipar Corda')).toBeUndefined();
     expect(textoDe(t.raiz)).not.toContain('Para equipar');
   });
+
+  it('(FE-189) item de aventura com efeito dado só a ele pode ser equipado', async () => {
+    api.listarInventario.mockReturnValue(of(inventario({
+      inventario: [item({ categoria: 'AVENTURA', dadivas: [{ id: 9, tipo: 'DA_VANTAGEM', texto: 'Dá a vantagem Faro, nível 1' }] })],
+    })));
+    await montar();
+    expect(botao('Equipar Corda')).toBeTruthy();
+  });
 });

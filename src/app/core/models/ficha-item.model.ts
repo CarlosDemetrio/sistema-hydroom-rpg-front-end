@@ -1,3 +1,4 @@
+import type { PedidoDadiva, TipoDadiva } from '@shared/components/campos-dadiva/dadiva';
 import { Carga } from './carga.model';
 import { AlvoAjuste } from './ficha.model';
 import { ImagemCadastro } from './imagem-cadastro.model';
@@ -42,6 +43,8 @@ export interface FichaItemResponse {
   efeitos?: string[];
   /** Só deste personagem */
   efeitosProprios?: ItemEfeitoProprio[];
+  /** Vantagem, condição ou habilidade que o Mestre deu só a este exemplar */
+  dadivas?: FichaItemDadiva[];
   /** Vem só com o item equipado e inteiro */
   dados?: { nome: string | null; dado: string }[];
   podeEquipar?: boolean;
@@ -172,10 +175,10 @@ const DE_VESTIR = ['ARMA', 'ARMADURA', 'ACESSORIO'];
  * Sem categoria (item só desta ficha ou servidor antigo) continua equipável.
  */
 export function daParaEquipar(
-  i: Pick<FichaItemViewModel, 'equipado' | 'efeitos' | 'efeitosProprios' | 'dados'> & { categoria?: string | null },
+  i: Pick<FichaItemViewModel, 'equipado' | 'efeitos' | 'efeitosProprios' | 'dadivas' | 'dados'> & { categoria?: string | null },
 ): boolean {
   return i.equipado || !i.categoria || DE_VESTIR.includes(i.categoria)
-    || !!(i.efeitos?.length || i.efeitosProprios?.length || i.dados?.length);
+    || !!(i.efeitos?.length || i.efeitosProprios?.length || i.dadivas?.length || i.dados?.length);
 }
 
 // ---------------------------------------------------------------------------
@@ -193,4 +196,19 @@ export const CATEGORIA_ICONE: Record<string, string> = {
 
 export function getCategoriaIcone(categoria?: string): string {
   return CATEGORIA_ICONE[categoria ?? ''] ?? 'pi pi-box';
+}
+
+/** O que o Mestre dá a um só exemplar. O PUT troca tudo. */
+export interface ItemDadivaDto extends PedidoDadiva {
+  tipo: TipoDadiva;
+}
+
+/** Insólitus que a pessoa não conhece chega só com o texto, sem id nem nome */
+export interface FichaItemDadiva extends PedidoDadiva {
+  id: number;
+  tipo: TipoDadiva;
+  texto: string;
+  vantagemAlvoNome?: string | null;
+  condicaoAlvoNome?: string | null;
+  habilidadeAlvoNome?: string | null;
 }

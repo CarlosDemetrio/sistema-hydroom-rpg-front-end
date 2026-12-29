@@ -297,6 +297,35 @@ describe('FichaSessaoTabComponent', () => {
     expect(t.texto()).not.toContain('Condições');
   });
 
+  const doItem = { ...envenenado, id: -4, nome: 'Enfurecido', duracaoTipo: 'ATE_RETIRAR' as const, rodadasRestantes: null,
+    acumulos: 1, danoPorRodada: null, descricao: null, podeRemover: false, pelosItens: ['Anel da Força'] };
+
+  it.each([false, true])('condição do item diz de onde vem, sem retirar nem duração (celular: %s)', async (celular) => {
+    const t = await montar({ celular, inicial: estado({ condicoes: [doItem], aplicaveis: [] }) });
+    expect(t.texto()).toContain('Pelo item: Anel da Força. Sai ao desequipar.');
+    expect(t.texto()).not.toMatch(/até retirar/i);
+    expect(t.texto()).not.toContain('Só o Mestre retira.');
+    expect(screen.queryByRole('button', { name: 'Retirar Enfurecido' })).toBeNull();
+  });
+
+  it('a mesma condição posta à mão e pelo item: mantém "Retirar" e diz o item', async () => {
+    const t = await montar({ inicial: estado({ condicoes: [{ ...envenenado, pelosItens: ['Anel da Força'] }], aplicaveis: [] }) });
+    expect(t.texto()).toContain('Pelo item: Anel da Força');
+    expect(t.texto()).not.toContain('Sai ao desequipar.');
+    expect(screen.getByRole('button', { name: 'Retirar Envenenado' })).toBeTruthy();
+  });
+
+  it('habilidade do item diz de onde vem e é usada pelo id negativo', async () => {
+    const soDoItem = [{ id: -6, nome: 'Punho de Pedra', danoEfeito: '2D8', descricao: null, custoEssencia: 3,
+      pelosItens: ['Anel da Força'] }];
+    const t = await montar({ inicial: estado({ habilidades: soDoItem }) });
+    expect(t.texto()).toContain('Pelo item: Anel da Força');
+    t.clicar('Usar Punho de Pedra');
+    t.passar();
+    expect(t.enviado(estado({ habilidades: soDoItem, essenciaAtual: 1 }), [{ essencia: -3 }]))
+      .toEqual([{ tipo: 'HABILIDADE', habilidadeId: -6 }]);
+  });
+
   it('parte desligada: a condição guardada some da Sessão', async () => {
     const t = await montar({
       inicial: estado({ condicoes: [envenenado], aplicaveis: [{ condicaoId: 2, nome: 'Caído' }] }),

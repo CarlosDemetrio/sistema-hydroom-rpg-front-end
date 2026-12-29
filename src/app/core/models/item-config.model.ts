@@ -1,5 +1,6 @@
 import { CategoriaItem } from './tipo-item-config.model';
 import { ImagemCadastro } from './imagem-cadastro.model';
+import type { PedidoDadiva } from '@shared/components/campos-dadiva/dadiva';
 
 /**
  * Tipos de efeito de item — alinhado com backend TipoItemEfeito enum.
@@ -12,7 +13,10 @@ export type TipoItemEfeito =
   | 'BONUS_ESSENCIA'
   | 'BONUS_CARGA'
   | 'FORMULA_CUSTOMIZADA'
-  | 'EFEITO_DADO';
+  | 'EFEITO_DADO'
+  | 'DA_VANTAGEM'
+  | 'DA_CONDICAO'
+  | 'DA_HABILIDADE';
 
 export type TipoRequisito =
   | 'NIVEL'
@@ -32,6 +36,9 @@ export const TIPO_EFEITO_LABELS: Record<TipoItemEfeito, string> = {
   BONUS_CARGA: 'Carga máxima (kg)',
   FORMULA_CUSTOMIZADA: 'Fórmula Customizada',
   EFEITO_DADO: 'Dado próprio do item',
+  DA_VANTAGEM: 'Dá vantagem',
+  DA_CONDICAO: 'Dá condição',
+  DA_HABILIDADE: 'Dá habilidade',
 };
 
 export const TIPO_REQUISITO_LABELS: Record<TipoRequisito, string> = {
@@ -48,7 +55,7 @@ export const TIPO_REQUISITO_LABELS: Record<TipoRequisito, string> = {
  * Efeito de item.
  * Alinhado com backend ItemEfeitoResponse record.
  */
-export interface ItemEfeitoResponse {
+export interface ItemEfeitoResponse extends PedidoDadiva {
   id: number;
   tipoEfeito: TipoItemEfeito;
   atributoAlvoId?: number | null;
@@ -64,13 +71,16 @@ export interface ItemEfeitoResponse {
   dadoQuantidade?: number | null;
   /** Efeito antigo que ficou fora da conta, e por quê */
   problema?: string | null;
+  vantagemAlvoNome?: string | null;
+  condicaoAlvoNome?: string | null;
+  habilidadeAlvoNome?: string | null;
 }
 
 /**
  * DTO para criação/atualização de efeito de item.
  * Alinhado com backend ItemEfeitoRequest record.
  */
-export interface ItemEfeitoRequest {
+export interface ItemEfeitoRequest extends PedidoDadiva {
   tipoEfeito: TipoItemEfeito;
   atributoAlvoId?: number | null;
   aptidaoAlvoId?: number | null;
@@ -129,6 +139,8 @@ export interface ItemConfigResumo {
   imagem?: ImagemCadastro | null;
   /** "autor/nome" do desenho do item */
   icone?: string | null;
+  /** O que ele dá é só do Mestre entregar; ausente vale falso */
+  soOMestreEntrega?: boolean;
 }
 
 /**
@@ -159,6 +171,8 @@ export interface ItemConfigResponse {
   dataUltimaAtualizacao: string;
   imagem?: ImagemCadastro | null;
   icone?: string | null;
+  /** O que ele dá é só do Mestre entregar; ausente vale falso */
+  soOMestreEntrega?: boolean;
 }
 
 /**

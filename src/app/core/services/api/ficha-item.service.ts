@@ -8,7 +8,7 @@ import {
   AdicionarFichaItemCustomizadoRequest,
   AlterarDurabilidadeRequest,
   ItemEfeitoProprio,
-  ItemEfeitoProprioDto,
+  FichaItemDadiva, ItemDadivaDto, ItemEfeitoProprioDto,
   DestinosDeItem,
   GastoDeItem,
   MovimentoDeItem,
@@ -156,6 +156,18 @@ export class FichaItemService {
   ): Observable<ItemEfeitoProprio> {
     return this.http.put<ItemEfeitoProprio>(
       `${this.base(fichaId)}/${itemId}/efeitos/${efeitoId}`, dto, this.semAviso());
+  }
+
+  criarDadiva(fichaId: number, itemId: number, dto: ItemDadivaDto): Observable<FichaItemDadiva> {
+    return this.http.post<FichaItemDadiva>(`${this.base(fichaId)}/${itemId}/dadivas`, dto, this.semAviso());
+  }
+
+  atualizarDadiva(fichaId: number, itemId: number, dadivaId: number, dto: ItemDadivaDto): Observable<FichaItemDadiva> {
+    return this.http.put<FichaItemDadiva>(`${this.base(fichaId)}/${itemId}/dadivas/${dadivaId}`, dto, this.semAviso());
+  }
+
+  removerDadiva(fichaId: number, itemId: number, dadivaId: number): Observable<void> {
+    return this.http.delete<void>(`${this.base(fichaId)}/${itemId}/dadivas/${dadivaId}`);
   }
 
   removerEfeito(fichaId: number, itemId: number, efeitoId: number): Observable<void> {

@@ -28,7 +28,7 @@ import {
   AdicionarFichaItemCustomizadoRequest,
   AlterarDurabilidadeRequest,
   FichaItemViewModel,
-  ItemEfeitoProprio,
+  FichaItemDadiva, ItemEfeitoProprio,
 } from '@core/models/ficha-item.model';
 import { FichaItemService } from '@core/services/api/ficha-item.service';
 import { AlvosAjuste } from '../ficha-ajustes/ficha-ajustes.component';
@@ -345,13 +345,15 @@ const SEM_ALVOS: AlvosAjuste = { atributos: [], aptidoes: [], bonus: [], essenci
       (darEfeito)="efeito.abrir($event, null)"
       (editarEfeito)="efeito.abrir($event.itemId, $event.efeito)"
       (retirarEfeito)="confirmarRetirada($event)"
+      (editarDadiva)="efeito.abrir($event.itemId, null, $event.dadiva)"
+      (retirarDadiva)="confirmarRetiradaDadiva($event)"
       (equipar)="onEquipar($event)"
       (desequipar)="onDesequipar($event)"
       (remover)="confirmarRemocao($event)"
       (alterarDurabilidade)="onAlterarDurabilidade($event)"
     />
 
-    <app-ficha-item-efeito-dialog #efeito [fichaId]="fichaId()" [alvos]="alvos()" (salvo)="aoMudarEfeito()" />
+    <app-ficha-item-efeito-dialog #efeito [fichaId]="fichaId()" [jogoId]="jogoId()" [alvos]="alvos()" (salvo)="aoMudarEfeito()" />
 
     @if (itemPassando(); as item) {
       <app-passar-item-dialog
@@ -576,9 +578,25 @@ export class FichaEquipamentosTabComponent implements OnInit {
     });
   }
 
+  protected confirmarRetiradaDadiva({ itemId, dadiva }: { itemId: number; dadiva: FichaItemDadiva }): void {
+    this.confirmationService.confirm({
+      header: 'Retirar efeito',
+      message: `Retirar "${dadiva.texto}"?`,
+      acceptButtonProps: { label: 'Retirar efeito', severity: 'danger' },
+      rejectButtonProps: { label: 'Cancelar', severity: 'secondary', outlined: true },
+      accept: () =>
+        this.itemService.removerDadiva(this.fichaId(), itemId, dadiva.id).subscribe({
+          next: () => this.aoMudarEfeito(),
+          // o interceptor avisa
+          error: () => this.store.reler(this.fichaId()),
+        }),
+    });
+  }
+
   protected confirmarRemocao(itemId: number): void {
     const nome = this.store.itemDetalhado()?.nome ?? 'Item';
-    const comEfeito = this.store.itemDetalhado()?.efeitosProprios?.length
+    const item = this.store.itemDetalhado();
+    const comEfeito = item?.efeitosProprios?.length || item?.dadivas?.length
       ? ' Os efeitos dados a ele vão junto.' : '';
     this.confirmationService.confirm({
       header: 'Remover item',
