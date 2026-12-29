@@ -177,6 +177,16 @@ describe('FichaItemDetalheDrawerComponent: o que o item dá só neste personagem
     expect(retirou).toHaveBeenCalledWith({ itemId: 1, dadiva });
   });
 
+  it('"Repor quantidade" some quando o jogo não deixa', async () => {
+    const drawer = await abrir(false);
+    definir(drawer, 'podeEditar', true);
+    TestBed.tick();
+    expect(document.querySelector('#repor')).toBeTruthy();
+    definir(drawer, 'podeRepor', false);
+    TestBed.tick();
+    expect(document.querySelector('#repor')).toBeNull();
+  });
+
   it('o jogador lê, sem os botões', async () => {
     await abrir(false);
     expect(document.body.textContent).toContain(dadiva.texto);

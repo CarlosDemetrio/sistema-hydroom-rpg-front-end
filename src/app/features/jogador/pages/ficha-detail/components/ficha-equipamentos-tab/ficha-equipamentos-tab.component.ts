@@ -340,6 +340,7 @@ const SEM_ALVOS: AlvosAjuste = { atributos: [], aptidoes: [], bonus: [], essenci
       [item]="itemDetalhado()"
       [podeEditar]="podeEditar()"
       [isMestre]="isMestre()"
+      [podeRepor]="podeRepor()"
       [ocupado]="store.ocupados().includes(store.itemDetalhado()?.id ?? -1)"
       [rascunho]="rascunho()"
       [encerrada]="encerrada()"
@@ -464,6 +465,8 @@ export class FichaEquipamentosTabComponent implements OnInit {
   /** Jogo em que o jogador não pega item sozinho */
   protected soOMestre = computed(() =>
     !this.isMestre() && this.podeAdicionar() && this.partes.modoPegarItem(this.jogoId()) === 'SO_O_MESTRE');
+  /** Repor é pegar mais do mesmo, sem pagar */
+  protected podeRepor = computed(() => this.isMestre() || this.partes.modoPegarItem(this.jogoId()) === 'LIVRE');
   protected podePegar = computed(() => this.podeAdicionar() && !this.soOMestre());
   protected comPeso = computed(() => this.store.pesoTotal() !== null);
   protected limite = computed(() => this.store.capacidadeCarga() ?? 0);

@@ -49,7 +49,7 @@ const ligar = (classe: { prototype: object }, entradas: string[], saidas: string
 ligar(FichaItemCardComponent, ['item', 'podeEditar', 'ocupado', 'rascunho', 'encerrada'], ['equipar', 'desequipar', 'usar', 'verDetalhes']);
 ligar(
   FichaItemDetalheDrawerComponent,
-  ['visivel', 'item', 'podeEditar', 'isMestre', 'ocupado', 'rascunho', 'encerrada'],
+  ['visivel', 'item', 'podeEditar', 'isMestre', 'podeRepor', 'ocupado', 'rascunho', 'encerrada'],
   ['equipar', 'desequipar', 'remover', 'alterarDurabilidade', 'usar', 'gastar', 'passar', 'repor', 'darEfeito',
     'editarEfeito', 'retirarEfeito'],
 );
@@ -382,6 +382,15 @@ describe('FichaEquipamentosTabComponent', () => {
     const mestre = await montar({ isMestre: true });
     expect(botoes('Adicionar item')).toHaveLength(1);
     expect(textoDe(mestre.raiz)).not.toContain('o Mestre entrega os itens');
+  });
+
+  it.each([['LIVRE', true], ['PAGANDO', false], ['SO_O_MESTRE', false]])('modo %s: o jogador repõe? %s', async (modo, pode) => {
+    TestBed.overrideProvider(PartesJogoService, { useValue: { modoPegarItem: () => modo, ligada: () => true } });
+    const jogador = await montar();
+    const drawer = (t: typeof jogador) => t.fixture.debugElement.query(By.directive(FichaItemDetalheDrawerComponent)).componentInstance;
+    expect(drawer(jogador).podeRepor()).toBe(pode);
+    jogador.raiz.remove();
+    expect(drawer(await montar({ isMestre: true })).podeRepor()).toBe(true);
   });
 
   it('só leitura não mostra "Adicionar item"', async () => {
