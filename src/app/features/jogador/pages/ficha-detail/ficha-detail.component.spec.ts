@@ -538,6 +538,29 @@ describe('FichaDetailComponent', () => {
       }
     });
 
+    it('o toque no retrato abre o Diário em Imagens', () => {
+      const t = montar();
+      t.tela['abrirImagens']();
+      expect(t.tela['abaAtiva']()).toBe('diario');
+      expect(t.tela['secaoDoDiario']()).toBe('imagens');
+    });
+
+    it('já no Diário, o retrato só muda a parte', () => {
+      const t = montar({ aba: 'diario' });
+      t.router.navigate.mockClear();
+      t.tela['abrirImagens']();
+      expect(t.tela['secaoDoDiario']()).toBe('imagens');
+      expect(t.router.navigate).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [{ aba: 'diario', query: { secao: 'imagens' } }, 'imagens'],
+      [{ aba: 'diario', query: { secao: 'outra' } }, 'anotacoes'],
+      [{ aba: 'mochila', query: { secao: 'imagens' } }, 'anotacoes'],
+    ])('o endereço %o abre o Diário em %s', (opcoes, secao) => {
+      expect(montar(opcoes).tela['secaoDoDiario']()).toBe(secao);
+    });
+
     it('trocar de aba grava ?aba= sem criar histórico', () => {
       const t = montar();
       t.tela['onTabChange']('diario');

@@ -29,7 +29,12 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
     <app-faixa [class.level-up-animating]="animandoLevelUp()">
       <p-button antes appVoltarDaTela icon="pi pi-arrow-left" severity="secondary" [text]="true" [rounded]="true"
         styleClass="toque" ariaLabel="Voltar" (onClick)="voltarClick.emit()" />
-      @if (!tela.celular()) {
+      <!-- Sem @if dentro de @if: o bloco de dentro não entraria no encaixe [emblema] da faixa -->
+      @if (!tela.celular() && podeEditar()) {
+        <button emblema type="button" class="escudo" aria-label="Retrato e imagens" (click)="retratoClick.emit()">
+          <app-emblema chave="raca" [nome]="ficha().nome" [tamanho]="80" />
+        </button>
+      } @else if (!tela.celular()) {
         <app-emblema emblema chave="raca" [nome]="ficha().nome" />
       }
       <div titulo>
@@ -150,6 +155,10 @@ import { VOLTAR_FECHA } from '@shared/voltar-fecha/voltar-fecha';
       overflow: hidden;
       font-size: 21px;
     }
+
+    /* O escudo que leva às imagens: só o desenho, sem cara de botão */
+    .escudo { display: flex; padding: 0; border: 0; background: none; cursor: pointer; }
+    .escudo app-emblema { color: inherit; }
 
     .dono { min-height: 44px; color: inherit; overflow-wrap: anywhere; }
 
@@ -274,6 +283,7 @@ export class FichaHeaderComponent {
     return !g || this.companheiro() ? null : { ...g, completa: g.noCiclo >= g.maximo };
   });
 
+  retratoClick = output<void>();
   gloriaClick = output<void>();
   voltarClick = output<void>();
   vidaClick = output<void>();
@@ -298,6 +308,8 @@ export class FichaHeaderComponent {
     const recebeXp = !this.companheiro() || this.xpProprio();
     const comuns: MenuItem[] = [
       { visible: this.podeEditar(), label: 'Editar', icon: 'pi pi-pencil', command: () => this.editarClick.emit() },
+      // No celular o topo não tem escudo: é este o caminho até as imagens
+      { visible: this.podeEditar(), label: 'Retrato e imagens', icon: 'pi pi-image', command: () => this.retratoClick.emit() },
       { visible: this.podeReabrir(), label: 'Reabrir criação', icon: 'pi pi-lock-open', command: () => this.reabrirClick.emit() },
       // podeEditar é o dono ou o Mestre do jogo, os mesmos que podem imprimir
       { visible: this.podeEditar(), label: 'Imprimir ou salvar em PDF', icon: 'pi pi-print', command: () => this.router.navigate(['/fichas', this.ficha().id, 'imprimir']) },

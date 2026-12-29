@@ -133,12 +133,45 @@ describe('FichaHeaderComponent', () => {
 
   it('o menu só tem o que é permitido, com as destrutivas no fim', async () => {
     const t = await renderComponent({ podeEditar: true, podeMarcar: true, podeDeletar: true });
-    expect(t.rotulos()).toEqual(['Editar', 'Imprimir ou salvar em PDF', '—', 'Marcar como morto', 'Marcar como abandonado', 'Excluir ficha']);
+    expect(t.rotulos()).toEqual(['Editar', 'Retrato e imagens', 'Imprimir ou salvar em PDF', '—', 'Marcar como morto', 'Marcar como abandonado', 'Excluir ficha']);
+  });
+
+  it('no celular, o menu tem "Retrato e imagens", que avisa quem pediu', async () => {
+    const t = await renderComponent({ podeEditar: true }, true);
+    const pedir = vi.spyOn(t.component.retratoClick, 'emit');
+    const itens = (t.component as unknown as { itens(): { label?: string; icon?: string; command?: () => void }[] }).itens();
+    const item = itens.find((i) => i.label === 'Retrato e imagens')!;
+    expect(item.icon).toBe('pi pi-image');
+    item.command!();
+    expect(pedir).toHaveBeenCalledOnce();
+  });
+
+  it('no computador, o escudo é um botão com nome e avisa quem pediu', async () => {
+    const t = await renderComponent({ podeEditar: true });
+    const pedir = vi.spyOn(t.component.retratoClick, 'emit');
+    const botao = screen.getByRole('button', { name: 'Retrato e imagens' });
+    expect(botao.querySelector('app-emblema')).not.toBeNull();
+    expect(botao.hasAttribute('emblema')).toBe(true);
+    fireEvent.click(botao);
+    expect(pedir).toHaveBeenCalledOnce();
+  });
+
+  it.each([true, false])('o escudo fica na linha do título, e não embaixo dela (edita: %s)', async (podeEditar) => {
+    const t = await renderComponent({ podeEditar });
+    expect(t.container.querySelector('.faixa > .flex > [emblema]')).not.toBeNull();
+  });
+
+  it('quem não edita não tem o item nem o botão no escudo', async () => {
+    const t = await renderComponent({ podeEditar: false });
+    expect(t.rotulos()).not.toContain('Retrato e imagens');
+    expect(screen.queryByRole('button', { name: 'Retrato e imagens' })).toBeNull();
+    expect(t.container.querySelector('app-emblema[emblema]')).not.toBeNull();
   });
 
   it('"Reabrir criação" vem depois de "Editar" e avisa quem pediu', async () => {
     const t = await renderComponent({ podeEditar: true, podeReabrir: true });
-    expect(t.rotulos().slice(0, 2)).toEqual(['Editar', 'Reabrir criação']);
+    expect(t.rotulos().slice(0, 2)).toEqual(['Editar', 'Retrato e imagens']);
+    expect(t.rotulos()).toContain('Reabrir criação');
     const pedir = vi.spyOn(t.component.reabrirClick, 'emit');
     (t.component as unknown as { itens(): { label?: string; command?: (e: unknown) => void }[] })
       .itens().find((i) => i.label === 'Reabrir criação')!.command!({});
@@ -269,7 +302,7 @@ describe('índole e presença com rótulo (FE-111)', () => {
     it('(FE-141) edita e duplica quando a tela deixa; XP ele não tem', async () => {
       const t = await comRota({ ficha: iris, podeEditar: true, podeDuplicar: true, podeConcederXp: true, podeMarcar: true });
 
-      expect(t.rotulos()).toEqual(['Editar', 'Imprimir ou salvar em PDF', 'Duplicar', '—', 'Marcar como morto', 'Marcar como abandonado']);
+      expect(t.rotulos()).toEqual(['Editar', 'Retrato e imagens', 'Imprimir ou salvar em PDF', 'Duplicar', '—', 'Marcar como morto', 'Marcar como abandonado']);
     });
 
     it('(FE-143) com XP próprio, "Conceder XP" volta ao menu', async () => {
