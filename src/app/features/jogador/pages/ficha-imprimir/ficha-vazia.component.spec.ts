@@ -29,7 +29,8 @@ const config = () => ({
   listMoedas: vi.fn(() => of([{ nome: 'Coroa', ordemExibicao: 1 }])),
 });
 
-async function montar({ jogoId = null as string | null, desligadas = [] as string[], imprimir = false, api = config() as Record<string, unknown> } = {}) {
+async function montar({ jogoId = null as string | null, desligadas = [] as string[], imprimir = false, completa = true, regras = {} as object, api = config() as Record<string, unknown> } = {}) {
+  if (!completa) localStorage.setItem('imprimir-ficha', JSON.stringify({ completa: { vazia: false } }));
   TestBed.overrideComponent(FichaVaziaComponent, {
     remove: { imports: [EmptyStateComponent, BarraAcoesComponent] }, add: { imports: [VazioStub, BarraStub] },
   });
@@ -39,7 +40,7 @@ async function montar({ jogoId = null as string | null, desligadas = [] as strin
       { provide: Router, useValue: { navigate: vi.fn(), currentNavigation: () => (imprimir ? { extras: { state: { imprimir: true } } } : null) } },
       { provide: ConfigApiService, useValue: api },
       { provide: ContextService, useValue: { ehMestreAtivo: () => false, contextOptions: () => [{ jogoId: 7, label: 'Mesa de Sexta' }] } },
-      { provide: PartesJogoService, useValue: { carregar: () => of(undefined), ligada: (p: string) => !desligadas.includes(p) } },
+      { provide: PartesJogoService, useValue: { carregar: () => of(undefined), ler: () => of(regras), ligada: (p: string) => !desligadas.includes(p) } },
       { provide: TelaCelular, useValue: { celular: () => false } },
     ],
   });
@@ -56,7 +57,7 @@ describe('(FE-200) FichaVaziaComponent', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('modelo: nomes do sistema padrão, nada preenchido, sem fórmula e sem pedir nada ao servidor', async () => {
-    const t = await montar();
+    const t = await montar({ completa: false });
     expect(t.blocos()).toEqual([
       'identidade', 'atributos', 'vida', 'bonus', 'armas', 'dinheiro', 'aptidoes', 'vantagens', 'habilidades', 'itens', 'quem', 'historia',
     ]);
@@ -75,7 +76,7 @@ describe('(FE-200) FichaVaziaComponent', () => {
   });
 
   it('do jogo: os nomes cadastrados, na ordem dele, e o bônus com a fórmula', async () => {
-    const t = await montar({ jogoId: '7' });
+    const t = await montar({ jogoId: '7', completa: false });
     expect(t.bloco('atributos')).toMatch(/Fôlego.*Garra/s);
     expect(t.bloco('atributos')).not.toContain('Força');
     expect(t.bloco('bonus')).toMatch(/Mira.*GAR \/ 3/s);
@@ -87,7 +88,7 @@ describe('(FE-200) FichaVaziaComponent', () => {
   });
 
   it('do jogo: parte desligada não aparece nem é pedida', async () => {
-    const t = await montar({ jogoId: '7', desligadas: ['APTIDOES', 'HABILIDADES', 'ESSENCIA', 'DANO_MEMBRO', 'PESO_CARGA'] });
+    const t = await montar({ jogoId: '7', completa: false, desligadas: ['APTIDOES', 'HABILIDADES', 'ESSENCIA', 'DANO_MEMBRO', 'PESO_CARGA'] });
     expect(t.blocos()).not.toContain('aptidoes');
     expect(t.blocos()).not.toContain('habilidades');
     expect(t.bloco('vida')).not.toMatch(/Essência|Parte do corpo/);
@@ -118,5 +119,62 @@ describe('(FE-200) FichaVaziaComponent', () => {
     await montar();
     await new Promise((segue) => setTimeout(segue, 20));
     expect(print).toHaveBeenCalledTimes(1);
+  });
+
+  describe('(FE-249) Completa', () => {
+    const rotulos = (t: Awaited<ReturnType<typeof montar>>, onde: string) =>
+      [...t.papel()!.querySelectorAll(onde)].map((n) => n.textContent!.trim());
+
+    it('abre Completa, com espaço para cada origem e a sorte nas aptidões', async () => {
+      const t = await montar();
+      expect(t.papel()!.classList.contains('completa')).toBe(true);
+      expect(t.blocos()).toEqual([
+        'identidade', 'atributos', 'vida', 'bonus', 'armas', 'conta-bonus', 'dinheiro', 'itens', 'aptidoes', 'quem', 'vantagens', 'habilidades', 'historia',
+      ]);
+      const origens = ['Raça', 'Vantagem', 'Equipamento', 'Ajuste do Mestre', 'Condição', 'Outros'];
+      expect(rotulos(t, '[data-bloco="atributos"] tbody th')).toEqual(['Pontos', 'Nível', ...origens]);
+      expect(rotulos(t, '[data-bloco="atributos"] tbody tr:first-child td')).toHaveLength(7);
+      expect(rotulos(t, '.medida:not(.essencia) dt')).toEqual(['Vigor', 'Nível', 'Vantagem', 'Equipamento', 'Renascimentos', 'Ajuste do Mestre', 'Condição', 'Outros']);
+      expect(rotulos(t, '.medida.essencia dt')[0]).toBe('(Vigor + Sabedoria) / 2, para baixo');
+      expect(t.bloco('conta-bonus')).toMatch(/Glória.*Total.*B\.B\.A\(FOR \+ AGI\) \/ 3/s);
+      expect(t.bloco('vida')).toMatch(/Cabeça75%/);
+      expect(t.bloco('aptidoes')).toContain('Sorte: tirou 20 no dado, ganha 1 ponto nesta aptidão.');
+      expect(t.bloco('vantagens')).toMatch(/Nível.*Custo.*O que faz/);
+      expect(t.bloco('itens')).toContain('O que dá');
+    });
+
+    it('do jogo: fórmulas, porcentagens e os atributos de vida e essência são os dele', async () => {
+      const api = {
+        ...config(),
+        listAtributos: () => of([
+          { id: 1, nome: 'Garra', abreviacao: 'GAR', formulaImpeto: 'total * 4', ordemExibicao: 1 }, { id: 2, nome: 'Fôlego', abreviacao: 'FOL', ordemExibicao: 2 },
+        ]),
+        listMembrosCorpo: () => of([{ nome: 'Cauda', posicao: 'FORA', porcentagemVida: 0.2, ordemExibicao: 1 }]),
+      };
+      const t = await montar({ jogoId: '7', api, regras: { atributoVidaId: 2, atributoEssenciaId: 1 } });
+      expect(t.bloco('atributos')).toContain('total × 4');
+      expect(t.bloco('conta-bonus')).toContain('GAR / 3');
+      expect(t.bloco('vida')).toMatch(/Cauda20%/);
+      expect(rotulos(t, '.medida:not(.essencia) dt')[0]).toBe('Fôlego');
+      expect(rotulos(t, '.medida.essencia dt')[0]).toBe('(Fôlego + Garra) / 2, para baixo');
+    });
+
+    it('do jogo: o que ele desligou não aparece', async () => {
+      const t = await montar({ jogoId: '7', desligadas: ['APTIDOES', 'HABILIDADES', 'ESSENCIA', 'DANO_MEMBRO', 'PESO_CARGA', 'RENASCIMENTO', 'CONDICOES'] });
+      for (const bloco of ['aptidoes', 'habilidades']) expect(t.blocos()).not.toContain(bloco);
+      expect(t.papel()!.textContent).not.toMatch(/Essência|Parte do corpo|Glória|Renascimentos|Condição|Peso total|Sorte/);
+      expect(rotulos(t, '[data-bloco="itens"] th')).not.toContain('Peso');
+    });
+
+    it('trocar para Resumida muda a prévia na hora e fica no aparelho, sem mexer na da preenchida', async () => {
+      const t = await montar();
+      expect(t.container.textContent).toMatch(/Resumida: .*Completa: /s);
+      fireEvent.click(screen.getByText('Resumida', { selector: '.p-togglebutton-label' }));
+      t.fixture.detectChanges();
+      await t.fixture.whenStable();
+      expect(t.blocos()).not.toContain('conta-bonus');
+      expect(t.papel()!.classList.contains('completa')).toBe(false);
+      expect(JSON.parse(localStorage.getItem('imprimir-ficha')!).completa).toEqual({ preenchida: false, vazia: false });
+    });
   });
 });

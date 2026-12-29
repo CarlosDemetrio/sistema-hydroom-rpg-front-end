@@ -302,6 +302,8 @@ export interface FichaResumo {
     aptidoes?: OrigensDeUmNumero[];
     bonus?: OrigensDeUmNumero[];
     vida?: OrigensDeUmNumero;
+    /** Nulo com a parte desligada */
+    essencia?: OrigensDeUmNumero | null;
   } | null;
 }
 

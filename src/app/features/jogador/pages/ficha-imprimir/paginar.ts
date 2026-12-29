@@ -4,6 +4,9 @@
  *
  * No molde, cada filho é um bloco:
  *   data-nova-folha  sai da primeira folha, que é a de jogar; se ela já transbordou, segue na mesma
+ *   data-inteiro     não se parte se couber numa folha só: vai todo para a próxima
+ *                    ("metade": só muda de folha se menos da metade couber nesta)
+ *   data-cresce      (nas linhas em branco) repete a última até o pé da folha, em vez de deixar vazio
  *   data-linhas      (dentro do bloco) os filhos podem ir para a folha seguinte; o resto do bloco se repete
  *   data-uma-vez     não se repete na continuação
  *   data-prende      subtítulo: não fica sozinho no pé da folha e se repete na continuação
@@ -17,6 +20,8 @@ const MINIMO_DE_LINHAS = 4;
 const PARTE_A_PARTIR_DE = 0.22;
 /** Sobra pequena demais para começar um texto */
 const SOBRA_MINIMA = 70;
+/** O respiro no alto da folha, que o bloco não ocupa */
+const FOLGA_DO_TOPO = 16;
 
 const corpoDe = (folha: HTMLElement) => folha.querySelector<HTMLElement>('[data-corpo]')!;
 const passou = (corpo: HTMLElement) => corpo.scrollHeight > corpo.clientHeight + 1;
@@ -48,6 +53,13 @@ export function paginar(molde: HTMLElement, bancada: HTMLElement, abrirFolha: (p
     let parte = copiar(bloco);
     corpo.append(parte);
     if (!passou(corpo)) continue;
+
+    if ('inteiro' in bloco.dataset && corpo.childElementCount > 1 && parte.offsetHeight <= corpo.clientHeight - FOLGA_DO_TOPO
+      && (bloco.dataset['inteiro'] !== 'metade' || corpo.scrollHeight - corpo.clientHeight > parte.offsetHeight / 2)) {
+      nova();
+      corpo.append(parte);
+      continue;
+    }
 
     const linhas = Array.from(parte.querySelector('[data-linhas]')?.children ?? []) as HTMLElement[];
     if (!linhas.length) {
@@ -97,11 +109,21 @@ export function paginar(molde: HTMLElement, bancada: HTMLElement, abrirFolha: (p
     }
   }
 
+  folhas.forEach((folha) => crescer(corpoDe(folha)));
   folhas.forEach((folha, i) => {
     const numero = folha.querySelector('[data-numero]');
     if (numero) numero.textContent = `Folha ${i + 1} de ${folhas.length}`;
   });
   return folhas;
+}
+
+/** Cada linha a mais é espaço para escrever que ficaria em branco no pé da folha */
+function crescer(corpo: HTMLElement): void {
+  const linha = Array.from(corpo.querySelectorAll<HTMLElement>('[data-cresce]')).pop()?.lastElementChild as HTMLElement | null | undefined;
+  // Sem altura não há o que medir, e as cópias não teriam fim
+  if (!linha?.offsetHeight) return;
+  while (!passou(corpo)) linha.after(copiar(linha));
+  linha.nextElementSibling?.remove();
 }
 
 function esvaziar(parte: HTMLElement): HTMLElement {

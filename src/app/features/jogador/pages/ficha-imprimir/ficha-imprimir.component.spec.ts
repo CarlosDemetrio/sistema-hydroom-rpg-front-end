@@ -96,6 +96,8 @@ const cheia = () => ({
     { id: 2, autorId: 7, titulo: 'A traição', conteudo: '<p>É o irmão</p>', tipoAnotacao: 'MESTRE', visivelParaJogador: false },
   ]),
   imagens: of([] as unknown[]),
+  bonus: of([{ nome: 'Bloqueio', formulaBase: '(FOR + AGI) / 2' }] as unknown[]),
+  membros: of([{ id: 1, porcentagemVida: 0.33 }] as unknown[]),
 });
 
 type Leituras = ReturnType<typeof cheia>;
@@ -128,7 +130,7 @@ async function montar(troca: Partial<Record<keyof Leituras, unknown>> = {}, { po
       { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: '1' }) } } },
       { provide: Router, useValue: router },
       { provide: FichasApiService, useValue: lidas },
-      { provide: ConfigApiService, useValue: { listVantagens: () => l.configs, listAptidoes: () => l.tipos } },
+      { provide: ConfigApiService, useValue: { listVantagens: () => l.configs, listAptidoes: () => l.tipos, listBonus: () => l.bonus, listMembrosCorpo: () => l.membros } },
       { provide: FichaHabilidadeService, useValue: { listar: () => l.habilidades } },
       { provide: FichaItemService, useValue: { listarInventario: () => l.inventario } },
       { provide: CarteiraApiService, useValue: { obter: () => l.carteira } },
@@ -456,5 +458,59 @@ describe('(FE-189) a folha diz o que vem pelo item', () => {
     expect(t.texto()).toContain('Enfurecido (pelo item Anel da Força)');
     expect(t.bloco('habilidades')).toContain('3 de essência · pelos itens Anel da Força e Botas');
     expect(t.bloco('equipado')).toContain('Dá a condição Enfurecido');
+  });
+});
+
+describe('(FE-249) preenchida em Completa', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => TestBed.resetTestingModule());
+  const completar = async (t: Awaited<ReturnType<typeof montar>>) => {
+    fireEvent.click(screen.getByText('Completa', { selector: '.p-togglebutton-label' }));
+    t.fixture.detectChanges();
+    await t.fixture.whenStable();
+  };
+
+  it('nasce Resumida; na Completa as origens vêm preenchidas e não se repetem no fim', async () => {
+    const t = await montar();
+    expect(t.papel()!.classList.contains('completa')).toBe(false);
+    await completar(t);
+    expect(t.blocos()).toEqual([
+      'identidade', 'atributos', 'vida', 'bonus', 'armas', 'equipado', 'gastar', 'dinheiro', 'conta-bonus',
+      'aptidoes', 'vantagens', 'desvantagens', 'habilidades', 'itens', 'titulos', 'quem', 'historia', 'anotacoes',
+    ]);
+    expect(screen.queryByLabelText('De onde vêm os números')).toBeNull();
+    const defesa = [...t.papel()!.querySelectorAll('[data-bloco="conta-bonus"] tbody tr')][0];
+    expect(defesa.querySelector('th')!.textContent).toBe('Bloqueio(FOR + AGI) / 2');
+    expect([...defesa.querySelectorAll('td')].map((c) => c.textContent)).toEqual(['3', '+2', '—', '+1', '—', '—', '—', '—', '+6']);
+    expect(t.bloco('vida')).toContain('Cabeça33% +1');
+    expect(t.bloco('aptidoes')).toContain('Sorte: tirou 20 no dado');
+    expect(t.bloco('itens')).toMatch(/Escudo.*Bloqueio \+1/);
+    expect(JSON.parse(localStorage.getItem('imprimir-ficha')!).completa).toEqual({ preenchida: true, vazia: true });
+  });
+
+  it('vantagem diz o custo, e o que não custou não diz', async () => {
+    const t = await montar({ vantagens: of([
+      { id: 1, vantagemConfigId: 1, nomeVantagem: 'Golpe Forte', nivelAtual: 2, custoPago: 6, tipoVantagem: 'VANTAGEM' },
+      { id: 2, vantagemConfigId: 2, nomeVantagem: 'Dom', nivelAtual: 1, custoPago: 0, tipoVantagem: 'INSOLITUS' },
+    ]) });
+    expect(t.bloco('vantagens')).not.toContain('custou');
+    await completar(t);
+    expect(t.bloco('vantagens')).toMatch(/nível 2 · custou 6 pontos.*Dom nível 1/);
+    expect(t.bloco('vantagens').match(/custou/g)).toHaveLength(1);
+  });
+
+  it('escolher uma parte não desfaz a escolha do modelo', async () => {
+    const t = await montar();
+    await completar(t);
+    fireEvent.click(screen.getByLabelText('Itens'));
+    expect(JSON.parse(localStorage.getItem('imprimir-ficha')!).completa.preenchida).toBe(true);
+  });
+
+  it('sem as fórmulas e porcentagens do jogo, a folha sai do mesmo jeito', async () => {
+    const falha = throwError(() => ({ status: 500 }));
+    const t = await montar({ bonus: falha, membros: falha });
+    await completar(t);
+    expect(t.blocos()).toContain('conta-bonus');
+    expect(t.bloco('vida')).toContain('Cabeça—');
   });
 });

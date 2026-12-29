@@ -4,6 +4,7 @@ import { somaDasOrigens } from '@core/calculo/calculo-ficha';
 import { Anotacao } from '@core/models/anotacao.model';
 import { AparenciaResposta } from '@core/models/aparencia.model';
 import { AptidaoConfig } from '@core/models/aptidao-config.model';
+import { BonusConfig, MembroCorpoConfig } from '@core/models/config.models';
 import { Carteira } from '@core/models/carteira.model';
 import { FichaHabilidade } from '@core/models/ficha-habilidade.model';
 import { FichaInventarioResponse, FichaItemResponse } from '@core/models/ficha-item.model';
@@ -38,6 +39,9 @@ export interface Leituras {
   estado: FichaEstadoCombate;
   vantagens: FichaVantagemResponse[];
   configs: VantagemConfig[];
+  /** Só para a Completa: a fórmula do bônus e a porcentagem da parte do corpo */
+  bonus?: BonusConfig[];
+  membros?: MembroCorpoConfig[];
   habilidades: FichaHabilidade[];
   inventario: FichaInventarioResponse;
   carteira: Carteira;
@@ -115,6 +119,13 @@ function contaDoBonus(total: number, origens: OrigemValor[] | undefined): string
   return `${comSinal(total)} = ${soma}`;
 }
 
+/** O que ela custou de verdade; a que veio da raça, da classe, do Mestre ou de um item não custa */
+function custoDa(v: FichaVantagemResponse, desvantagem: boolean): string {
+  if (desvantagem) return v.pontosDevolvidos ? `devolve ${pontos(v.pontosDevolvidos)}` : '';
+  return v.custoPago ? `custou ${pontos(v.custoPago)}` : '';
+}
+const pontos = (n: number) => `${numero(n)} ${n === 1 ? 'ponto' : 'pontos'}`;
+
 export function montarFolha(l: Leituras, jogo: string | undefined, ligada: (parte: Parte) => boolean) {
   const { ficha, resumo, estado, inventario } = l;
   const companheiro = ehCompanheiro(ficha);
@@ -176,7 +187,7 @@ export function montarFolha(l: Leituras, jogo: string | undefined, ligada: (part
   }
 
   const configs = new Map(l.configs.map((c) => [c.id, c]));
-  const vantagens: { id: number; nome: string; nivel: number; peloItem: string; faz: string[] }[] = [];
+  const vantagens: { id: number; nome: string; nivel: number; peloItem: string; custo: string; faz: string[] }[] = [];
   const desvantagens: typeof vantagens = [];
   for (const v of l.vantagens) {
     const config = configs.get(v.vantagemConfigId);
@@ -193,7 +204,7 @@ export function montarFolha(l: Leituras, jogo: string | undefined, ligada: (part
       ...(v.dados ?? []).map((d) => `${d.dado} · ${d.nome}`),
       ...(texto ? [texto] : []),
     ];
-    (desvantagem ? desvantagens : vantagens).push({ id: v.id, nome: v.nomeVantagem, nivel: v.nivelAtual, peloItem: peloItem(v.pelosItens), faz });
+    (desvantagem ? desvantagens : vantagens).push({ id: v.id, nome: v.nomeVantagem, nivel: v.nivelAtual, peloItem: peloItem(v.pelosItens), custo: custoDa(v, desvantagem), faz });
   }
 
   const comPeso = ligada('PESO_CARGA') && inventario.pesoTotal !== null;
@@ -257,7 +268,7 @@ export function montarFolha(l: Leituras, jogo: string | undefined, ligada: (part
     comAjuste: atributos.some((x) => x.ajuste !== 0),
     comCondicao: atributos.some((x) => x.condicao !== 0),
     bonus,
-    aptidoes: [...aptidoes].map(([tipo, lista]) => ({ tipo, lista: lista.map((a) => ({ ...a, total: menos(a.total) })) })),
+    aptidoes: [...aptidoes].map(([tipo, lista]) => ({ tipo, lista: lista.map((a) => ({ ...a, soma: a.total, total: menos(a.total) })) })),
     vantagens,
     desvantagens,
     habilidades: ligada('HABILIDADES') ? l.habilidades.map((h) => ({ ...h, peloItem: peloItem(h.pelosItens) })) : [],
@@ -276,6 +287,7 @@ export function montarFolha(l: Leituras, jogo: string | undefined, ligada: (part
       quantidade: numero(i.quantidade),
       peso: comPeso && i.pesoEfetivo ? `${numero(i.pesoEfetivo)} kg` : '',
       onde: i.equipado ? 'Equipado' : 'Mochila',
+      da: [(i.dados ?? []).map((d) => [d.dado, d.nome].filter(Boolean).join(' · ')).join(', '), efeitosDoItem(i), i.descricao].filter(Boolean) as string[],
       apoio: [
         comDesgaste && i.duracaoPadrao && i.duracaoAtual !== null ? `Durabilidade ${i.duracaoAtual} de ${i.duracaoPadrao}` : '',
         i.notas,
