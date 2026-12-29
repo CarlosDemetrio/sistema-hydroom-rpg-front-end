@@ -316,4 +316,35 @@ describe('FichaHabilidadesComponent', () => {
     expect(t.texto()).toContain('Pelos itens: Botas Leves e Elmo');
     expect(screen.getByRole('button', { name: 'Ações de Giro' })).toBeTruthy();
   });
+
+  it('a descrição começa fechada; a seta abre uma por vez', async () => {
+    const outra: FichaHabilidade = { ...PROPRIA, id: 3, nome: 'Uivo', descricao: 'Chama a alcateia' };
+    const t = await montar([DO_JOGO, PROPRIA, outra]);
+    expect(t.texto()).not.toContain('Assusta');
+    expect(screen.queryByRole('button', { name: 'Descrição de Giro' })).toBeNull();
+    const seta = screen.getByRole('button', { name: 'Descrição de Grito' });
+    expect(seta.getAttribute('aria-expanded')).toBe('false');
+
+    t.clicar('Descrição de Grito');
+    expect(t.texto()).toContain('Assusta');
+
+    t.clicar('Descrição de Uivo');
+    expect(t.texto()).toContain('Chama a alcateia');
+    expect(t.texto()).not.toContain('Assusta');
+
+    t.clicar('Descrição de Uivo');
+    expect(t.texto()).not.toContain('Chama a alcateia');
+  });
+
+  it.each([
+    ['todas na ficha', [catalogo[0]], 'Este personagem já tem todas as do jogo'],
+    ['falta uma que ainda não dá', [catalogo[0], { ...catalogo[1], nivelMinimo: 9 }],
+      'Nenhuma disponível agora. As próximas chegam com o nível.'],
+  ])('lista vazia, %s', async (_caso, itens, frase) => {
+    const t = await montar([DO_JOGO]);
+    t.abrir(itens as HabilidadeConfig[]);
+    expect(t.c.disponiveis()).toEqual([]);
+    expect(t.c.semDisponiveis()).toBe(frase);
+  });
+
 });
