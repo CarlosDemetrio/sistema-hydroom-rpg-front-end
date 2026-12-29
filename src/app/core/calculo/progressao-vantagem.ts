@@ -20,7 +20,22 @@ export interface DadosDoJogo {
   dadosProspeccao: { numeroFaces: number; ordemExibicao?: number }[];
   ligada: (parte: Parte) => boolean;
 }
-export interface Outra { config: VantagemConfig; nivel: number }
+/** Outra vantagem da ficha no nível que vale; `itens` são os equipados que o dão */
+export interface Outra { config: VantagemConfig; nivel: number; itens?: string[] }
+
+/**
+ * Vale o maior entre o comprado e o do item, sem somar: se o item já dá o nível que a compra daria,
+ * nada muda agora. Devolve o aviso, ou null quando a compra muda a ficha.
+ */
+export function jaDadoPeloItem(config: VantagemConfig, comprado: number, outras: Outra[]): string | null {
+  const vale = outras.find((o) => o.config.id === config.id);
+  const itens = vale?.itens ?? [];
+  if (!vale || !itens.length || vale.nivel <= comprado) return null;
+  const um = itens.length === 1;
+  const nomes = um ? itens[0] : `${itens.slice(0, -1).join(', ')} e ${itens[itens.length - 1]}`;
+  return `Não muda nada agora: ${nomes} já ${um ? 'dá' : 'dão'} o nível ${vale.nivel}. ` +
+    `Vale quando ${um ? 'o item sair' : 'os itens saírem'}.`;
+}
 
 /** Espelho de calcularValorEfeito do servidor; nível 0 é quem não tem */
 export const valorDoEfeito = (e: VantagemEfeito, nivel: number) =>

@@ -4,6 +4,7 @@ import {
   DadosDoJogo,
   efeitosSemNumero,
   escada,
+  jaDadoPeloItem,
   mudancasDoNivel,
   Mudanca,
   oQueDa,
@@ -40,7 +41,9 @@ import { pontosTexto } from '@shared/components/desvantagem/desvantagem';
     } @else {
       <div class="flex flex-column gap-2" data-testid="proximo-nivel">
         <span class="text-sm text-color-secondary">{{ titulo() }}</span>
-        @if (!noMaximo()) {
+        @if (peloItem(); as aviso) {
+          <span>{{ aviso }}</span>
+        } @else if (!noMaximo()) {
           @for (m of mudancas(); track m.nome) {
             <div class="flex justify-content-between align-items-baseline gap-3">
               <span aria-hidden="true">{{ m.nome }}</span>
@@ -104,6 +107,9 @@ export class ProgressaoNivelComponent {
   /** Pontos que cada nível da desvantagem devolve */
   private readonly devolve = computed(() => (this.origem() === 'SISTEMA' ? 0 : this.config().pontosDevolvidos ?? 0));
   protected readonly hoje = computed(() => oQueDa(this.config(), Math.max(1, this.nivelAtual()), this.dadosDoJogo()));
+
+  protected readonly peloItem = computed(() =>
+    this.noMaximo() ? null : jaDadoPeloItem(this.config(), this.nivelAtual(), this.outras()));
 
   protected readonly titulo = computed(() => {
     if (this.noMaximo()) return 'Nível máximo';

@@ -819,6 +819,17 @@ describe('(FE-189) vantagem que vem de item', () => {
     expect(screen.getByRole('button', { name: /^Revogar$/ })).toBeTruthy();
   });
 
+  it('(FE-248) o detalhe da elevada diz que subir não muda nada agora', async () => {
+    const efeitos = [{ tipoEfeito: 'BONUS_DERIVADO', bonusAlvoId: 10, bonusAlvoNome: 'Bloqueio', valorPorNivel: 1 }];
+    const t = await montar({
+      compradas: [minha(1, 'Combate Ofensivo', { nivelAtual: 3, nivelComprado: 1, pelosItens: ['Botas Leves'] })],
+      configs: [config(1, 'Combate Ofensivo', { efeitos })],
+    });
+    await t.clicar(/Combate Ofensivo/);
+    await vi.waitFor(() => expect(document.body.textContent).toContain(
+      'Não muda nada agora: Botas Leves já dá o nível 3. Vale quando o item sair.'));
+  });
+
   it('o Insólitus que só o item empresta ainda pode ser concedido', async () => {
     const t = await montar(cenario([doItem()], { mestre: true, configs: [config(12, 'Força Bruta', { tipoVantagem: 'INSOLITUS' })] }));
     expect(t.comp['paraConceder']().map((v) => v.id)).toEqual([12]);

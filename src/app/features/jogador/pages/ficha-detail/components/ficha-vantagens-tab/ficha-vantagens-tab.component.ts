@@ -699,7 +699,8 @@ export class FichaVantagensTabComponent {
     },
   );
   protected readonly vantagensDaFicha = computed<Outra[]>(() =>
-    this.linhas().flatMap((l) => (l.config ? [{ config: l.config, nivel: l.minha.nivelAtual }] : [])));
+    this.linhas().flatMap((l) =>
+      l.config ? [{ config: l.config, nivel: l.minha.nivelAtual, itens: l.minha.pelosItens }] : []));
   isMestre = input(false);
   /** Quem pode editar a ficha compra e sobe de nível */
   podeAumentarNivel = input(false);
