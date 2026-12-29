@@ -4,11 +4,11 @@
  * na vazia, todo valor é texto vazio.
  */
 import { vidaDoMembro } from '@core/calculo/calculo-ficha';
-import { FichaAptidaoResponse, FichaResumo, OrigemValor, OrigensDeUmNumero } from '@core/models/ficha.model';
+import { FichaAptidaoResponse, OrigemValor, OrigensDeUmNumero } from '@core/models/ficha.model';
 import { Parte } from '@core/services/regras/partes-jogo.service';
 import { comSinal } from '@shared/components/parcelas/parcelas.component';
 import { menos } from '@shared/sinal-de-menos';
-import type { FichaEmBranco } from './ficha-em-branco';
+import { contaDaEssencia, type FichaEmBranco } from './ficha-em-branco';
 import type { Folha, Leituras } from './folha';
 
 export interface AtributoNaConta {
@@ -98,8 +98,9 @@ function emFilas<T>(lista: T[]): T[][] {
 const VIDA_SEM_NOME = 'Atributo';
 const ESSENCIA_SEM_NOME = 'Atributos';
 
-function medida(nome: 'Vida' | 'Essência', total: number, origens: OrigemValor[], ligada: Ligada): Medida {
-  const formula = origens.find((o) => o.origem === 'FORMULA')?.nome || (nome === 'Vida' ? VIDA_SEM_NOME : ESSENCIA_SEM_NOME);
+function medida(nome: 'Vida' | 'Essência', total: number, origens: OrigemValor[], conta: string, ligada: Ligada): Medida {
+  // O servidor não manda parcela zero: aí o nome vem das regras do jogo
+  const formula = origens.find((o) => o.origem === 'FORMULA')?.nome || conta;
   const parcelas = daMedida(formula, ligada);
   const valores = repartir(total, origens, parcelas);
   return {
@@ -129,7 +130,7 @@ export function completar(l: Leituras, f: Folha, ligada: Ligada): FolhaCompleta 
         };
       })),
     },
-    medidas: medidas(resumo, ligada),
+    medidas: medidas(l, ligada),
     partes: (ligada('DANO_MEMBRO') ? l.estado.membros : []).map((m) => {
       const parte = porcentagens.get(m.membroCorpoConfigId);
       // Vantagem pode dar vida só àquela parte
@@ -151,12 +152,15 @@ export function completar(l: Leituras, f: Folha, ligada: Ligada): FolhaCompleta 
   };
 }
 
-function medidas(resumo: FichaResumo, ligada: Ligada): Medida[] {
+function medidas({ resumo, atributos, regras }: Leituras, ligada: Ligada): Medida[] {
   const { origens } = resumo;
+  const nomeDo = (id: number | null | undefined) => atributos.find((a) => a.atributoConfigId === id)?.atributoNome;
+  const vida = nomeDo(regras?.atributoVidaId);
+  const essencia = nomeDo(regras?.atributoEssenciaId);
   return [
-    medida('Vida', resumo.vidaTotal, origens?.vida?.origens ?? [], ligada),
+    medida('Vida', resumo.vidaTotal, origens?.vida?.origens ?? [], vida ?? VIDA_SEM_NOME, ligada),
     ...(ligada('ESSENCIA') && resumo.essenciaTotal !== null
-      ? [medida('Essência', resumo.essenciaTotal, origens?.essencia?.origens ?? [], ligada)] : []),
+      ? [medida('Essência', resumo.essenciaTotal, origens?.essencia?.origens ?? [], vida && essencia ? contaDaEssencia(vida, essencia) : ESSENCIA_SEM_NOME, ligada)] : []),
   ];
 }
 

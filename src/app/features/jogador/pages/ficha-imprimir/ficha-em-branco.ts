@@ -25,7 +25,7 @@ export interface FichaEmBranco {
 }
 
 /** Como o servidor escreve a origem da essência */
-function contaDaEssencia(vida: string, essencia: string): string {
+export function contaDaEssencia(vida: string, essencia: string): string {
   return `(${vida} + ${essencia}) / 2`;
 }
 

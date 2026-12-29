@@ -71,6 +71,15 @@ describe('(FE-249) a conta da folha completa', () => {
     expect(vida.find((p) => p.rotulo === 'Renascimentos')?.valor).toBe('+7');
   });
 
+  it('vida e essência: parcela zero, que o servidor não manda, ainda diz de que atributo vem', () => {
+    const l = leituras();
+    Object.assign(l, { regras: { atributoVidaId: 2, atributoEssenciaId: 1 } });
+    l.resumo.origens = undefined;
+    const [vida, essencia] = montar(tudo, l).medidas;
+    expect(vida.parcelas[0]).toEqual({ rotulo: 'Vigor', valor: '—' });
+    expect(essencia.parcelas[0]).toEqual({ rotulo: '(Vigor + Força) / 2', valor: '—' });
+  });
+
   it('aptidão: pontos, sorte, classe e outros', () => {
     expect(montar().aptidoes).toEqual([{ tipo: 'Físicas', linhas: [{ nome: 'Escalar', valores: ['3', '+2', '+1', '+3'], total: '9' }] }]);
   });

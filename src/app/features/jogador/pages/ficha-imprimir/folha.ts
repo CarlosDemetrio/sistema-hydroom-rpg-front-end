@@ -21,7 +21,7 @@ import {
   ehCompanheiro,
 } from '@core/models/ficha.model';
 import { VantagemConfig } from '@core/models/vantagem-config.model';
-import { Parte } from '@core/services/regras/partes-jogo.service';
+import { Parte, RegrasDoJogo } from '@core/services/regras/partes-jogo.service';
 import { formasDoCorpo } from '@shared/components/corpo/corpo.component';
 import { descricaoAlemDaConta, efeitosEmTexto } from '@shared/components/desvantagem/desvantagem';
 import { pelosItens } from '@shared/utils/pelos-itens';
@@ -42,6 +42,8 @@ export interface Leituras {
   /** Só para a Completa: a fórmula do bônus e a porcentagem da parte do corpo */
   bonus?: BonusConfig[];
   membros?: MembroCorpoConfig[];
+  /** De que atributos saem a vida e a essência, também só para a Completa */
+  regras?: Pick<RegrasDoJogo, 'atributoVidaId' | 'atributoEssenciaId'> | null;
   habilidades: FichaHabilidade[];
   inventario: FichaInventarioResponse;
   carteira: Carteira;

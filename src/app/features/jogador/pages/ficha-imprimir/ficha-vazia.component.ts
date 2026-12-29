@@ -126,7 +126,7 @@ const linhas = (quantas: number) => Array.from({ length: quantas }, (_, i) => i)
 
             <section class="bloco" data-bloco="armas" data-inteiro>
               <ng-container *ngTemplateOutlet="titulo; context: { $implicit: 'Armas' }" />
-              <ng-container *ngTemplateOutlet="tabela; context: { colunas: ['Arma', 'Dado', 'Efeito'], quantas: 2, classe: 'arma', cresce: true }" />
+              <ng-container *ngTemplateOutlet="tabela; context: { colunas: ['Arma', 'Dado', 'Efeito'], quantas: 3, classe: 'arma', cresce: true }" />
             </section>
 
             <section app-completa-bonus class="bloco" data-bloco="conta-bonus" data-nova-folha data-inteiro [dados]="c.bonus">
@@ -140,14 +140,36 @@ const linhas = (quantas: number) => Array.from({ length: quantas }, (_, i) => i)
               </section>
             }
 
-            <section class="bloco" data-bloco="itens" data-nova-folha data-inteiro>
-              <ng-container *ngTemplateOutlet="titulo; context: { $implicit: 'Itens' }" />
-              @if (f.comPeso) {
-                <ng-container *ngTemplateOutlet="tabela; context: { colunas: ['Item', 'Qtd.', 'Peso', 'Onde está', 'O que dá'], quantas: 4, classe: 'item alta', cresce: true }" />
-              } @else {
-                <ng-container *ngTemplateOutlet="tabela; context: { colunas: ['Item', 'Qtd.', 'Onde está', 'O que dá'], quantas: 4, classe: 'item sem-peso alta', cresce: true }" />
-              }
-            </section>
+            <ng-template #itens>
+              <section class="bloco" data-bloco="itens" data-nova-folha data-inteiro>
+                <ng-container *ngTemplateOutlet="titulo; context: { $implicit: 'Itens' }" />
+                @if (f.comPeso) {
+                  <ng-container *ngTemplateOutlet="tabela; context: { colunas: ['Item', 'Qtd.', 'Peso', 'Onde está', 'O que dá'], quantas: minimoDeItens(), classe: 'item', cresce: true }" />
+                } @else {
+                  <ng-container *ngTemplateOutlet="tabela; context: { colunas: ['Item', 'Qtd.', 'Onde está', 'O que dá'], quantas: minimoDeItens(), classe: 'item sem-peso', cresce: true }" />
+                }
+              </section>
+            </ng-template>
+            <ng-template #quemE>
+              <section class="bloco" data-bloco="quem" data-nova-folha data-inteiro>
+                <ng-container *ngTemplateOutlet="titulo; context: { $implicit: 'Quem é' }" />
+                <ng-container *ngTemplateOutlet="campos; context: { $implicit: quem }" />
+              </section>
+            </ng-template>
+
+            <!-- Sem habilidades ou sem aptidões, itens e "Quem é" sobem para não sobrar folha quase vazia -->
+            @if (f.comHabilidades) {
+              <section class="bloco" data-bloco="habilidades" data-nova-folha data-inteiro>
+                <ng-container *ngTemplateOutlet="titulo; context: { $implicit: 'Habilidades' }" />
+                @if (f.comEssencia) {
+                  <ng-container *ngTemplateOutlet="tabela; context: { colunas: ['Habilidade', 'Custo', 'Dano', 'O que faz: alvo, preparo, duração'], quantas: 5, classe: 'habilidade alta', cresce: true }" />
+                } @else {
+                  <ng-container *ngTemplateOutlet="tabela; context: { colunas: ['Habilidade', 'Dano', 'O que faz: alvo, preparo, duração'], quantas: 5, classe: 'habilidade sem-custo alta', cresce: true }" />
+                }
+              </section>
+            } @else {
+              <ng-container [ngTemplateOutlet]="itens" />
+            }
 
             @if (c.aptidoes.length) {
               <section app-completa-aptidoes class="bloco" data-bloco="aptidoes" data-nova-folha data-inteiro [dados]="c.aptidoes">
@@ -155,26 +177,15 @@ const linhas = (quantas: number) => Array.from({ length: quantas }, (_, i) => i)
               </section>
             }
 
-            <section class="bloco" data-bloco="quem" data-nova-folha data-inteiro>
-              <ng-container *ngTemplateOutlet="titulo; context: { $implicit: 'Quem é' }" />
-              <ng-container *ngTemplateOutlet="campos; context: { $implicit: quem }" />
-            </section>
+            @if (f.comHabilidades) { <ng-container [ngTemplateOutlet]="itens" /> }
+            @if (!f.comHabilidades || !c.aptidoes.length) { <ng-container [ngTemplateOutlet]="quemE" /> }
 
             <section class="bloco" data-bloco="vantagens" data-nova-folha data-inteiro>
               <ng-container *ngTemplateOutlet="titulo; context: { $implicit: 'Vantagens' }" />
-              <ng-container *ngTemplateOutlet="tabela; context: { colunas: ['Vantagem', 'Nível', 'Custo', 'O que faz'], quantas: 6, classe: 'vantagem alta', cresce: true }" />
+              <ng-container *ngTemplateOutlet="tabela; context: { colunas: ['Vantagem', 'Nível', 'Custo', 'O que faz'], quantas: 13, classe: 'vantagem alta', cresce: true }" />
             </section>
 
-            @if (f.comHabilidades) {
-              <section class="bloco" data-bloco="habilidades" data-nova-folha data-inteiro>
-                <ng-container *ngTemplateOutlet="titulo; context: { $implicit: 'Habilidades' }" />
-                @if (f.comEssencia) {
-                  <ng-container *ngTemplateOutlet="tabela; context: { colunas: ['Habilidade', 'Custo', 'Dano', 'O que faz: alvo, preparo, duração'], quantas: 6, classe: 'habilidade alta', cresce: true }" />
-                } @else {
-                  <ng-container *ngTemplateOutlet="tabela; context: { colunas: ['Habilidade', 'Dano', 'O que faz: alvo, preparo, duração'], quantas: 6, classe: 'habilidade sem-custo alta', cresce: true }" />
-                }
-              </section>
-            }
+            @if (f.comHabilidades && c.aptidoes.length) { <ng-container [ngTemplateOutlet]="quemE" /> }
 
             <section class="bloco" data-bloco="historia" data-nova-folha>
               <ng-container *ngTemplateOutlet="titulo; context: { $implicit: 'História' }" />
@@ -335,6 +346,8 @@ export class FichaVaziaComponent extends PreviaImpressao {
     // Sem jogo é o modelo, com tudo ligado
     return f && this.completa() ? completarEmBranco(f, (parte) => !this.jogoId || this.partes.ligada(parte, this.jogoId)) : null;
   });
+  /** Sem aptidões, os itens enchem a folha que seria delas; nos outros casos aproveitam a sobra. Depois crescem até o pé */
+  protected readonly minimoDeItens = computed(() => (this.ficha()?.comHabilidades && !this.contas()?.aptidoes.length ? 12 : 3));
   protected readonly jogo = computed(() =>
     (this.jogoId && this.contexto.contextOptions().find((o) => o.jogoId === this.jogoId)?.label) || '');
   protected readonly nomeDoPdf = computed(() => (this.jogo() ? `Ficha vazia · ${this.jogo()}` : 'Ficha vazia'));

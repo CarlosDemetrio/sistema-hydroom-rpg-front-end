@@ -129,8 +129,9 @@ describe('(FE-200) FichaVaziaComponent', () => {
       const t = await montar();
       expect(t.papel()!.classList.contains('completa')).toBe(true);
       expect(t.blocos()).toEqual([
-        'identidade', 'atributos', 'vida', 'bonus', 'armas', 'conta-bonus', 'dinheiro', 'itens', 'aptidoes', 'quem', 'vantagens', 'habilidades', 'historia',
+        'identidade', 'atributos', 'vida', 'bonus', 'armas', 'conta-bonus', 'dinheiro', 'habilidades', 'aptidoes', 'itens', 'vantagens', 'quem', 'historia',
       ]);
+      expect(t.papel()!.querySelectorAll('[data-bloco="vantagens"] tbody tr')).toHaveLength(13);
       const origens = ['Raça', 'Vantagem', 'Equipamento', 'Ajuste do Mestre', 'Condição', 'Outros'];
       expect(rotulos(t, '[data-bloco="atributos"] tbody th')).toEqual(['Pontos', 'Nível', ...origens]);
       expect(rotulos(t, '[data-bloco="atributos"] tbody tr:first-child td')).toHaveLength(7);
@@ -164,6 +165,17 @@ describe('(FE-200) FichaVaziaComponent', () => {
       for (const bloco of ['aptidoes', 'habilidades']) expect(t.blocos()).not.toContain(bloco);
       expect(t.papel()!.textContent).not.toMatch(/Essência|Parte do corpo|Glória|Renascimentos|Condição|Peso total|Sorte/);
       expect(rotulos(t, '[data-bloco="itens"] th')).not.toContain('Peso');
+    });
+
+    // Sem uma das partes, outro bloco ocupa o lugar dela, para não sobrar folha quase vazia
+    it.each([
+      [['HABILIDADES'], ['itens', 'aptidoes', 'quem', 'vantagens', 'historia']],
+      [['APTIDOES'], ['habilidades', 'itens', 'quem', 'vantagens', 'historia']],
+      [['APTIDOES', 'HABILIDADES'], ['itens', 'quem', 'vantagens', 'historia']],
+    ])('sem %s, a ordem muda para encher as folhas', async (desligadas, ordem) => {
+      const t = await montar({ jogoId: '7', desligadas });
+      const blocos = t.blocos();
+      expect(blocos.slice(blocos.indexOf('dinheiro') + 1)).toEqual(ordem);
     });
 
     it('trocar para Resumida muda a prévia na hora e fica no aparelho, sem mexer na da preenchida', async () => {

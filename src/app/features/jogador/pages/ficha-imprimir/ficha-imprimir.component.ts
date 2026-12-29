@@ -283,6 +283,8 @@ import { ComoImprimirComponent, ESTILO_DA_PREVIA, PreviaImpressao } from './prev
             }
           }
 
+          <section class="bloco anotar" data-preenche="primeira"><h2>Para anotar</h2></section>
+
           @if (contas(); as c) {
             @if (f.bonus.length) {
               <section app-completa-bonus class="bloco" data-bloco="conta-bonus" data-nova-folha data-inteiro [dados]="c.bonus">
@@ -295,8 +297,6 @@ import { ComoImprimirComponent, ESTILO_DA_PREVIA, PreviaImpressao } from './prev
               </section>
             }
           }
-
-          <section class="bloco anotar" data-preenche="primeira"><h2>Para anotar</h2></section>
 
           @if (!completa() && sai('aptidoes')) {
             <section class="bloco" data-bloco="aptidoes" data-nova-folha>
@@ -577,10 +577,11 @@ export class FichaImprimirComponent extends PreviaImpressao implements OnInit {
         const jogoId = ficha.jogoId;
         const ligada = (parte: Parte) => this.partes.ligada(parte, jogoId);
         // As regras antes: parte desligada nem se pede
-        return this.partes.carregar(jogoId).pipe(
-          switchMap(() =>
+        return this.partes.ler(jogoId).pipe(
+          switchMap((regras) =>
             forkJoin({
               ficha: of(ficha),
+              regras: of(regras),
               resumo: this.api.getFichaResumo(id),
               aparencia: this.api.getAparencia(id),
               atributos: this.api.getAtributos(id),

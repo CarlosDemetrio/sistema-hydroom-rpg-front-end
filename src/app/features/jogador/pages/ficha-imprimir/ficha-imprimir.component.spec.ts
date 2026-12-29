@@ -138,7 +138,7 @@ async function montar(troca: Partial<Record<keyof Leituras, unknown>> = {}, { po
       { provide: FichaBusinessService, useValue: { canEdit: () => podeVer } },
       { provide: ContextService, useValue: { ehMestreAtivo: () => false, contextOptions: () => [{ jogoId: 10, label: 'Mesa de Sexta' }] } },
       { provide: TelaCelular, useValue: { celular: () => celular } },
-      { provide: PartesJogoService, useValue: { carregar: () => of(undefined), ligada: (p: string) => !desligadas.includes(p) } },
+      { provide: PartesJogoService, useValue: { ler: () => of({ atributoVidaId: null, atributoEssenciaId: null }), carregar: () => of(undefined), ligada: (p: string) => !desligadas.includes(p) } },
     ],
   });
   t.fixture.detectChanges();
@@ -497,6 +497,15 @@ describe('(FE-249) preenchida em Completa', () => {
     await completar(t);
     expect(t.bloco('vantagens')).toMatch(/nível 2 · custou 6 pontos.*Dom nível 1/);
     expect(t.bloco('vantagens').match(/custou/g)).toHaveLength(1);
+  });
+
+  it('"Para anotar" vem antes do que sai da primeira folha, para encher a sobra dela', async () => {
+    const t = await montar();
+    await completar(t);
+    const blocos = [...t.container.querySelectorAll<HTMLElement>('.molde section')];
+    const anotar = blocos.findIndex((b) => b.dataset['preenche'] === 'primeira');
+    expect(anotar).toBeGreaterThan(-1);
+    expect(blocos.slice(0, anotar).filter((b) => 'novaFolha' in b.dataset)).toEqual([]);
   });
 
   it('escolher uma parte não desfaz a escolha do modelo', async () => {

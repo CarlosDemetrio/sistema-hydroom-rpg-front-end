@@ -31,7 +31,8 @@ export const ESTILO_DA_COMPLETA = `
   .papel .de-atributos thead th { padding: 0 .5mm 1.2mm; text-align: center; vertical-align: top; font-weight: 400; line-height: 1.15; }
   .papel .de-atributos thead th:first-child { width: 24mm; padding: 0 2mm 1mm 0; text-align: left; vertical-align: bottom; font-size: 8.5pt; }
   .papel .de-atributos svg { display: block; width: 18mm; height: 18mm; margin: 0 auto .3mm; }
-  .papel.vazia .de-atributos svg { width: 17mm; height: 17mm; }
+  .papel.vazia .de-atributos svg { width: 16mm; height: 16mm; }
+  .papel.vazia .de-atributos thead th { padding-bottom: .8mm; }
   .papel .de-atributos path { fill: var(--papel-emblema); stroke: var(--papel-contorno); stroke-width: 1.8; }
   .papel .de-atributos text { fill: var(--papel-emblema-texto); font-weight: 600; text-anchor: middle; font-family: var(--app-fonte, sans-serif); }
   .papel .de-atributos .nome { display: block; font-size: 10.5pt; font-weight: 600; color: var(--papel-texto); overflow-wrap: anywhere; }
@@ -93,10 +94,13 @@ export const ESTILO_DA_COMPLETA = `
   .papel.completa .tabela.alta td:last-child {
     background: repeating-linear-gradient(90deg, var(--papel-linha) 0 1mm, transparent 1mm 2mm) 0 50% / 100% 1px no-repeat;
   }
-  .papel.vazia.completa .arma td { height: 8mm; }
+  .papel.vazia.completa .arma td { height: 7.1mm; }
+  .papel.vazia.completa .bloco { margin-top: 1.9mm; }
+  .papel.vazia.completa .partes td { height: 7.3mm; padding-bottom: 0; }
+  .papel.vazia.completa .item td { height: 7.6mm; }
   .papel.vazia.completa [data-bloco="identidade"] { margin-top: 1mm; }
-  .papel.vazia.completa [data-bloco="identidade"] .campo { height: 7.6mm; }
-  .papel.vazia.completa .bonus > li { min-height: 7.6mm; padding: .1mm 0; }
+  .papel.vazia.completa [data-bloco="identidade"] .campo { height: 7.2mm; }
+  .papel.vazia.completa .bonus > li { min-height: 7.3mm; padding: 0; }
   .papel.vazia.completa .bonus .lapis { height: 7.2mm; }
   .papel.vazia.completa .vantagem th:first-child { width: 48mm; }
   .papel.vazia.completa .vantagem th:is(:nth-child(2), :nth-child(3)) { width: 15mm; }
@@ -107,9 +111,9 @@ export const ESTILO_DA_COMPLETA = `
   .papel.vazia.completa .item.sem-peso th:nth-child(3) { width: 28mm; }
   .papel.vazia.completa .item.sem-peso th:nth-child(4) { width: auto; }
   .papel.vazia.completa .item th:last-child { width: auto; }
-  .papel.vazia.completa .topo.capa { padding: 4mm 11mm 1.5mm; }
+  .papel.vazia.completa .topo.capa { padding: 3.5mm 11mm 1mm; }
   .papel.vazia.completa .caixas { gap: 1.5mm 3mm; }
-  .papel.vazia.completa .caixa { min-height: 10.5mm; }
+  .papel.vazia.completa .caixa { min-height: 10mm; }
   .papel.vazia.completa .caixa.nome { min-height: 11.5mm; }
   .papel.vazia.completa .corpo { padding-top: 2mm; }
 `;
