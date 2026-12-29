@@ -8,7 +8,6 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { InputTextModule } from 'primeng/inputtext';
 import { MessageModule } from 'primeng/message';
 import { SelectModule } from 'primeng/select';
-import { SelectButtonModule } from 'primeng/selectbutton';
 
 import { CondicaoConfig } from '@core/models/condicao.model';
 import { FichaItemDadiva, ItemEfeitoProprio, ItemEfeitoProprioDto } from '@core/models/ficha-item.model';
@@ -50,7 +49,7 @@ type OQueDar = 'BONUS' | TipoDadiva;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     VOLTAR_FECHA, FormsModule, ButtonModule, DialogModule, InputNumberModule, InputTextModule,
-    MessageModule, SelectModule, SelectButtonModule, CamposDadivaComponent,
+    MessageModule, SelectModule, CamposDadivaComponent,
   ],
   styles: `
     ::ng-deep .efeito-item .p-button,
@@ -73,8 +72,11 @@ type OQueDar = 'BONUS' | TipoDadiva;
     >
       <div class="flex flex-column gap-3">
         @if (opcoesDeDar().length > 1) {
-          <p-selectbutton [fluid]="true" [options]="opcoesDeDar()" optionLabel="rotulo" optionValue="id"
-            [allowEmpty]="false" ariaLabel="O que dar" [ngModel]="dar()" (ngModelChange)="escolherDar($event)" />
+          <div class="flex flex-column gap-2">
+            <label for="efeito-dar" class="font-semibold">O que dar</label>
+            <p-select inputId="efeito-dar" class="w-full" [options]="opcoesDeDar()" optionLabel="rotulo" optionValue="id"
+              appendTo="body" [ngModel]="dar()" (ngModelChange)="escolherDar($event)" />
+          </div>
         }
         @if (tipoDadiva(); as tipo) {
           <app-campos-dadiva [tipo]="tipo" [valor]="dadiva()" (valorChange)="mudarDadiva($event)" [vantagens]="vantagens()"

@@ -775,7 +775,7 @@ const semAcento = (texto: string) => texto.normalize('NFD').replace(/\p{M}/gu, '
                 <ul class="flex flex-wrap column-gap-3 row-gap-1 list-none p-0 mt-2 mb-0"
                   [attr.aria-label]="'Condições de ' + ficha.nome">
                   @for (c of condicoes; track c.id) {
-                    <li class="flex align-items-center gap-2">
+                    <li class="flex flex-wrap align-items-center gap-2">
                       <span class="quadrado" [style.background-color]="c.cor" aria-hidden="true"></span>
                       <span class="font-semibold" style="overflow-wrap: anywhere">{{ c.titulo }}</span>
                       @if (c.quando) {
