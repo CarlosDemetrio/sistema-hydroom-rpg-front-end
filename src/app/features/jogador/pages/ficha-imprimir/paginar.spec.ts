@@ -86,4 +86,31 @@ describe('(FE-200) paginar', () => {
     const folhas = repartir(secao('X', '<li data-h="500" data-parte-se></li><li data-h="20">fim</li>'));
     expect(folhas.at(-1)!.textContent).toContain('fim');
   });
+
+  describe('(FE-249) só na Completa', () => {
+    beforeEach(() => {
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return altura(this); });
+    });
+
+    it('bloco inteiro que não coube vai todo para a próxima; sem a marca, parte-se', () => {
+      const antes = secao('A', linhas(2));
+      expect(repartir(antes + secao('B', linhas(3), 'data-inteiro')).map((f) => itens(f).length)).toEqual([2, 3]);
+      expect(repartir(antes + secao('B', linhas(3))).map((f) => itens(f).length)).toEqual([4, 1]);
+    });
+
+    it('com "metade", só muda de folha se menos da metade couber', () => {
+      const depoisDe = (n: number) => repartir(secao('A', linhas(n)) + secao('B', linhas(3), 'data-inteiro="metade"')).map((f) => itens(f).length);
+      expect(depoisDe(2)).toEqual([4, 1]);
+      expect(depoisDe(3)).toEqual([3, 3]);
+    });
+
+    it('bloco inteiro maior que a folha ainda se parte, sem perder linha', () => {
+      expect(repartir(secao('B', linhas(7), 'data-inteiro')).flatMap(itens)).toHaveLength(7);
+    });
+
+    it('linhas em branco crescem até o pé da folha, sem abrir outra', () => {
+      const folhas = repartir('<section><h2 data-h="10">Itens</h2><ul data-linhas data-cresce><li data-h="20"></li></ul></section>');
+      expect(folhas.map((f) => itens(f).length)).toEqual([4]);
+    });
+  });
 });

@@ -1,6 +1,6 @@
 import {
   afterRenderEffect, ChangeDetectionStrategy, Component, computed, DestroyRef, Directive, effect, ElementRef, inject, Input,
-  Signal, signal, untracked, ViewChild,
+  Signal, signal, untracked, ViewChild, WritableSignal,
 } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { ButtonModule } from 'primeng/button';
@@ -12,7 +12,7 @@ import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service
 import { desenhos } from '@shared/components/tema/desenhos';
 import { coresDoPapel } from './cores-do-papel';
 import { paginar } from './paginar';
-import { guardarPreferencias, lerPreferencias } from './preferencias';
+import { guardarPreferencias, lerPreferencias, Preferencias } from './preferencias';
 
 /** Largura do A4 em px do CSS */
 const LARGURA_DA_FOLHA = 794;
@@ -69,7 +69,7 @@ export const ESTILO_DA_PREVIA = `
 
     @media print {
       .previa-impressao { min-height: 0; background: #fff; }
-      .previa-impressao :is(.topo-da-tela, .recado, .aviso, aside, .molde, app-barra-acoes, p-drawer), body > .p-drawer-mask, body > .p-drawer { display: none !important; }
+      .previa-impressao :is(.topo-da-tela, .recado, .aviso, aside, .molde, app-escolha-do-modelo, app-barra-acoes, p-drawer), body > .p-drawer-mask, body > .p-drawer { display: none !important; }
       .previa-impressao .mesa { display: block; padding: 0; }
       .previa-impressao .folhas { zoom: 1 !important; }
       /* Um milímetro a menos: arredondada para cima, a folha abriria outra em branco */
@@ -143,9 +143,12 @@ export abstract class PreviaImpressao {
   /** O que está no molde; lê os sinais que pedem folhas novas. Nulo enquanto não há o que mostrar */
   protected abstract conteudo(): unknown;
   protected abstract readonly nomeDoPdf: Signal<string | null>;
+  protected abstract readonly completa: WritableSignal<boolean>;
 
   protected readonly preferidas = lerPreferencias();
   protected readonly tinta = signal(this.preferidas.tinta);
+  /** De qual folha é a escolha entre Resumida e Completa */
+  protected abstract readonly caso: keyof Preferencias['completa'];
   protected readonly cores = computed(() => {
     this.tema.temaId();
     return coresDoPapel(this.tinta());
@@ -173,6 +176,7 @@ export abstract class PreviaImpressao {
     afterRenderEffect(() => {
       const folha = this.conteudo();
       this.cores();
+      this.completa();
       untracked(() => (folha ? void this.montar() : this.desmontar()));
     });
     this.destroyRef.onDestroy(() => this.desmontar());
@@ -187,6 +191,12 @@ export abstract class PreviaImpressao {
   protected mudarTinta(tinta: boolean): void {
     this.tinta.set(tinta);
     guardarPreferencias({ ...lerPreferencias(), tinta });
+  }
+
+  protected mudarModelo(completa: boolean): void {
+    this.completa.set(completa);
+    const guardadas = lerPreferencias();
+    guardarPreferencias({ ...guardadas, completa: { ...guardadas.completa, [this.caso]: completa } });
   }
 
   /** As medidas só valem com a letra do tema e a imagem já carregadas */
