@@ -48,7 +48,7 @@ import { TelaDaMesaComponent } from './tela-da-mesa.component';
     }
     button.troca { cursor: pointer; }
     .troca i { color: var(--app-acao); }
-    .troca > span { min-width: 0; }
+    .troca > span { flex: 1; min-width: 0; }
     .troca small, .troca strong {
       display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.3;
     }
@@ -57,7 +57,8 @@ import { TelaDaMesaComponent } from './tela-da-mesa.component';
     /* quem corta é o nome: o total e o teste vêm inteiros */
     .troca strong.resumo-da-mesa { display: flex; gap: .25em; }
     .quem { min-width: 3ch; overflow: hidden; text-overflow: ellipsis; }
-    .resto { flex: none; max-width: calc(100% - 4ch); overflow: hidden; text-overflow: ellipsis; }
+    .resto { flex: none; overflow: hidden; text-overflow: ellipsis; }
+    .quem ~ .resto { max-width: calc(100% - 4ch); }
     .corta { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .botoes { display: flex; flex: none; gap: 7px; }
     /* a recusa não muda a altura da faixa */
