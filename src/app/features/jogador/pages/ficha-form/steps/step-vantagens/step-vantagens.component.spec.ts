@@ -1152,4 +1152,20 @@ describe('(FE-189) a criação não trata a do item como comprada', () => {
     expect(t.texto()).toContain('Nível 3 de 3');
     expect(t.texto()).toContain('Pelo item: Botas. Você comprou o nível 1.');
   });
+
+  it('(FE-248) a compra que o item já cobre é dita no cartão, e comprar continua', async () => {
+    const efeitos = [{ tipoEfeito: 'BONUS_DERIVADO', bonusAlvoId: 10, bonusAlvoNome: 'Bloqueio', valorPorNivel: 1 }] as never;
+    const t = await montar({
+      configs: [config(1, 'Combate Ofensivo', { efeitos }), config(2, 'Ataque Poderoso', { efeitos })],
+      compradas: [
+        comprada(1, 'Combate Ofensivo', { id: -1, custoPago: 0, nivelAtual: 3, pelosItens: ['Botas do Andarilho'] }),
+        comprada(2, 'Ataque Poderoso', { nivelAtual: 3, nivelComprado: 1, pelosItens: ['Anel'], origem: 'JOGADOR' }),
+      ],
+      disponiveis: [disponivel(1), disponivel(2)],
+    });
+    expect(t.texto()).toContain('Não muda nada agora: Botas do Andarilho já dá o nível 3. Vale quando o item sair.');
+    expect(t.texto()).toContain('Não muda nada agora: Anel já dá o nível 3. Vale quando o item sair.');
+    expect(t.texto()).not.toContain('Bloqueio, +1');
+    expect((screen.getByRole('button', { name: 'Comprar Combate Ofensivo' }) as HTMLButtonElement).disabled).toBe(false);
+  });
 });
