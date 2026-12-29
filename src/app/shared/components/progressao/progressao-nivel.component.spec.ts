@@ -75,4 +75,22 @@ describe('ProgressaoNivelComponent', () => {
     expect(texto()).toContain('+1 B.B.A');
     expect(texto()).not.toContain('Todos os níveis');
   });
+
+  it('(FE-248) item que já dá um nível igual ou maior: diz que não muda nada, sem os números', async () => {
+    const texto = await montar({ nivelAtual: 1, outras: [{ config: config(), nivel: 3, itens: ['Botas do Andarilho'] }] });
+    expect(texto()).toContain('Nível 1 → 2 · 4 pontos');
+    expect(texto()).toContain('Não muda nada agora: Botas do Andarilho já dá o nível 3. Vale quando o item sair.');
+    expect(texto()).not.toContain('B.B.A');
+  });
+
+  it('(FE-248) quem só tem pelo item e ia comprar o mesmo nível: vários itens, todos os nomes', async () => {
+    const texto = await montar({ outras: [{ config: config(), nivel: 1, itens: ['Botas', 'Anel', 'Capa'] }] });
+    expect(texto()).toContain('Não muda nada agora: Botas, Anel e Capa já dão o nível 1. Vale quando os itens saírem.');
+  });
+
+  it('(FE-248) comprado no nível do item ou acima: a compra volta a somar', async () => {
+    const texto = await montar({ nivelAtual: 2, outras: [{ config: config(), nivel: 2 }] });
+    expect(texto()).not.toContain('Não muda nada agora');
+    expect(texto()).toContain('B.B.A, +1');
+  });
 });

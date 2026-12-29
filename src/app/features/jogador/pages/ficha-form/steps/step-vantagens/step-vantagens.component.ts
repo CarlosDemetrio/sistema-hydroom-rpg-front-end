@@ -696,7 +696,7 @@ export class StepVantagensComponent implements OnInit {
     const configs = new Map(this.configs().map((c) => [c.id, c]));
     return this.compradas().flatMap((v) => {
       const config = configs.get(v.vantagemConfigId);
-      return config ? [{ config, nivel: v.nivelAtual }] : [];
+      return config ? [{ config, nivel: v.nivelAtual, itens: v.pelosItens }] : [];
     });
   });
 
