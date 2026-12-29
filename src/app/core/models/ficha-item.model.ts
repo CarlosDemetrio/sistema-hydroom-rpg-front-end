@@ -198,6 +198,11 @@ export function getCategoriaIcone(categoria?: string): string {
   return CATEGORIA_ICONE[categoria ?? ''] ?? 'pi pi-box';
 }
 
+/** O que o Mestre dá a um só exemplar. O PUT troca tudo. */
+export interface ItemDadivaDto extends PedidoDadiva {
+  tipo: TipoDadiva;
+}
+
 /** Insólitus que a pessoa não conhece chega só com o texto, sem id nem nome */
 export interface FichaItemDadiva extends PedidoDadiva {
   id: number;

@@ -376,3 +376,39 @@ describe('DetalheGavetaComponent: habilidades da classe', () => {
     expect(tela.textContent).toContain('Um golpe.');
   });
 });
+
+describe('DetalheGavetaComponent: ligação do item para a condição', () => {
+  it('tocar na condição que o item dá abre o detalhe dela', () => {
+    const itens = [{ id: 1, nome: 'Anel da Força' }];
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: TelaCelular, useValue: { celular: signal(false), larga: signal(true), muitoLarga: signal(false) } },
+        { provide: PartesJogoService, useValue: { modoCusto: () => 'TOTAL', ligada: () => true } },
+        {
+          provide: FonteDetalheService,
+          useValue: {
+            regras: () => of({ itens, condicoes: [{ id: 9, nome: 'Enfurecido', efeitos: [{ alvo: 'BONUS', alvoConfigId: 4, valor: 2 }] }],
+              vantagens: [], habilidades: [], atributos: [], aptidoes: [], bonus: [{ id: 4, nome: 'B.B.A' }] }),
+            item: () => of({ id: 1, nome: 'Anel da Força', nivelMinimo: 1, requisitos: [],
+              efeitos: [{ id: 2, tipoEfeito: 'DA_CONDICAO', condicaoAlvoId: 9 }] }),
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(DetalheGavetaComponent);
+    const atualizar = () => { TestBed.tick(); fixture.detectChanges(); };
+    setInput(fixture.componentInstance, 'jogoId', 1);
+    setInput(fixture.componentInstance, 'tipo', 'item');
+    setInput(fixture.componentInstance, 'linhas', itens);
+    setInput(fixture.componentInstance, 'itens', itens);
+    setInput(fixture.componentInstance, 'indice', 0);
+    atualizar();
+    const tela = fixture.nativeElement as HTMLElement;
+
+    [...tela.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Dá a condição Enfurecido')!.click();
+    atualizar();
+
+    expect(tela.querySelector('h2')!.textContent!.trim()).toBe('Enfurecido');
+    expect(tela.textContent).toContain('B.B.A +2');
+  });
+});

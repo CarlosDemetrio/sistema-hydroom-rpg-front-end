@@ -161,10 +161,10 @@ export class TempoRealService {
     return this.eventos.pipe(filter((e) => e === 'tudo' || e.tipo === 'regras'));
   }
 
-  /** Vantagem concedida ou tirada de alguma ficha: muda o que um jogador pode ver nas regras. */
+  /** Vantagem concedida ou tirada de alguma ficha, ou item que muda de mão: muda o que um jogador pode ver nas regras. */
   segredosMudaram(): Observable<Evento> {
     return this.eventos.pipe(
-      filter((e): e is Evento => e !== 'tudo' && (e.tipo === 'fichas' || (e.tipo === 'ficha' && e.parte === 'vantagens'))),
+      filter((e): e is Evento => e !== 'tudo' && (e.tipo === 'fichas' || (e.tipo === 'ficha' && (e.parte === 'vantagens' || e.parte === 'itens')))),
     );
   }
 

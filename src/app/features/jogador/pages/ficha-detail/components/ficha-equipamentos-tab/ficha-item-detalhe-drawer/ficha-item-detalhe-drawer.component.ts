@@ -15,7 +15,7 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { ProgressBarModule } from 'primeng/progressbar';
 import { TagModule } from 'primeng/tag';
 import { MessageModule } from 'primeng/message';
-import { daParaEquipar, FichaItemViewModel, AlterarDurabilidadeRequest, ItemEfeitoProprio } from '@core/models/ficha-item.model';
+import { daParaEquipar, FichaItemViewModel, AlterarDurabilidadeRequest, FichaItemDadiva, ItemEfeitoProprio } from '@core/models/ficha-item.model';
 import { comSinal } from '@shared/components/parcelas/parcelas.component';
 import { AjudaComponent } from '@shared/ajuda/ajuda.component';
 import { TelaCelular } from '@shared/components/barra-acoes/tela-celular.service';
@@ -133,7 +133,7 @@ import { EditarNoCadastroComponent } from '@shared/components/editar-no-cadastro
             </div>
           }
 
-          @if (i.efeitos?.length || i.efeitosProprios?.length || i.dados?.length || podeDarEfeito()) {
+          @if (i.efeitos?.length || i.efeitosProprios?.length || i.dadivas?.length || i.dados?.length || podeDarEfeito()) {
             <section class="flex flex-column gap-2" aria-label="Efeitos do item">
               @if (i.dados?.length) {
                 <ul class="list-none p-0 m-0">
@@ -153,7 +153,7 @@ import { EditarNoCadastroComponent } from '@shared/components/editar-no-cadastro
                   }
                 </ul>
               }
-              @if (i.efeitosProprios?.length) {
+              @if (i.efeitosProprios?.length || i.dadivas?.length) {
                 <h3 class="text-xl font-semibold m-0">Só neste personagem</h3>
                 <ul class="list-none p-0 m-0">
                   @for (e of i.efeitosProprios; track e.id) {
@@ -181,9 +181,26 @@ import { EditarNoCadastroComponent } from '@shared/components/editar-no-cadastro
                       }
                     </li>
                   }
+                  @for (d of i.dadivas; track d.id) {
+                    <li class="py-2 border-bottom-1 surface-border">
+                      <span class="block">{{ d.texto }}</span>
+                      @if (podeDarEfeito()) {
+                        <div class="flex justify-content-end gap-2">
+                          <button pButton type="button" severity="secondary" [text]="true"
+                            [attr.aria-label]="'Editar: ' + d.texto" (click)="editarDadiva.emit({ itemId: i.id, dadiva: d })">
+                            <span pButtonLabel>Editar</span>
+                          </button>
+                          <button pButton type="button" severity="secondary" [text]="true"
+                            [attr.aria-label]="'Retirar: ' + d.texto" (click)="retirarDadiva.emit({ itemId: i.id, dadiva: d })">
+                            <span pButtonLabel>Retirar</span>
+                          </button>
+                        </div>
+                      }
+                    </li>
+                  }
                 </ul>
               }
-              @if (!i.equipado && (i.efeitos?.length || i.efeitosProprios?.length)) {
+              @if (!i.equipado && (i.efeitos?.length || i.efeitosProprios?.length || i.dadivas?.length)) {
                 <span class="text-sm text-color-secondary">Só vale equipado.</span>
               }
               @if (podeDarEfeito()) {
@@ -408,6 +425,8 @@ export class FichaItemDetalheDrawerComponent {
   darEfeito = output<number>();
   editarEfeito = output<{ itemId: number; efeito: ItemEfeitoProprio }>();
   retirarEfeito = output<{ itemId: number; efeito: ItemEfeitoProprio }>();
+  editarDadiva = output<{ itemId: number; dadiva: FichaItemDadiva }>();
+  retirarDadiva = output<{ itemId: number; dadiva: FichaItemDadiva }>();
   equipar = output<number>();
   desequipar = output<number>();
   remover = output<number>();

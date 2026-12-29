@@ -91,6 +91,15 @@ describe('CompanheirosComponent', () => {
     document.body.innerHTML = '';
   });
 
+  it('condição do item diz o item no lugar da duração', async () => {
+    await montar({ estados: { 30: estado(4, 7, { condicoes: [
+      { id: -4, condicaoId: 4, nome: 'Enfurecido', cor: '#C8102E', duracaoTipo: 'ATE_RETIRAR', rodadasRestantes: null,
+        acumulos: 1, efeitos: [], podeRemover: false, pelosItens: ['Anel da Força'] } as never,
+    ] }) } });
+    expect(texto()).toContain('Enfurecido. Pelo item: Anel da Força. Sai ao desequipar.');
+    expect(texto()).not.toContain('até retirar');
+  });
+
   it('só quem está em jogo, com a vida; depois de "Dano" 3 na janela a linha relê', async () => {
     const t = await montar();
 

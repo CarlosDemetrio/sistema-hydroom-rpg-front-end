@@ -1,7 +1,7 @@
 import { ɵSIGNAL as SIGNAL_SYM } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FichaItemDetalheDrawerComponent } from './ficha-item-detalhe-drawer.component';
 import { DetalheCadastroComponent } from '@shared/components/detalhe-cadastro/detalhe-cadastro.component';
 import { registrarInputs } from '@shared/components/distribuidor-pontos/signal-inputs.testing';
@@ -132,5 +132,54 @@ describe('FichaItemDetalheDrawerComponent: contorno dos botões ao trocar de ite
 
     await mostrar(3, true);
     expect([contorno('Usar'), contorno('Equipar')]).toEqual([false, true]);
+  });
+});
+
+describe('FichaItemDetalheDrawerComponent: o que o item dá só neste personagem', () => {
+  beforeEach(() => {
+    window.matchMedia ??= (() => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} })) as any;
+  });
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    document.body.innerHTML = '';
+  });
+
+  const dadiva = { id: 5, tipo: 'DA_VANTAGEM', texto: 'Dá a vantagem Visão no Escuro, nível 1' };
+
+  async function abrir(mestre: boolean) {
+    const fixture = TestBed.createComponent(FichaItemDetalheDrawerComponent);
+    definir(fixture.componentInstance, 'item', {
+      id: 1, nome: 'Anel', quantidade: 1, peso: 1, pesoEfetivo: 1, duracaoPadrao: null, equipado: false, dadivas: [dadiva],
+    });
+    definir(fixture.componentInstance, 'isMestre', mestre);
+    definir(fixture.componentInstance, 'podeEditar', false);
+    fixture.componentInstance.visivel.set(true);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return fixture.componentInstance;
+  }
+  const botao = (nome: string) => document.querySelector<HTMLButtonElement>(`button[aria-label="${nome}"]`);
+
+  it('o Mestre lê a frase, edita e retira', async () => {
+    const drawer = await abrir(true);
+    const editou = vi.fn();
+    const retirou = vi.fn();
+    drawer.editarDadiva.subscribe(editou);
+    drawer.retirarDadiva.subscribe(retirou);
+    expect(document.body.textContent).toContain('Só neste personagem');
+    expect(document.body.textContent).toContain(dadiva.texto);
+    expect(document.body.textContent).toContain('Só vale equipado.');
+    botao(`Editar: ${dadiva.texto}`)!.click();
+    botao(`Retirar: ${dadiva.texto}`)!.click();
+    expect(editou).toHaveBeenCalledWith({ itemId: 1, dadiva });
+    expect(retirou).toHaveBeenCalledWith({ itemId: 1, dadiva });
+  });
+
+  it('o jogador lê, sem os botões', async () => {
+    await abrir(false);
+    expect(document.body.textContent).toContain(dadiva.texto);
+    expect(botao(`Editar: ${dadiva.texto}`)).toBeNull();
   });
 });
